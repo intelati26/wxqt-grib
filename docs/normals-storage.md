@@ -39,3 +39,10 @@ The `_std`, `_min`, `_max` files are monthly or annual statistics in the same co
 ## Outside the contiguous U.S.
 
 The grid stops at the border; keep `GfsClimate` (the 2.5 degree NCEP reanalysis) as the fallback there.
+
+## Rain percentiles (the Gross index's big rain days)
+
+The daily normals say how much rain a day brings on average, not how much is a big day: the gridded normals have no daily percentile. `resourceCreation/createRainPercentiles.py` makes `res/rainpct.bin` from NOAA PSL's copy of the CPC
+Unified Gauge-Based Analysis of Daily Precipitation over CONUS (0.25 degree, 1991-2020, 9 MB a year, 270 MB in all, not kept): for each cell and month the 90th, 95th and 99th percentile of the days with 1 mm or more of rain,
+over the month and the one each side (a cell with under 40 wet days has none), in tenths of a millimeter, 2.6 MB. The program carries it as a resource (`GfsRainClimate`). In the Gross to Miserable outlook a day whose forecast rain
+(the blend's amounts, local 6 o'clock to 6 o'clock) reaches the 95th percentile of the place and the month, and half an inch, is Miserable; the 99th is worse (the user, 2026-12-01).

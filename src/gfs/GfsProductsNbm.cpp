@@ -10,6 +10,7 @@
 #include "gfs/AirNowLoader.h"
 #include "gfs/GrossScore.h"
 #include "gfs/GfsNormals.h"
+#include "gfs/GfsRainClimate.h"
 #include <regex>
 
 namespace GfsChart {
@@ -599,8 +600,25 @@ for (const std::string source : {"NBM"}) {
     {
         const auto niceNeeds = x.needs;
         const auto niceDerive = x.derive;
-        const auto grossNeeds = [niceNeeds, sampleHours, lastDay, nbmWant, atHour] (int hour) {
+        // the 6 hour rain amounts that can fall in a cell's day (local 6 o'clock to 6 o'clock, whatever the run's hour and the cell's longitude): the day's rain, against what is a big day for the place
+        const auto rainHours = [] (int day) {
+            std::vector<int> hours;
+            for (int f = std::max(6, 24 * (day - 1) - 6); f <= 24 * (day - 1) + 36; f += 6) {
+                hours.push_back(f);
+            }
+            return hours;
+        };
+        const auto grossNeeds = [niceNeeds, sampleHours, rainHours, lastDay, nbmWant, atHour, window] (int hour) {
             auto needs = niceNeeds(hour);
+            for (const int f : rainHours(std::clamp(hour / 24, 1, lastDay))) {   // the blend's amounts (millimeters): to 36 hours the hours (every run has them; the 6 hour amounts are only in the main runs), then 6 hours at a time
+                if (f <= 36) {
+                    for (int h = f - 5; h <= f; h++) {
+                        needs.push_back({h, nbmWant("q" + std::to_string(h), "APCP", "surface", window(h, 1, "acc"))});
+                    }
+                } else {
+                    needs.push_back({f, nbmWant("Q" + std::to_string(f), "APCP", "surface", window(f, 6, "acc"))});
+                }
+            }
             for (const int f : sampleHours(std::clamp(hour / 24, 1, lastDay))) {
                 const std::string at = std::to_string(f);
                 needs.push_back({f, nbmWant("zr" + at, "PTYPE", "surface", atHour(f), "prob >=3 <4")});   // freezing rain, if it falls
@@ -608,7 +626,7 @@ for (const std::string source : {"NBM"}) {
             }
             return needs;
         };
-        const auto grossDerive = [niceDerive, sampleHours, lastDay, smoothMiles] (Grids& g, const Context& context) {
+        const auto grossDerive = [niceDerive, sampleHours, rainHours, lastDay, smoothMiles] (Grids& g, const Context& context) {
             niceDerive(g, context);   // the nice levels (and the map's mask: NaN off the land of the United States), the daytime smoke
             if (!g.count("level")) {
                 return;
@@ -683,6 +701,68 @@ for (const std::string source : {"NBM"}) {
                 }
             }
             smoothMiles(score.values, score.rows, score.columns, score.lat0, score.step);
+            // Rain over what the place knows (the user, 2026-12-01, the flooding in California: "a certain amount of rain over climate should be miserable+", "percentile rain, 95+"): the day's forecast rain
+            // (the blend's 6 hour amounts from local 6 o'clock to 6 o'clock) at or over the 95th percentile of the wet days of the month there (GfsRainClimate, CPC gauges 1991-2020) is Miserable, at or over
+            // the 99th worse. Not smoothed over 50 miles, like the hard dangers; and under half an inch it is never one (a dry place's big day can be a few millimeters).
+            std::vector<float> rainDay(score.values.size(), std::nanf("")), rainBig(score.values.size(), std::nanf(""));
+            {
+                const QDate runDate = QDate::fromString(QString::fromStdString(context.run.date), "yyyyMMdd");
+                const double runHours = QDate{1970, 1, 1}.daysTo(runDate) * 24.0 + std::atoi(context.run.cycle.c_str());
+                const double target = std::floor(runHours / 24.0) + (day - 1);
+                const int month = QDate{1970, 1, 1}.addDays(static_cast<int>(target)).month();
+                const auto rainFields = rainHours(day);
+                const auto& climate = GfsRainClimate::shared();
+                for (int row = 0; row < score.rows; row++) {
+                    for (int column = 0; column < score.columns; column++) {
+                        const size_t at = static_cast<size_t>(row) * static_cast<size_t>(score.columns) + static_cast<size_t>(column);
+                        if (std::isnan(score.values[at])) {
+                            continue;
+                        }
+                        double lon = score.lon0 + column * score.step;
+                        if (lon > 180.0) {
+                            lon -= 360.0;
+                        }
+                        const double zone = lon / 15.0;
+                        double total = 0.0;
+                        int found = 0;
+                        const auto amount = [&] (const std::string& key) {   // millimeters; NaN where the field is not there
+                            const auto grid = g.find(key);
+                            return grid == g.end() || grid->second.values.size() <= at ? std::nan("") : static_cast<double>(grid->second.values[at]);
+                        };
+                        for (const int f : rainFields) {
+                            const double local = runHours + f + zone;
+                            if (local <= 24.0 * target + 6.0 || local > 24.0 * target + 30.0) {
+                                continue;
+                            }
+                            double sum = 0.0;
+                            bool whole = true;   // a window counts when all of it is there
+                            if (f <= 36) {
+                                for (int h = f - 5; h <= f; h++) {
+                                    const double v = amount("q" + std::to_string(h));
+                                    std::isnan(v) ? whole = false : sum += std::max(v, 0.0);
+                                }
+                            } else {
+                                const double v = amount("Q" + std::to_string(f));
+                                std::isnan(v) ? whole = false : sum = std::max(v, 0.0);
+                            }
+                            if (whole) {
+                                total += sum;
+                                found++;
+                            }
+                        }
+                        if (found == 0) {
+                            continue;
+                        }
+                        rainDay[at] = static_cast<float>(total / 25.4);
+                        const double lat = score.lat0 - row * score.step;
+                        const double p95 = climate.mm(month, GfsRainClimate::Percentile::P95, lon, lat), p99 = climate.mm(month, GfsRainClimate::Percentile::P99, lon, lat);
+                        rainBig[at] = std::isnan(p95) ? std::nanf("") : static_cast<float>(p95 / 25.4);
+                        if (total >= 12.7 && !std::isnan(p95) && total >= p95) {
+                            score.values[at] = std::max(score.values[at], !std::isnan(p99) && total >= p99 ? 90.0f : 70.0f);
+                        }
+                    }
+                }
+            }
             for (size_t i = 0; i < score.values.size(); i++) {
                 if (std::isnan(score.values[i])) {
                     continue;
@@ -711,6 +791,11 @@ for (const std::string source : {"NBM"}) {
             for (auto& v : score.values) {
                 v = -v;   // the discomfort as a negative number, 0 down: the other side of the nice levels
             }
+            auto rainGrid = level, bigGrid = level;
+            rainGrid.values = std::move(rainDay);
+            bigGrid.values = std::move(rainBig);
+            g["rain_day"] = std::move(rainGrid);
+            g["rain_p95"] = std::move(bigGrid);
             g["gross"] = std::move(score);
             g["nice_gross_name"] = std::move(named);
             g["gross_tier"] = std::move(tier);
@@ -726,7 +811,7 @@ for (const std::string source : {"NBM"}) {
             gx.fill = [] (const Grids& g) { return pick(g, "gross_tier"); };
             gx.ramp = Ramp{{{-3.0, miserable}, {-2.0, nasty}, {-1.0, gross}, {0.0, QColor{0, 0, 0, 0}}}, true};   // (0, Mild: clear; a block for each stop)
             gx.fillTitle = "Gross to Miserable in the daytime: -1 Gross, -2 Nasty, -3 Miserable (0 Mild: clear)";
-            gx.hoverValues = {{"gross", "Gross score, negative (the day's worst hour)", {}}};
+            gx.hoverValues = {{"gross", "Gross score, negative (the day's worst hour)", {}}, {"rain_day", "Rain forecast for the day (in)", {}}, {"rain_p95", "A big rain day here and now, 95th percentile (in)", {}}};
             gx.legendStep = 1;
             p.push_back(gx);
         }
@@ -743,6 +828,8 @@ for (const std::string source : {"NBM"}) {
             cx.hoverValues.push_back({"nice_gross_name", "Day", {"None (rain likely)", "Decent", "Fair", "Nice", "Beautiful", "Perfect", "Gross", "Nasty", "Miserable"}});
             cx.hoverValues.push_back({"level", "Nice level (without the gross side)", {"None", "Decent", "Fair", "Nice", "Beautiful", "Perfect"}});
             cx.hoverValues.push_back({"gross", "Gross score, negative (the day's worst hour)", {}});
+            cx.hoverValues.push_back({"rain_day", "Rain forecast for the day (in)", {}});
+            cx.hoverValues.push_back({"rain_p95", "A big rain day here and now, 95th percentile (in)", {}});
             cx.legendStep = 1;
             p.push_back(cx);
         }
