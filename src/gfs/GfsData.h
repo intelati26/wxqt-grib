@@ -44,6 +44,7 @@ public:
         std::string detail;        // "" for the plain field; the blend's "prob >0.254", "50% level" ask for those records instead
         std::string stat;          // an ensemble's statistic or member: "" the mean, "spr" the spread, "c00" the control and "p01" ... "p30" the members (GEFS); "m001" ... (REFS)
         std::string region;        // "west,south,east,north" (degrees): the part of the world that is wanted, for a source that can give a part of the field (GEOS-FP's OPeNDAP); "" the whole field. It is in the cache name.
+        int lead{0};               // an analysis made every 15 minutes (RTMA-RU): the minutes after the run's hour of the analysis wanted
     };
     // One model's files. A grid that is not latitude / longitude (the blend's Lambert grid) is warped to one of `step` degrees over the box.
     struct Source {

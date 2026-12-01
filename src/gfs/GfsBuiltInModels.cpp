@@ -1886,6 +1886,26 @@ hourly_runs = true
 overlays = true
 list = true
 )MODEL"},
+        {"RTMA-RU", R"MODEL(
+# The RTMA's Rapid Update: the surface analysis every 15 minutes, from the open data bucket noaa-rtma-pds (September 2020 on). The same fields and charts as the hourly RTMA; the 15 minute viewer loops them.
+# The address of a time is built in the code (rtma2p5_ru.<date>/rtma2p5_ru.t<HHMM>z): the url here is the hour's own.
+id = RTMA-RU
+label = NOAA/NCEP RTMA Rapid Update surface analysis, 2.5 km, every 15 minutes
+group = NWS analysis
+kind = grib
+url = {@rtma-aws}/rtma2p5_ru.{date}/rtma2p5_ru.t{cycle}00z.2dvaranl_ndfd.grb2
+index_suffix = .idx
+cycle_hours = 1
+lag_hours = 1
+probe_hour = 0
+cycles_to_try = 3
+warp = 0.03, -135.0, 20.0, -60.0, 55.0
+sectors = conus
+hours = 0-0/1
+hourly_runs = true
+overlays = true
+list = true
+)MODEL"},
         {"URMA", R"MODEL(
 # The UnRestricted Mesoscale Analysis (the RTMA made again with later observations), hourly, from the open data bucket noaa-urma-pds (29 January 2014 on). The 2.5 km CONUS Lambert grid is put on a regular 0.03 degree one. Surface fields only: the 2 m temperature and dew point, the 10 m wind and gust, the visibility and the cloud cover (the charts are
 # this model's own, in GfsChart.cpp). Before May 2017 there is no index file: one is made from the head of each message and kept.
@@ -2193,6 +2213,11 @@ list = true
 kind = netcdf
 max_parallel = 4
 warp = 0.03, -127.0, 22.0, -65.0, 52.0
+nc_levels = 925, 850, 700, 500, 250
+nc_variable = when variable=hght level~"^[0-9.]+ mb$" => hght@lev
+nc_variable = when variable=tmpk level~"^[0-9.]+ mb$" => tmpk@lev
+nc_variable = when variable=uwin level~"^[0-9.]+ mb$" => uwin@lev
+nc_variable = when variable=vwin level~"^[0-9.]+ mb$" => vwin@lev
 sectors = conus
 hourly_runs = true
 list = true

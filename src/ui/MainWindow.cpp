@@ -4,10 +4,11 @@
 // * Refer to the COPYING file of the official project for license.
 // *****************************************************************************
 
+#include "models/SubhourlyViewer.h"
+#include "misc/UtilityForecastPoint.h"
 #include "MainWindow.h"
 #include "gfs/ChartSelection.h"
 #include "models/ModelScreen.h"
-#include "models/AnalysisLoop.h"
 #include "gfs/GfsModels.h"
 #include "misc/FeedViewer.h"
 #include "misc/WeatherStory.h"
@@ -643,8 +644,8 @@ void MainWindow::launchImageScreen(const string& token) {
         // the master map with the same chart of the GFS, over the pole (the polar area); its Export has the history and the section of the vortex
         MasterMapViewer::openModels(this, "GFS", token == "VORTEX_10MB" ? "10_wnd_ht" : "850K_pv", "POLAR");
     } else if (token == "RTMA_SECOND" || token == "RTMA_AREA") {
-        // the NWS analysis window (the RTMA / URMA loop) on the chart of the picture, in the area last used, the last 24 hours up to the newest analysis
-        AnalysisLoop::openLatest(this, token == "RTMA_AREA" ? string{"2m_temp_10m_wnd"} : HomeThumbnails::rtmaSecondChart());
+        // the 15 minute viewer on the chart of the picture, in the area last used: the last hour of Rapid Update analyses (the hourly RTMA / URMA loop is the Model Viewer's Range button)
+        SubhourlyViewer::openLatestAnalysis(this, token == "RTMA_AREA" ? string{"2m_temp_10m_wnd"} : HomeThumbnails::rtmaSecondChart());
     } else if (token == "GRIB_LATEST") {
         if (const auto last = Utility::readPref("MODEL_LAST_FORECAST", ""); !GfsModels::isForecast(Utility::readPref("NCEP", "RRFS")) && GfsModels::isForecast(last)) {   // the picture shows the last forecast model, not the analysis on the screen
             Utility::writePref("NCEP", last);
@@ -717,11 +718,25 @@ void MainWindow::getHourlyGraphData() {
         const auto point = Location::getLatLon(Location::getCurrentLocation());
         hourlyPressureJson = UtilityOpenMeteoPressure::get(point.lat(), point.lon());
     }
+    hourlyCloud.clear();
+    hourlyRain.clear();
+    if (Utility::readPref("HOURLY_GRAPH_CLOUD_RAIN", "true").compare(0, 1, "t") == 0) {   // the NWS gridded forecast's sky cover and rain amount at the point
+        const auto point = Location::getLatLon(Location::getCurrentLocation());
+        const auto grid = UtilityForecastPoint::fetch(point.lat(), point.lon(), false, true);
+        for (const auto& [key, target] : {std::pair<const char *, std::vector<std::pair<long long, double>> *>{"skyCover", &hourlyCloud}, {"quantitativePrecipitation", &hourlyRain}}) {
+            if (const auto found = grid.hourly.find(key); found != grid.hourly.end()) {
+                for (const auto& [t, v] : found->second) {
+                    target->emplace_back(t, v);
+                }
+            }
+        }
+    }
 }
 
 void MainWindow::updateHourlyGraph() {
     UtilityHourly::fillGraph(hourlyGraphJson, Location::getCurrentLocation(), &hourlyGraph);
     hourlyGraph.setPressure(UtilityOpenMeteoPressure::parse(hourlyPressureJson));
+    hourlyGraph.setCloudAndRain(hourlyCloud, hourlyRain);
 }
 
 void MainWindow::showHourlyGraph() {

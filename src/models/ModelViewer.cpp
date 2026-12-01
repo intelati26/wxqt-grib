@@ -2078,7 +2078,7 @@ void ModelViewer::reload() {
         }
     }
     if (buttonRange != nullptr) {
-        buttonRange->setVisible(objectModel.model.compare(0, 4, "RTMA") == 0 || objectModel.model.compare(0, 4, "URMA") == 0);
+        buttonRange->setVisible((objectModel.model.compare(0, 4, "RTMA") == 0 && objectModel.model != "RTMA-RU") || objectModel.model.compare(0, 4, "URMA") == 0);   // (the 15 minute analyses have the 15 minute viewer)
     }
     if (buttonOnMap != nullptr) {
         buttonOnMap->setVisible(GfsRender::drawsModel(objectModel.model) && GfsRender::handles(objectModel.model, objectModel.param));

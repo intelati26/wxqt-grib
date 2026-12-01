@@ -60,7 +60,9 @@ namespace UtilityForecastPoint {
     const std::vector<Parameter>& parameters();
 
     // the whole of it for a point (blocking: from a worker thread)
-    Data fetch(double lat, double lon);
+    // outlooks false: the NWS grid only (the home graph's sky cover and rain: two requests, not eight). amountsShared: an amount (rain, snow, ice), which the grid gives as one total for a period
+    // of some hours, is divided among those hours, so that the hours add up to it; false: each hour of the period carries the period's total.
+    Data fetch(double lat, double lon, bool outlooks = true, bool amountsShared = false);
 
     // the pure parts, for the tests
     std::vector<std::pair<qint64, double>> expand(const std::string& validTime, double value, qint64 horizonEnd);   // "2026-10-09T12:00:00+00:00/PT2H" -> the hours

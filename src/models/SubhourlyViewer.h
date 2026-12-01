@@ -22,6 +22,8 @@ public:
     void draw() { build(); }   // as the button does (for a development aid)
     // the window on the newest run of that model, the radar and the surface fields in four panes
     static SubhourlyViewer * openNewest(Window * parent, const std::string& model);
+    // the window on the 15 minute analyses (RTMA-RU) with one chart, the last hour drawn (the home pictures' click)
+    static SubhourlyViewer * openLatestAnalysis(Window * parent, const std::string& chart);
     std::string summary() const;   // (a development aid: what the window was opened on)
     void setLeads(int fromMinutes, int toMinutes) {   // (a development aid)
         fromLead->setValue(fromMinutes);
@@ -41,6 +43,8 @@ protected:
 private:
     void switchModel(const std::string& id);
     void findNewestRun();
+    void fitToModel();                     // the lead boxes' limits and words: a forecast's leads, or the times of a 15 minute analysis
+    bool analysis() const;                 // the model is an analysis every 15 minutes (RTMA-RU)
     void listCharts();
     std::string model;
     std::string runId;                     // the run drawn ("yyyyMMddHH")
@@ -51,6 +55,7 @@ private:
     QComboBox * step{};
     QPushButton * newestButton{};
     int done{0}, failed{0};
+    bool drawWhenReady{false};             // draw as soon as the newest analysis and its charts are found
     std::string firstError;
 };
 

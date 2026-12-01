@@ -111,7 +111,7 @@ namespace {
         {"USWARN", {"Warnings", "Map of active NWS warnings across the United States."}},
         {"ANALYSIS_RADAR_AND_WARNINGS", {"Analysis", "WPC national analysis chart: radar, fronts and warnings together."}},
         {"RTMA_TEMP", {"Temperature now", "Real-Time Mesoscale Analysis: the current temperature analysis on a 2.5 km grid."}},
-        {"RTMA_AREA", {"Temperature now: your area", "Real-Time Mesoscale Analysis: the newest 2 m temperature and 10 m wind over the area you last used in the Model Viewer (a saved place), or the United States. Click for the Model Viewer on this chart."}},
+        {"RTMA_AREA", {"Temperature now: your area", "RTMA Rapid Update: the newest 15 minute analysis of the 2 m temperature and 10 m wind over the area you last used in the Model Viewer (a saved place), or the United States. Click for the last hour as a 15 minute loop."}},
         {"SPC_MESO_MSLP", {"Mesoanalysis: sea level pressure", "SPC mesoscale analysis of mean sea level pressure, updated hourly."}},
         {"SPC_MESO_500MB", {"Mesoanalysis: 500 mb", "SPC mesoscale analysis of the 500 mb (mid-level) height and wind pattern, updated hourly."}},
         {"SPC_SOUNDING", {"Sounding", "Skew-T sounding from the SPC site nearest your location."}},
@@ -478,18 +478,22 @@ QByteArray HomeThumbnails::fetch(const string& token) {
         const auto day = NiceWeatherCache::make(0, error);
         return day ? day->png : QByteArray{};
     }
-    if (token == "RTMA_AREA") {
-        // the model screen's last area (RTMA covers the United States only: an area it cannot draw is drawn as CONUS, the NWS areas and saved places as they are), from the newest analysis
-        const auto sector = GfsChart::areaFor("RTMA", Utility::readPref("MODELNCEPSECTORLASTUSED", "CONUS"));
+    if (token == "RTMA_AREA" || token == "RTMA_SECOND") {
+        // the model screen's last area (RTMA covers the United States only: an area it cannot draw is drawn as CONUS, the NWS areas and saved places as they are), from the newest
+        // 15 minute analysis (the RTMA Rapid Update); the hourly RTMA when that cannot be had
+        const auto chart = token == "RTMA_AREA" ? string{"2m_temp_10m_wnd"} : rtmaSecondChart();
+        const auto saved = Utility::readPref("MODELNCEPSECTORLASTUSED", "CONUS");
         GfsRender::Session session;
-        string error;
-        return GfsRender::png(session, "RTMA", "2m_temp_10m_wnd", sector, "", 0, {}, error);
-    }
-    if (token == "RTMA_SECOND") {
-        const auto sector = GfsChart::areaFor("RTMA", Utility::readPref("MODELNCEPSECTORLASTUSED", "CONUS"));
-        GfsRender::Session session;
-        string error;
-        return GfsRender::png(session, "RTMA", rtmaSecondChart(), sector, "", 0, {}, error);
+        string error, run;
+        int minutes = 0;
+        if (GfsRender::newestAnalysis(session, "RTMA-RU", chart, 0, run, minutes)) {
+            GfsRender::Variant variant;
+            variant.minutes = minutes;
+            if (const auto bytes = GfsRender::png(session, "RTMA-RU", chart, GfsChart::areaFor("RTMA-RU", saved), run, 0, {}, error, nullptr, variant); !bytes.isEmpty()) {
+                return bytes;
+            }
+        }
+        return GfsRender::png(session, "RTMA", chart, GfsChart::areaFor("RTMA", saved), "", 0, {}, error);
     }
     if (token == "GRIB_LATEST") {
         // the model screen's last model, chart and area, drawn from the newest run (the model's first forecast hour after the start)

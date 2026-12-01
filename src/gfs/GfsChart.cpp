@@ -2334,7 +2334,9 @@ void drawHeader(HeaderState& state, const Label& drawLabel) {
         p.setFont(font);
         p.setPen(ink);
     }
-    const QString times = "Run " + initUtc.toString("ddd yyyy-MM-dd HH") + "Z   F" + QString::number(forecastHour).rightJustified(3, '0') + "   Valid " + (product.validOf ? product.validOf(initUtc, forecastHour).toString("ddd yyyy-MM-dd") + " (daytime)" : valid.toString("ddd yyyy-MM-dd HH") + "Z");
+    const QString times = product.analysisMinutes >= 0
+        ? "Analysis   Valid " + initUtc.addSecs(60LL * product.analysisMinutes).toString("ddd yyyy-MM-dd HH:mm") + "Z"
+        : "Run " + initUtc.toString("ddd yyyy-MM-dd HH") + "Z   F" + QString::number(forecastHour).rightJustified(3, '0') + "   Valid " + (product.validOf ? product.validOf(initUtc, forecastHour).toString("ddd yyyy-MM-dd") + " (daytime)" : valid.toString("ddd yyyy-MM-dd HH") + "Z");
     drawLabel(QRectF{0, 8, image.width() / S - static_cast<double>(margin), 20}, Qt::AlignRight, times);
 }
 
@@ -3205,6 +3207,9 @@ void fillProbe(MapFrame& f, const GfsGrid::Grid& fill, const std::string& windU,
         probe.us = us;
         probe.validUtc = QDateTime::fromString(QString::fromStdString(run.id()), "yyyyMMddHH").addSecs(static_cast<qint64>(forecastHour) * 3600);
         probe.validUtc.setTimeZone(QTimeZone::utc());
+        if (product.analysisMinutes >= 0) {
+            probe.validUtc = probe.validUtc.addSecs(60LL * product.analysisMinutes);
+        }
         if (product.validOf) {
             probe.validUtc = product.validOf(QDateTime{probe.validUtc.addSecs(-static_cast<qint64>(forecastHour) * 3600)}, forecastHour);
         }

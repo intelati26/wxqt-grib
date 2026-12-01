@@ -1285,7 +1285,10 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
     const std::string ncUrl = source.netcdf && input.startsWith(remotePrefix) ? input.mid(remotePrefix.size(), input.lastIndexOf("\":") - remotePrefix.size()).toStdString() : std::string{};
     static const bool piecesOnly = qEnvironmentVariableIsSet("WXQT_NETCDF_PIECES");   // (the hook: as on Windows, the remote file itself is never handed to GDAL, so a failure of the pieces shows)
     bool remoteRefused = false;
-    if (!ncUrl.empty() && netcdfNeedsFile) {
+    // SPC's hour files (520 MB, 3.8 GB) are slow to read through GDAL even where it can (one variable took two minutes, and a chart of several ran past the five minute limit): the variable alone,
+    // by byte ranges, first on every system (seconds)
+    const bool spcFile = ncUrl.find("/spc_post.") != std::string::npos;
+    if (!ncUrl.empty() && (netcdfNeedsFile || spcFile)) {
         remoteRefused = !localCopy(ncUrl, input) && piecesOnly;
     }
     bool translated = false;

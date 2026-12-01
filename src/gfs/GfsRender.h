@@ -140,6 +140,9 @@ namespace GfsRender {
     // storm is the HAFS storm ("09l"); it is the "sector" of the HAFS charts, whose grid follows the storm
     // which of the subhourly times (minutes of lead) of a run have the fields of a chart; the quarter hours are in the files of the hour they end (15, 30, 45 and 60 are in the file of hour 1)
     std::vector<int> availableMinutes(Session& session, const std::string& model, const std::string& param, const std::string& runId, const std::vector<int>& minutes);
+    // the newest analysis of a model that has one every 15 minutes (RTMA-RU), within the last six hours: the run (the hour) and the minutes after it; `back` hours: the run is that many
+    // hours before the analysis (for a loop up to it). False: none was found.
+    bool newestAnalysis(Session& session, const std::string& model, const std::string& param, int back, std::string& run, int& minutes);
     bool latestCycle(const std::string& model, std::string& cycle, const std::string& storm = "", std::string * date = nullptr);
     // The forecast track of a storm from the hurricane model ("HAFSA" / "HAFSB") in its newest complete run, with the run's name ("12Z"); empty when the model has none for it
     std::vector<GfsChart::TrackPoint> hafsTrack(const std::string& model, const std::string& storm, std::string& cycle);

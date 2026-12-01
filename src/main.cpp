@@ -13,6 +13,7 @@
 #include <QFile>
 #include <QKeyEvent>
 #include <QWheelEvent>
+#include "settings/PlaceSearch.h"
 #include "cfs/CfsArchiveIndex.h"
 #include "cfs/CfsPlumeViewer.h"
 #include "cfs/EnsemblePercentileViewer.h"
@@ -461,6 +462,8 @@ int main(int argc, char * argv[]) {
                 }
                 QTimer::singleShot(25000, sub, [sub] { sub->draw(); });
                 QTimer::singleShot(55000, sub, [sub] { sub->hoverAt(0.5, 0.45); });
+            } else if (route.startsWith("rulatest:")) {   // WXQT_OPEN=rulatest:<chart>: the 15 minute analysis window as a home RTMA picture's click opens it
+                SubhourlyViewer::openLatestAnalysis(&w, route.section(':', 1, 1).toStdString());
             } else if (route.startsWith("rangeloop:")) {   // WXQT_OPEN=rangeloop:<hours back>:<charts 1-4>[:<region -AK|-HI|-PR|-GU>]: the RTMA / URMA loop window, drawing that many hours up to the newest RTMA hour
                 const auto parts = route.split(':');
                 const auto last = QDateTime::currentDateTimeUtc().addSecs(-3600);
@@ -1112,6 +1115,15 @@ int main(int argc, char * argv[]) {
                         std::_Exit(0);
                     });
                 }
+            } else if (route.startsWith("placesearch:")) {   // WXQT_OPEN=placesearch:<text>: the online place search's matches (Wikipedia and OpenStreetMap), to stderr, then quit
+                const auto found = PlaceSearch::search(route.mid(12).toStdString());
+                for (const auto& hit : found.hits) {
+                    fprintf(stderr, "%s | %s | %.4f,%.4f | %s\n", hit.name.c_str(), hit.detail.c_str(), hit.lat, hit.lon, hit.source.c_str());
+                }
+                for (const auto& service : found.failed) {
+                    fprintf(stderr, "could not reach %s\n", service.c_str());
+                }
+                std::_Exit(0);
             } else if (route.startsWith("fetchtest:")) {   // WXQT_OPEN=fetchtest:<url>: two requests for the url at once through the network client, with what it did (retries, sharing), then quit
                 const auto url = route.mid(10).toStdString();
                 QElapsedTimer timer;

@@ -148,6 +148,7 @@ namespace GfsChart {
         std::string fillTitle;                  // "Wind speed (kt)"
         std::function<std::string(int hour)> fillTitleFor;   // when the title depends on the hour (a precipitation period)
         std::function<bool(const std::string& model)> cloneTo;   // which models the chart may be copied to (a chart that needs the whole globe, say); empty: any whose fields fit
+        int analysisMinutes{-1};                // an analysis made every 15 minutes: the minutes after the run's hour of the one drawn (the title says its time); -1: not such a chart
         std::function<QDateTime(const QDateTime& initUtc, int hour)> validOf;   // when the frame is not of the run's time plus the hour (a day of the nice weather outlook): what it is of, shown as a date
         Quantity quantity{Quantity::Other};
         double legendStep{10.0};                // in displayed units; 0: a tick at every ramp stop

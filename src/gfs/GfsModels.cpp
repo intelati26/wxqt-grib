@@ -3,6 +3,7 @@
 // * See the COPYING file for the full license text.
 // *****************************************************************************
 
+#include <QTimeZone>
 #include "gfs/GfsModels.h"
 #include "gfs/Servers.h"
 #include "gfs/UserCharts.h"
@@ -211,6 +212,30 @@ namespace {
 }
 
 namespace {
+    // The RTMA's Rapid Update: the same surface analysis every 15 minutes, a file for each ("rtma2p5_ru.t0415z"). A run here is an hour, and a record's `lead` the minutes after it: the file of that moment
+    GfsModels::Def rapidUpdateAnalysis() {
+        auto def = fromFile("RTMA-RU");
+        def.subhourly = true;
+        def.quarterAnalysis = true;
+        const auto base = def.source;
+        def.source = [base] (const std::string& storm) {
+            auto s = base(storm);
+            s.fileOf = [] (const GfsData::Want& want) { return "ru" + std::to_string(want.lead); };
+            s.fileUrl = [] (const GfsData::Run& run, int, const std::string& file) {
+                auto t = QDateTime::fromString(QString::fromStdString(run.id()), "yyyyMMddHH");
+                t.setTimeZone(QTimeZone::utc());
+                t = t.addSecs(file.compare(0, 2, "ru") == 0 ? 60LL * std::atoi(file.c_str() + 2) : 0LL);
+                const auto date = t.toString("yyyyMMdd").toStdString();
+                return "https://noaa-rtma-pds.s3.amazonaws.com/rtma2p5_ru." + date + "/rtma2p5_ru.t" + t.toString("HHmm").toStdString() + "z.2dvaranl_ndfd.grb2";
+            };
+            s.candidates = nullptr;
+            return s;
+        };
+        return def;
+    }
+}
+
+namespace {
     // ERA5 at NCAR: a file for each variable, a month of hours (the surface) or a day of hours and 37 levels (the upper air), the field's hour and level a band of it
     struct EraName {
         const char * file;       // "128_167_2t.ll025sc"
@@ -410,6 +435,7 @@ const std::vector<GfsModels::Def>& GfsModels::all() {
         m.push_back(fromFile("NARR"));
         m.push_back(surfaceAnalysis("RTMA"));
         m.push_back(surfaceAnalysis("URMA"));
+        m.push_back(rapidUpdateAnalysis());
         for (const char * region : {"AK", "HI", "PR"}) {   // the same analyses for Alaska, Hawaii and Puerto Rico (their own folders of the buckets)
             m.push_back(fromFile(std::string{"RTMA-"} + region));
             m.push_back(fromFile(std::string{"URMA-"} + region));

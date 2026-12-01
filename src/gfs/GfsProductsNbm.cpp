@@ -265,6 +265,7 @@ for (const std::string source : {"NBM"}) {
         const float none = std::numeric_limits<float>::quiet_NaN();
         const size_t cells = shape.values.size();
         std::vector<float> cHt(cells, none), cT(cells, none), cR(cells, none), cD(cells, none), cC(cells, none), cW(cells, none), cA(cells, none), cS(cells, none), cG(cells, none), cHi(cells, none), cTx(cells, none), cTr(cells, none), cRc(cells, none), cPp(cells, none), cRm(cells, none);   // (cHi: the day's high of the apparent temperature, F, to set against his)
+        std::vector<float> cRawCloud(cells, none), cRawDew(cells, none), cRawWind(cells, none), cRawGust(cells, none);   // the day's forecast values themselves (the blend's, daytime hours weighted): cloud %, dewpoint F, sustained wind mph, the day's highest gust mph (for the history of checks)
         std::vector<float> cN(cells, none);   // the place's normal high (degrees F), for the gross index's hot and cold lines
         for (int row = 0; row < shape.rows; row++) {
             const double lat = shape.lat0 - row * shape.step;
@@ -296,7 +297,7 @@ for (const std::string source : {"NBM"}) {
                 const double hourNow = nowLocal - 24.0 * std::floor(nowLocal / 24.0);
                 const double target = std::floor(runHours / 24.0) + (day - 1);   // the day by the date of the run (UTC): the local daytime of that date
                 (void) hourNow;
-                double pHourMax = 0, wWorst = 1.0, tScore = 0, dScore = 0, cScore = 0, wScore = 0, pMax = 0, pSum = 0, smoke = 0, smokeWeight = 0, aSum = 0, high = -1000.0, gustMax = 0;
+                double pHourMax = 0, wWorst = 1.0, tScore = 0, dScore = 0, cScore = 0, wScore = 0, pMax = 0, pSum = 0, smoke = 0, smokeWeight = 0, aSum = 0, high = -1000.0, gustMax = 0, rawCloud = 0, rawDew = 0, rawWind = 0, rawGust = 0;
                 double count = 0;   // the weight of the hours (an hour counts fully from 10 to 18 o'clock and less towards 8 and 20, so that the cells where the hours fall differently do not make a line)
                 for (const int f : hours) {
                     const double local = runHours + f + zone;
@@ -331,6 +332,10 @@ for (const std::string source : {"NBM"}) {
                     }
                     const double outside = std::max(0.0, std::max(middle - 7.5 - apparent, apparent - (middle + 12.0)));   // degrees F outside the comfortable range (a warm day is fine to 76 F: his Tucson, 74 F, is Beautiful)
                     aSum += weight * apparent;
+                    rawCloud += weight * g["c" + name].values[at];
+                    rawDew += weight * dew;
+                    rawWind += weight * g["u" + name].values[at] * 2.23694;
+                    rawGust = std::max(rawGust, g["g" + name].values[at] * 2.23694);
                     if (weight >= 0.5) {
                         gustMax = std::max(gustMax, gust);
                     }
@@ -381,11 +386,15 @@ for (const std::string source : {"NBM"}) {
                 cTr[at] = static_cast<float>(tScore / count);
                 cA[at] = static_cast<float>(aSum / count);   // (the top levels are for a day that is warm in itself)
                 cN[at] = static_cast<float>(normalHigh);
+                cRawCloud[at] = static_cast<float>(rawCloud / count);
+                cRawDew[at] = static_cast<float>(rawDew / count);
+                cRawWind[at] = static_cast<float>(rawWind / count);
+                cRawGust[at] = static_cast<float>(rawGust);
                 cS[at] = static_cast<float>(smokeWeight >= 0.5 ? smoke / smokeWeight : 0.0);   // (no particles forecast, no cap)
                 cG[at] = gustMax > 35.0 ? 1.0f : 0.0f;   // a gust over 35 mph at some hour: the share of the area around that has one is what caps
             }
         }
-        for (auto * v : {&cT, &cR, &cD, &cC, &cW, &cA, &cS, &cG, &cHt, &cHi, &cTx, &cTr, &cRc, &cPp, &cRm}) {   // the smoothing: the mean of the cells within 50 miles
+        for (auto * v : {&cT, &cR, &cD, &cC, &cW, &cA, &cS, &cG, &cHt, &cHi, &cTx, &cTr, &cRc, &cPp, &cRm, &cRawCloud, &cRawDew, &cRawWind, &cRawGust}) {   // the smoothing: the mean of the cells within 50 miles
             smoothMiles(*v, shape.rows, shape.columns, shape.lat0, shape.step);
         }
         // AirNow's air quality (the reporting areas, the cities and their surroundings) for the day: the worst category within 50 miles caps a place (Good: nothing, but an index known to be over 35
@@ -540,6 +549,11 @@ for (const std::string source : {"NBM"}) {
             maxGrid.values.assign(cRm.begin(), cRm.end());
             g["rain_max"] = std::move(maxGrid);
             g["apparent_mean"] = std::move(meanGrid);
+            for (const auto& [name, values] : {std::pair<const char *, const std::vector<float> *>{"raw_cloud", &cRawCloud}, {"raw_dew", &cRawDew}, {"raw_wind", &cRawWind}, {"raw_gust", &cRawGust}}) {
+                auto raw = level;
+                raw.values.assign(values->begin(), values->end());
+                g[name] = std::move(raw);
+            }
         }
         g["level"] = std::move(level);
         g["gate"] = std::move(gate);
@@ -569,7 +583,8 @@ for (const std::string source : {"NBM"}) {
     x.hoverValues = {{"gate", "Limited by", {"Temperature", "Chance of rain", "Heat", "Dewpoint (humidity)", "Cloud cover (sky)", "Wind", "How far off the day is (a later day is held to a lower level)", "Smoke (fine particles)", "Air quality (AirNow)",
                                             "Gusts over 35 mph nearby", "Nothing: every ingredient allows the level"}},
                      {"gatescore", "Its score (of 100)", {}}, {"s_temp", "Temperature score (of 100)", {}}, {"s_rain", "Rain score (of 100)", {}}, {"s_heat", "Heat score (of 100)", {}}, {"s_dew", "Dewpoint score (of 100)", {}},
-                     {"s_sky", "Sky score (of 100)", {}}, {"s_wind", "Wind score (of 100)", {}}, {"s_base", "Weighted base (of 100)", {}}, {"s_smoke", "Smoke (micrograms a cubic meter)", {}}, {"normal_high", "Normal high of the place (F)", {}}, {"apparent_high", "Day's high, feels like (F)", {}}, {"apparent_mean", "Daytime mean, feels like (F)", {}}, {"tmax_day", "Day's high from the blend (F)", {}}, {"t_range", "Temperature score of the hours (of 1)", {}}, {"rain_chance", "Chance of rain of the day, his scale (%)", {}}, {"pop12", "12 hour chance of precipitation of the day, the blend's (%)", {}}, {"rain_max", "Highest chance of the daytime hours (%)", {}}};
+                     {"s_sky", "Sky score (of 100)", {}}, {"s_wind", "Wind score (of 100)", {}}, {"s_base", "Weighted base (of 100)", {}}, {"s_smoke", "Smoke (micrograms a cubic meter)", {}}, {"normal_high", "Normal high of the place (F)", {}}, {"apparent_high", "Day's high, feels like (F)", {}}, {"apparent_mean", "Daytime mean, feels like (F)", {}}, {"tmax_day", "Day's high from the blend (F)", {}}, {"t_range", "Temperature score of the hours (of 1)", {}}, {"rain_chance", "Chance of rain of the day, his scale (%)", {}}, {"pop12", "12 hour chance of precipitation of the day, the blend's (%)", {}}, {"rain_max", "Highest chance of the daytime hours (%)", {}},
+                     {"raw_cloud", "Cloud cover, daytime mean, the blend's (%)", {}}, {"raw_dew", "Dewpoint, daytime mean (F)", {}}, {"raw_wind", "Sustained wind, daytime mean (mph)", {}}, {"raw_gust", "Highest gust of the daytime hours (mph)", {}}};
     x.ramp = Ramp{{{1.0, QColor{"#d6e7a3"}}, {2.0, QColor{"#9fd486"}}, {3.0, QColor{"#4fb868"}}, {4.0, QColor{"#1a8c9a"}}, {5.0, QColor{"#f5b800"}}}, true};   // each level starts at its whole number; the scale ends at 5
     x.fillTitle = "Nice weather in the daytime: 0 none (rain likely), 1 Decent, 2 Fair, 3 Nice, 4 Beautiful, Perfect 5/5";
     x.legendStep = 1;
@@ -734,7 +749,7 @@ for (const std::string source : {"NBM"}) {
     }
 }
 // ---- the RTMA and URMA surface analyses (2.5 km, the hour of the analysis only): the blend's surface charts made from the analysis's own fields
-for (const char * source : {"RTMA", "URMA", "RTMA-AK", "URMA-AK", "RTMA-HI", "URMA-HI", "RTMA-PR", "URMA-PR", "RTMA-GU"}) {
+for (const char * source : {"RTMA", "URMA", "RTMA-RU", "RTMA-AK", "URMA-AK", "RTMA-HI", "URMA-HI", "RTMA-PR", "URMA-PR", "RTMA-GU"}) {
     const auto analysisChart = [&, source] (const char * id, const char * label, const char * variable, const char * level, const Ramp& ramp, const char * title, Quantity quantity, double step, bool barbs) {
         Product x;
         x.source = source;

@@ -393,6 +393,15 @@ namespace {
         }
         return needs;
     }
+
+    // a 15 minute analysis (RTMA-RU): every record is asked of the analysis of that moment (hour 0 of the run, so many minutes after it)
+    std::vector<GfsData::Need> analysisNeeds(std::vector<GfsData::Need> needs, int minutes) {
+        for (auto& need : needs) {
+            need.hour = 0;
+            need.want.lead = minutes;
+        }
+        return needs;
+    }
 }
 
 std::vector<int> GfsRender::availableHours(Session& session, const std::string& model, const std::string& param, const std::string& runId, const std::vector<int>& hours, const std::string& storm) {
@@ -438,6 +447,24 @@ std::vector<int> GfsRender::availableHours(Session& session, const std::string& 
     return out;   // (empty: nothing could be told, a lost connection or a run not there: the screen keeps the model's hours)
 }
 
+bool GfsRender::newestAnalysis(Session& session, const std::string& model, const std::string& param, int back, std::string& run, int& minutes) {
+    auto at = QDateTime::currentDateTimeUtc();
+    at = QDateTime{at.date(), QTime{at.time().hour(), at.time().minute() / 15 * 15}, QTimeZone::utc()};
+    for (int quarter = 0; quarter < 24; quarter++) {
+        const auto newest = at.addSecs(-900LL * quarter);
+        auto from = newest.addSecs(-3600LL * back);
+        from = QDateTime{from.date(), QTime{from.time().hour(), 0}, QTimeZone::utc()};
+        const auto id = from.toString("yyyyMMddHH").toStdString();
+        const int lead = static_cast<int>(from.secsTo(newest) / 60);
+        if (!availableMinutes(session, model, param, id, {lead}).empty()) {
+            run = id;
+            minutes = lead;
+            return true;
+        }
+    }
+    return false;
+}
+
 std::vector<int> GfsRender::availableMinutes(Session& session, const std::string& model, const std::string& param, const std::string& runId, const std::vector<int>& minutes) {
     const auto * def = GfsModels::find(model);
     const auto * product = GfsChart::product(param, model);
@@ -450,12 +477,14 @@ std::vector<int> GfsRender::availableMinutes(Session& session, const std::string
     std::atomic<size_t> next{0};
     const auto work = [&] {
         for (size_t i = next++; i < minutes.size(); i = next++) {
-            const int hour = (minutes[i] + 59) / 60;
+            const bool analysis = def->quarterAnalysis;
+            const int hour = analysis ? 0 : (minutes[i] + 59) / 60;
+            const auto timed = [analysis] (std::vector<GfsData::Need> needs, int at) { return analysis ? analysisNeeds(std::move(needs), at) : subhourlyNeeds(std::move(needs), at); };
             std::string detail;
-            bool ok = gfs.check(run, subhourlyNeeds(GfsChart::needs(*product, hour), minutes[i]), detail);
+            bool ok = gfs.check(run, timed(GfsChart::needs(*product, hour), minutes[i]), detail);
             if (!ok) {
                 if (const auto pieces = GfsChart::fallbackNeeds(*product, hour); !pieces.empty()) {
-                    ok = gfs.check(run, subhourlyNeeds(pieces, minutes[i]), detail);
+                    ok = gfs.check(run, timed(pieces, minutes[i]), detail);
                 }
             }
             there[i] = ok ? 1 : 0;
@@ -1539,7 +1568,15 @@ QByteArray GfsRender::png(Session& session, const std::string& model, const std:
     if (base && !variant.poolOnly.empty()) {
         composed = GfsChart::withPoolOnly(composed, variant.poolOnly);
     }
-    const auto needsAt = [&] (std::vector<GfsData::Need> needs) { return variant.minutes > 0 ? subhourlyNeeds(std::move(needs), variant.minutes) : needs; };
+    const auto * timing = GfsModels::find(model);
+    const bool quarter = timing != nullptr && timing->quarterAnalysis;
+    if (quarter) {
+        hour = 0;
+        composed.analysisMinutes = variant.minutes;
+    }
+    const auto needsAt = [&] (std::vector<GfsData::Need> needs) {
+        return quarter ? analysisNeeds(std::move(needs), variant.minutes) : variant.minutes > 0 ? subhourlyNeeds(std::move(needs), variant.minutes) : needs;
+    };
     bool loaded = product->pool.active() ? pooledGrids(session, *product, run, hour, grids, error) : gfs.load(run, needsAt(GfsChart::needs(*product, hour)), grids, error);
     if (!loaded) {   // the same run's 1 hour pieces, if the product has them (the first 36 hours)
         const auto pieces = needsAt(GfsChart::fallbackNeeds(*product, hour));

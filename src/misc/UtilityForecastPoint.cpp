@@ -161,7 +161,7 @@ namespace UtilityForecastPoint {
         return days;
     }
 
-    Data fetch(double lat, double lon) {
+    Data fetch(double lat, double lon, bool outlooks, bool amountsShared) {
         Data data;
         data.lat = lat;
         data.lon = lon;
@@ -195,7 +195,12 @@ namespace UtilityForecastPoint {
                 if (o.value("value").isNull()) {
                     continue;
                 }
-                for (auto& [t, v] : expand(o.value("validTime").toString().toStdString(), convert(parameter.key, unit, o.value("value").toDouble()), horizon)) {
+                const auto validTime = o.value("validTime").toString().toStdString();
+                const std::string key = parameter.key;
+                const bool amount = key == "quantitativePrecipitation" || key == "snowfallAmount" || key == "iceAccumulation";
+                const auto slash = validTime.find('/');
+                const double share = amountsShared && amount && slash != std::string::npos ? 1.0 / static_cast<double>(durationHours(validTime.substr(slash + 1))) : 1.0;
+                for (auto& [t, v] : expand(validTime, share * convert(parameter.key, unit, o.value("value").toDouble()), horizon)) {
                     if (t + 3600 > now - 3600) {
                         series.emplace_back(t, v);
                     }
@@ -247,7 +252,7 @@ namespace UtilityForecastPoint {
         data.days = summarize(data.hourly, data.zone, today, 7);
         // the outlooks of the point: SPC's categorical outlook (layers 1, 9, 17) and WPC's excessive rainfall outlook (layers 0, 1, 2)
         const int spc[3] = {1, 9, 17};
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; outlooks && i < 3; i++) {
             data.severe[i] = query("outlooks/SPC_wx_outlks", spc[i], lat, lon, "label2");
             data.rain[i] = query("hazards/wpc_precip_hazards", i, lat, lon, "outlook");
         }

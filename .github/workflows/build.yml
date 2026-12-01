@@ -346,6 +346,14 @@ jobs:
           Get-ChildItem $root -Recurse -File | Sort-Object Length -Descending | Select-Object -First 25 |
             ForEach-Object { "{0,8:N1} MB  {1}" -f ($_.Length / 1MB), $_.FullName.Substring($root.Length + 1) } | Write-Host
 
+      # The smoke tests above start wxqt.exe inside dist/wxqt-portable, and it keeps its settings (Runnerwxqt.ini: locations, toggles) and logs next to itself: a zip or installer
+      # that carried them would overwrite the user's own when unpacked over an existing folder. Nothing but the program goes in the package.
+      - name: Remove what the smoke tests wrote
+        shell: pwsh
+        run: |
+          Get-ChildItem dist/wxqt-portable -File | Where-Object { $_.Extension -in '.ini', '.log' } | ForEach-Object { Write-Host "removing $($_.Name)"; Remove-Item $_.FullName }
+          if (Get-ChildItem dist/wxqt-portable -File | Where-Object { $_.Extension -in '.ini', '.log' }) { throw "settings or log files are still in the package" }
+
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path dist/wxqt-portable/* -DestinationPath dist/wxqt-windows-x64.zip
@@ -394,10 +402,21 @@ jobs:
 
       # the matching debug symbols: resolve the addresses of a crash in wxqt.log (wxqt.exe+0x...) with
       # llvm-symbolizer --obj=wxqt.exe (or WinDbg); the log's first line names the build
+      # 7z (LZMA2, preinstalled on the runner) packs a PDB much tighter than the artifact's own zip; archive: false uploads the .7z as-is
+      - name: Pack symbols
+        shell: pwsh
+        run: |
+          if (Test-Path build/release/wxqt.pdb) {
+            $before = (Get-Item build/release/wxqt.pdb).Length
+            7z a -t7z -mx=9 -mmt=on dist/wxqt-windows-symbols.7z build/release/wxqt.pdb | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "7z failed ($LASTEXITCODE)" }
+            "{0:N1} MB pdb -> {1:N1} MB 7z" -f ($before / 1MB), ((Get-Item dist/wxqt-windows-symbols.7z).Length / 1MB) | Write-Host
+          }
+
       - uses: actions/upload-artifact@v7
         with:
-          name: wxqt-windows-symbols
-          path: build/release/wxqt.pdb
+          path: dist/wxqt-windows-symbols.7z
+          archive: false
           retention-days: 3
           if-no-files-found: warn
 

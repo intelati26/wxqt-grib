@@ -35,6 +35,8 @@ private:
 
     vector<DataPoint> dataPoints;
     vector<UtilityOpenMeteoPressure::Sample> pressure;
+    vector<std::pair<long long, double>> cloud;
+    vector<std::pair<long long, double>> rain;
     string locationName;
     QFont axisFont;
     QFont labelFont;
@@ -48,6 +50,8 @@ public:
     // the time of each point (seconds since 1970), and the sea level pressure samples (every third hour) drawn as a green line against its own axis; empty: none
     void setTimes(const vector<long long>& utc);
     void setPressure(const vector<UtilityOpenMeteoPressure::Sample>& samples);
+    // the NWS grid's sky cover (per cent) and rain amount (inches in the hour), hour by hour (seconds since 1970): the grey cloud band and the blue rain bars along the bottom; empty: none
+    void setCloudAndRain(const vector<std::pair<long long, double>>& cloud, const vector<std::pair<long long, double>>& rain);
     const vector<DataPoint>& getDataPoints() const { return dataPoints; }
 
 private:

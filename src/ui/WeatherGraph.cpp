@@ -52,6 +52,12 @@ void WeatherGraph::setData(const vector<string>& times, const vector<double>& te
     update();
 }
 
+void WeatherGraph::setCloudAndRain(const vector<std::pair<long long, double>>& cloudSeries, const vector<std::pair<long long, double>>& rainSeries) {
+    cloud = cloudSeries;
+    rain = rainSeries;
+    update();
+}
+
 void WeatherGraph::setTimes(const vector<long long>& utc) {
     for (size_t i = 0; i < dataPoints.size() && i < utc.size(); i++) {
         dataPoints[i].utc = utc[i];
@@ -114,7 +120,7 @@ void WeatherGraph::paintEvent(QPaintEvent *) {
     }
 
     // Create plot area
-    QRect plot{60, 40, width() - 120, height() - 110};
+    QRect plot{60, 40, width() - 120, height() - 130};
 
     // Draw grid and axes
     painter.setPen(QColor{225, 225, 225});
@@ -147,6 +153,54 @@ void WeatherGraph::paintEvent(QPaintEvent *) {
         int y = plot.bottom() - plot.height() * i / windSteps;
         painter.drawLine(plot.right() + 2, y, plot.right() - 2, y);
         painter.drawText(plot.right() - 8, y + 4, QString::number(wind, 'f', 1));
+    }
+
+    // the NWS grid's sky cover (a grey band from the bottom of the plot, up to a third of its height at 100 per cent) and the rain of each hour (blue bars from the bottom, tallest bar a third of the height)
+    double rainTotal = 0.0, rainMost = 0.0, cloudSum = 0.0;
+    int cloudCount = 0;
+    {
+        const long long first = dataPoints.front().utc, last = dataPoints.back().utc;
+        const double hourWidth = std::max(1.0, plot.width() * 1.0 / (timeHi - timeLo));
+        const auto xOf = [&] (long long utc) { return plot.left() + plot.width() * ((utc - first) / 3600.0 + timeLo - timeLo) / (timeHi - timeLo); };
+        if (first != 0 && !cloud.empty()) {
+            QPolygonF area;
+            for (const auto& [utc, percent] : cloud) {
+                if (utc < first || utc > last) {
+                    continue;
+                }
+                if (area.isEmpty()) {
+                    area << QPointF(xOf(utc), plot.bottom());
+                }
+                area << QPointF(xOf(utc), plot.bottom() - plot.height() / 3.0 * percent / 100.0);
+                cloudSum += percent;
+                cloudCount++;
+            }
+            if (area.size() > 2) {
+                area << QPointF(area.last().x(), plot.bottom());
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(QColor{150, 160, 175, 90});
+                painter.drawPolygon(area);
+            }
+        }
+        if (first != 0 && !rain.empty()) {
+            for (const auto& [utc, inches] : rain) {
+                if (utc >= first && utc <= last) {
+                    rainTotal += inches;
+                    rainMost = std::max(rainMost, inches);
+                }
+            }
+            const double scale = std::max(0.05, rainMost);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(QColor{40, 120, 220, 190});
+            for (const auto& [utc, inches] : rain) {
+                if (utc < first || utc > last || inches <= 0.0) {
+                    continue;
+                }
+                const double h = std::max(2.0, plot.height() / 3.0 * inches / scale);
+                painter.drawRect(QRectF(xOf(utc) - hourWidth * 0.4, plot.bottom() - h, hourWidth * 0.8, h));
+            }
+        }
+        painter.setBrush(Qt::NoBrush);
     }
 
     // Draw temperature line (red)
@@ -229,6 +283,16 @@ void WeatherGraph::paintEvent(QPaintEvent *) {
     painter.drawText(10, plot.bottom() + 25, QString::fromStdString("Location: " + locationName));
     painter.drawText(10, plot.bottom() + 45, "Temperature: °F (red line)");
     painter.drawText(10, plot.bottom() + 65, "Wind Speed: mph (blue line)");
+    if (cloudCount > 0 || rainTotal > 0.0 || !rain.empty()) {
+        QString text = "NWS grid:";
+        if (cloudCount > 0) {
+            text += QString{" sky cover %1% on average (grey band)"}.arg(static_cast<int>(std::lround(cloudSum / cloudCount)));
+        }
+        if (!rain.empty()) {
+            text += QString{"%1 rain %2 in in all, the most %3 in an hour (blue bars; a period's total spread over its hours)"}.arg(cloudCount > 0 ? ";" : "").arg(rainTotal, 0, 'f', 2).arg(rainMost, 0, 'f', 2);
+        }
+        painter.drawText(10, plot.bottom() + 85, text);
+    }
 
     // Add condition labels for some points
     painter.setPen(QColor{80, 80, 80});

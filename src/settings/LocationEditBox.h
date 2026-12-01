@@ -9,6 +9,8 @@
 
 #include <string>
 #include <vector>
+#include <memory>
+#include "settings/PlaceSearch.h"
 #include "ui/Button.h"
 #include "ui/ComboBox.h"
 #include "ui/Entry.h"
@@ -32,11 +34,17 @@ private:
     void blankOutButtons();
     void saveLocation();
     void showOnMap();
+    void searchOnline();
+    void showOnlineHit(size_t);
     VBox boxResults;
     HBox boxMain;
     Table table;
     Button saveButton;
     Button mapButton;
+    Button searchButton;
+    Window * window;
+    vector<PlaceSearch::Hit> hits;   // the online matches the result buttons show, when they show them (else the city list's)
+    bool onlineShown = false;
     Entry cityEdit;
     Entry editName;
     Entry editLat;

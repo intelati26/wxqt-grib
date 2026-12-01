@@ -6,12 +6,14 @@
 #include "models/SubhourlyViewer.h"
 #include <algorithm>
 #include <QTimeZone>
+#include "gfs/GfsChart.h"
 #include "gfs/GfsModels.h"
 #include "gfs/GfsRender.h"
 #include "models/ChartResolution.h"
 #include "models/UtilityModelNcepInterface.h"
 #include "objects/FutureVoid.h"
 #include "ui/UiStandards.h"
+#include "util/Utility.h"
 
 namespace {
     QString leadText(int minutes) {
@@ -31,7 +33,7 @@ SubhourlyViewer::SubhourlyViewer(Window * parent, const std::string& modelId, co
     }
     setCharts(ids, names);
     for (const auto * id : {"sim_radar_comp", "2m_temp_10m_wnd", "10m_wnd_gust", "visibility"}) {
-        if (paneCharts.size() < PaneGrid::maxPanes && std::find(paneCharts.begin(), paneCharts.end(), id) == paneCharts.end()) {
+        if (!(analysis() && !charts.empty()) && paneCharts.size() < PaneGrid::maxPanes && std::find(paneCharts.begin(), paneCharts.end(), id) == paneCharts.end()) {
             paneCharts.push_back(id);
         }
     }
@@ -66,7 +68,8 @@ SubhourlyViewer::SubhourlyViewer(Window * parent, const std::string& modelId, co
         }
     }
     modelBox->setCurrentIndex(std::max(0, modelBox->findData(QString::fromStdString(model))));
-    modelBox->setToolTip("The model: the RRFS and the HRRR have 15 minute surface files");
+    modelBox->setToolTip("The model: the RRFS and the HRRR have 15 minute surface forecasts; the RTMA-RU is the surface analysis every 15 minutes");
+    fitToModel();
     topLayout->addWidget(modelBox);
     topLayout->addWidget(new QLabel{"run", top});
     topLayout->addWidget(runEdit);
@@ -113,7 +116,32 @@ void SubhourlyViewer::switchModel(const std::string& id) {
     }
     setCharts(ids, names);
     refreshAreaButton();
+    fitToModel();
     findNewestRun();
+}
+
+bool SubhourlyViewer::analysis() const {
+    const auto * def = GfsModels::find(model);
+    return def != nullptr && def->quarterAnalysis;
+}
+
+void SubhourlyViewer::fitToModel() {
+    const bool past = analysis();
+    fromLead->setRange(past ? 0 : 15, past ? 1440 : 1080);
+    toLead->setRange(past ? 0 : 15, past ? 1440 : 1080);
+    fromLead->setValue(past ? 0 : 15);
+    toLead->setValue(180);
+    fromLead->setToolTip(past ? "The first analysis of the loop, in minutes after the hour at the left" : "The first time of the loop, in minutes after the run's start");
+    toLead->setToolTip(past ? "The last analysis of the loop, in minutes after the hour at the left (up to a day)" : "The last time of the loop (the files go to 18 hours: 1080 minutes)");
+    runEdit->setToolTip(past ? "The hour the loop is counted from (UTC)" : "The run (UTC). The subhourly files stay on the server for a day or two");
+}
+
+SubhourlyViewer * SubhourlyViewer::openLatestAnalysis(Window * parent, const std::string& chart) {
+    // the area the Model Viewer was last on, as the home picture shows it
+    const auto sector = GfsChart::areaFor("RTMA-RU", Utility::readPref("MODELNCEPSECTORLASTUSED", "CONUS"));
+    auto * viewer = new SubhourlyViewer{parent, "RTMA-RU", sector, std::string{}, {chart}};
+    viewer->drawWhenReady = true;
+    return viewer;
 }
 
 SubhourlyViewer * SubhourlyViewer::openNewest(Window * parent, const std::string& model) {
@@ -148,8 +176,14 @@ void SubhourlyViewer::findNewestRun() {
     buildButton->setEnabled(false);
     const auto id = model;
     auto found = std::make_shared<std::string>();
-    new FutureVoid{this, [id, found] {
+    auto newestLead = std::make_shared<int>(0);   // (an analysis: the minutes of the newest one after the hour found)
+    new FutureVoid{this, [id, found, newestLead] {
                        const auto * def = GfsModels::find(id);
+                       if (def != nullptr && def->quarterAnalysis) {   // the newest analysis there is, and the three hours up to it
+                           GfsRender::Session session;
+                           GfsRender::newestAnalysis(session, id, "2m_temp_10m_wnd", 3, *found, *newestLead);
+                           return;
+                       }
                        const int lag = def != nullptr ? def->source("").lagHours : 2;
                        auto base = QDateTime::currentDateTimeUtc().addSecs(-3600LL * lag);
                        base = QDateTime{base.date(), QTime{base.time().hour(), 0}, QTimeZone::utc()};
@@ -162,9 +196,12 @@ void SubhourlyViewer::findNewestRun() {
                            }
                        }
                    },
-                   [this, found] {
+                   [this, found, newestLead] {
                        if (closed) {
                            return;
+                       }
+                       if (*newestLead > 0) {
+                           toLead->setValue(*newestLead);
                        }
                        newestButton->setEnabled(true);
                        if (found->empty()) {
@@ -221,7 +258,13 @@ void SubhourlyViewer::listCharts() {
                            grid->tile(i)->setMessage("Pick the times, then Draw the loop.");
                        }
                        buildButton->setEnabled(true);
-                       status->setText(QString::number(chartIds.size()) + " charts have their fields in the subhourly files (the surface ones: no pressure levels, no hourly maxima or amounts).");
+                       if (drawWhenReady) {   // opened from the home picture: the last hour of analyses, drawn at once
+                           drawWhenReady = false;
+                           fromLead->setValue(std::max(fromLead->minimum(), toLead->value() - 60));
+                           build();
+                           return;
+                       }
+                       status->setText(QString::number(chartIds.size()) + (analysis() ? QString{" surface charts of the analysis."} : QString{" charts have their fields in the subhourly files (the surface ones: no pressure levels, no hourly maxima or amounts)."}));
                    }};
 }
 
@@ -300,7 +343,7 @@ void SubhourlyViewer::renderFrame(size_t index, int mine, bool again) {
                            auto valid = QDateTime::fromString(QString::fromStdString(runId), "yyyyMMddHH");
                            valid.setTimeZone(QTimeZone::utc());
                            valid = valid.addSecs(60LL * minutes[index]);
-                           storeFrame(index, std::move(*result), QString::fromStdString(runId.substr(8, 2)) + "Z run " + leadText(minutes[index]) + "   valid " + valid.toString("ddd dd HH:mm") + "Z");
+                           storeFrame(index, std::move(*result), (analysis() ? QString{"analysis"} : QString::fromStdString(runId.substr(8, 2)) + "Z run " + leadText(minutes[index])) + "   valid " + valid.toString("ddd dd HH:mm") + "Z");
                        }
                        status->setText(QString{"%1 of %2 times drawn%3%4"}.arg(done).arg(frames.size())
                                            .arg(failed > 0 ? QString{", %1 could not be drawn"}.arg(failed) : QString{}).arg(failed > 0 && !firstError.empty() ? QString{" (first: %1)"}.arg(QString::fromStdString(firstError)) : QString{}));

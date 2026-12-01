@@ -118,6 +118,7 @@ private:
     SevenDayCollection sevenDayCollection;
     Hazards hazards;
     CardHazards cardHazards;
+    std::vector<std::pair<long long, double>> hourlyCloud, hourlyRain;   // the NWS grid's sky cover and rain amounts at the point, off the GUI thread too
     string hourlyPressureJson;   // Open-Meteo's sea level pressure at the point, off the GUI thread too
     string hourlyGraphJson;   // downloaded off the GUI thread, drawn on it
     WeatherGraph hourlyGraph;   // Added: Hourly weather graph widget

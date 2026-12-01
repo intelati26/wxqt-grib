@@ -952,6 +952,7 @@ bool Hdf5Range::extract(const Fetch& fetch, const std::string& variable, const Q
             return static_cast<quint32>(dimensions.size() - 1);
         };
         bool rotated = false;   // a rotated pole grid: GDAL places it by the 2D latitude and longitude
+        bool geolocated = false;   // placed by 2D latitude and longitude: a rotated grid, or one whose x and y are not evenly spaced (SPC's mesoanalysis), as GDAL places the whole file
         QByteArray gridKey;     // what tells the grid: its coordinates and the mapping's attributes
         const auto makeVariable = [&] (const Dataset& d, const std::vector<std::string>& dimensionNames, const QString& cacheName = QString{}) {
             OutVariable v;
@@ -966,7 +967,7 @@ bool Hdf5Range::extract(const Fetch& fetch, const std::string& variable, const Q
             }
             for (const auto& a : d.attributes) {
                 OutAttribute out;
-                if ((!skipped(a.name) || (a.name == "coordinates" && rotated)) && !(a.name.size() > 0 && a.name[0] == '_' && a.name != "_FillValue" && a.name != "_Unsigned") && attributeToOut(a, out)) {
+                if ((!skipped(a.name) || (a.name == "coordinates" && geolocated)) && !(a.name.size() > 0 && a.name[0] == '_' && a.name != "_FillValue" && a.name != "_Unsigned") && attributeToOut(a, out)) {
                     v.attributes.push_back(std::move(out));
                 }
             }
@@ -1037,7 +1038,25 @@ bool Hdf5Range::extract(const Fetch& fetch, const std::string& variable, const Q
                 }
             }
         }
-        if (rotated) {   // the coordinates of the grid (small) tell which grid it is, for the cache of its latitude and longitude
+        // the 2D latitude and longitude the variable names: over its last two dimensions, with or without leading ones of their own (SPC's carry the time: time, y, x)
+        std::vector<std::pair<std::string, Dataset>> places;
+        if (const auto * coordinates = main.attribute("coordinates"); coordinates != nullptr && main.dims.size() >= 2) {
+            const auto words = QString::fromLatin1(coordinates->data.constData(), static_cast<qsizetype>(strnlen(coordinates->data.constData(), static_cast<size_t>(coordinates->data.size())))).split(' ', Qt::SkipEmptyParts);
+            for (const auto& word : words) {
+                const auto at = file.children.find(word.toStdString());
+                if (at == file.children.end() || word == "time") {
+                    continue;
+                }
+                auto coordinate = file.readObject(word.toStdString(), at->second);
+                const auto k = coordinate.dims.size();
+                if (k >= 2 && k <= main.dims.size() && std::equal(coordinate.dims.end() - 2, coordinate.dims.end(), main.dims.end() - 2) &&
+                    std::equal(coordinate.dims.begin(), coordinate.dims.end() - 2, main.dims.begin()) && coordinate.layout >= 0) {
+                    places.emplace_back(word.toStdString(), std::move(coordinate));
+                }
+            }
+        }
+        geolocated = rotated || places.size() >= 2;
+        if (geolocated) {   // the coordinates of the grid (small) tell which grid it is, for the cache of its latitude and longitude
             for (const auto& v : variables) {
                 if (v.dimensions.size() == 1) {
                     gridKey.append(v.name.c_str()).append(v.data);
@@ -1045,19 +1064,11 @@ bool Hdf5Range::extract(const Fetch& fetch, const std::string& variable, const Q
             }
         }
         const QString gridHash = QString::fromLatin1(QCryptographicHash::hash(gridKey, QCryptographicHash::Sha1).toHex());
-        if (rotated) {
-            if (const auto * coordinates = main.attribute("coordinates")) {
-                const auto words = QString::fromLatin1(coordinates->data.constData(), static_cast<qsizetype>(strnlen(coordinates->data.constData(), static_cast<size_t>(coordinates->data.size())))).split(' ', Qt::SkipEmptyParts);
-                for (const auto& word : words) {
-                    const auto at = file.children.find(word.toStdString());
-                    if (at == file.children.end() || word == "time") {
-                        continue;
-                    }
-                    const auto coordinate = file.readObject(word.toStdString(), at->second);
-                    if (coordinate.dims == main.dims && coordinate.layout >= 0) {
-                        variables.push_back(makeVariable(coordinate, names, gridHash + "_" + word));
-                    }
-                }
+        if (geolocated && names.size() >= 2) {
+            for (const auto& [word, coordinate] : places) {
+                std::vector<std::string> own{names.begin(), names.begin() + static_cast<long>(coordinate.dims.size()) - 2};   // its leading dimensions are the variable's first ones
+                own.insert(own.end(), names.end() - 2, names.end());
+                variables.push_back(makeVariable(coordinate, own, gridHash + "_" + QString::fromStdString(word)));
             }
         }
         variables.push_back(makeVariable(main, names));

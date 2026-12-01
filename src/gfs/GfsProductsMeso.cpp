@@ -92,6 +92,81 @@ void mesoProducts(std::vector<Product>& p, const char * source) {
         x.legendStep = spec.step;
         p.push_back(x);
     }
+    // ---- the analysis's own maps, the pair SPC's mesoanalysis page leads with: the 500 mb height / temperature / wind and the sea level pressure / surface wind. Each in two looks: the chart
+    // house style (shaded by the wind speed or the pressure, with a color bar), and SPC's own (lines only: black heights and pressure lines, red dashed temperature, barbs; the file's variables
+    // `hght`, `tmpk`, `uwin` and `vwin` hold the levels as bands: the model's nc_levels / nc_variable rules)
+    const auto upper = [source] (const char * id, const char * label, bool spc) {
+        Product x;
+        x.source = source;
+        x.id = id;
+        x.label = label;
+        x.wants = {want("z", "hght", "500 mb"), want("t", "tmpk", "500 mb"), want("u", "uwin", "500 mb"), want("v", "vwin", "500 mb")};
+        x.derive = [] (Grids& g, const Context&) {   // the temperature in degrees C for its lines
+            if (g.count("t")) {
+                auto tc = g.at("t");
+                for (auto& v : tc.values) {
+                    v -= 273.15f;
+                }
+                g["tc"] = std::move(tc);
+            }
+        };
+        ContourSet height;
+        height.key = "z";
+        height.scale = 1.0;
+        height.interval = 60;
+        height.title = "Height (m)";
+        height.color = QColor{30, 30, 30};
+        height.smoothKm = 30;   // (a 3 km analysis: unsmoothed lines follow every ridge)
+        ContourSet temp;
+        temp.key = "tc";
+        temp.scale = 1.0;
+        temp.interval = 4;
+        temp.title = "Temperature (C)";
+        temp.color = QColor{209, 73, 91};
+        temp.dashed = true;
+        temp.smoothKm = 40;
+        x.contours = {height, temp};
+        x.barbU = "u";
+        x.barbV = "v";
+        if (spc) {
+            x.linesOnly = true;
+            x.fill = speedOf("u", "v");
+            x.fillTitle = "500 mb height (m MSL, black), temperature (C, red) and wind (kt)";
+        } else {
+            x.fill = speedOf("u", "v");
+            x.ramp = windSpeed();
+            x.fillTitle = "500 mb wind speed (kt)";
+            x.legendStep = 10;
+        }
+        return x;
+    };
+    p.push_back(upper("500_ht_temp_wnd", "500mb Height, Temperature and Wind (analysis)", false));
+    p.push_back(upper("500_ht_temp_wnd_spc", "500mb Height, Temperature and Wind (SPC style)", true));
+    const auto surface = [source] (const char * id, const char * label, bool spc) {
+        Product x;
+        x.source = source;
+        x.id = id;
+        x.label = label;
+        x.wants = {want("p", "pres_msl", ""), want("u", "uwin_10m", ""), want("v", "vwin_10m", "")};
+        auto isobars = pressure();
+        isobars.smoothKm = 20;
+        x.contours = {isobars};
+        x.barbU = "u";
+        x.barbV = "v";
+        if (spc) {
+            x.linesOnly = true;
+            x.fill = [] (const Grids& g) { return GfsGrid::scaled(pick(g, "p"), 0.01); };
+            x.fillTitle = "Sea level pressure (mb) and 10 m wind (kt)";
+        } else {
+            x.fill = [] (const Grids& g) { return GfsGrid::scaled(pick(g, "p"), 0.01); };
+            x.ramp = seaLevelPressure();
+            x.fillTitle = "Sea level pressure (mb)";
+            x.legendStep = 4;
+        }
+        return x;
+    };
+    p.push_back(surface("pmsl_wnd", "Sea Level Pressure and Surface Wind (analysis)", false));
+    p.push_back(surface("pmsl_wnd_spc", "Sea Level Pressure and Surface Wind (SPC style)", true));
 }
 
 }  // namespace detail
