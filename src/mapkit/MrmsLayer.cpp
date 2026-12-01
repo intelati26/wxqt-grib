@@ -177,7 +177,7 @@ void MrmsLayer::refresh(MapHost& host) {
         [chosen, result, when] {
             if (when.isValid()) {   // a time of the past: the open data bucket, an hour either side; the scan nearest the time is the one decoded
                 vector<UtilityMrms::Scan> window;
-                const auto level = chosen.id.rfind("MultiSensor_QPE", 0) == 0 || chosen.id.rfind("PrecipRate", 0) == 0 || chosen.id.rfind("NLDN", 0) == 0 || chosen.id.rfind("FLASH_", 0) == 0 ? "00.00" : "00.50";
+                const auto level = chosen.id.rfind("MultiSensor_QPE", 0) == 0 || chosen.id.rfind("RadarOnly_QPE", 0) == 0 || chosen.id.rfind("PrecipRate", 0) == 0 || chosen.id.rfind("NLDN", 0) == 0 || chosen.id.rfind("FLASH_", 0) == 0 ? "00.00" : "00.50";
                 if (!UtilityMrms::scansAwsAt(chosen, level, when, 60, 60, window, result->error)) {
                     return;
                 }

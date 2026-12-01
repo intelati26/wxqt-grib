@@ -3766,6 +3766,7 @@ MapHit MasterMapViewer::bestHit(const QPointF& at) const {
         }
     }
     MapHit best;
+    QStringList under;   // what the pictures under the marks (priority below 0: radar, a model chart ...) read at the point: shown with whatever mark wins
     for (const auto& layer : layers) {
         if (!layer->enabled()) {
             continue;
@@ -3774,9 +3775,15 @@ MapHit MasterMapViewer::bestHit(const QPointF& at) const {
         if (!hit.valid()) {
             continue;
         }
+        if (hit.priority < 0) {
+            under << hit.text;
+        }
         if (!best.valid() || hit.priority > best.priority || (hit.priority == best.priority && hit.distance < best.distance)) {
             best = hit;
         }
+    }
+    if (!under.isEmpty()) {   // the pictures first (short), then the mark's own text (a warning's can be long)
+        best.text = best.priority < 0 ? under.join("\n\n") : under.join("\n") + "\n\n" + best.text;
     }
     return best;
 }
@@ -3789,8 +3796,13 @@ void MasterMapViewer::showHover(const QPointF& pixels) {
         return;
     }
     mapView->map()->setCursor(hit.open ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    hoverLabel->setWordWrap(false);
     hoverLabel->setText(hit.text + (hit.open ? "\n(click to open)" : ""));
     hoverLabel->adjustSize();
+    if (const int most = std::max(200, mapView->map()->width() - 24); hoverLabel->width() > most) {   // a long line in a narrow window: wrapped, not cut off
+        hoverLabel->setWordWrap(true);
+        hoverLabel->resize(most, hoverLabel->heightForWidth(most));
+    }
     hoverLabel->move(12, 12);
     hoverLabel->show();
     hoverLabel->raise();
