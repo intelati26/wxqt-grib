@@ -74,6 +74,42 @@ namespace {
         }
         return listed && !scans.empty() && UtilityMrms::frame(product, scans.back(), frame, error);
     }
+
+    // marching squares: the segments of the line at `t` through a field of blocks of `cell` degrees laid from the grid's north-west corner
+    void contourLines(const vector<float>& field, int columns, int rows, const UtilityMrms::Grid& grid, double cell, float t, unsigned char tag, vector<MrmsOverlays::ChanceLine>& lines) {
+        const auto lon = [&] (double c) { return static_cast<float>(grid.west + (c + 0.5) * cell); };
+        const auto lat = [&] (double r) { return static_cast<float>(grid.north - (r + 0.5) * cell); };
+        for (int row = 0; row + 1 < rows; row++) {
+            for (int column = 0; column + 1 < columns; column++) {
+                const float a = field[static_cast<size_t>(row) * columns + column], b = field[static_cast<size_t>(row) * columns + column + 1];
+                const float d = field[static_cast<size_t>(row + 1) * columns + column], c = field[static_cast<size_t>(row + 1) * columns + column + 1];
+                const int code = (a >= t ? 1 : 0) | (b >= t ? 2 : 0) | (c >= t ? 4 : 0) | (d >= t ? 8 : 0);
+                if (code == 0 || code == 15) {
+                    continue;
+                }
+                const auto cross = [t] (float v1, float v2) { return v1 == v2 ? 0.5f : std::clamp((t - v1) / (v2 - v1), 0.0f, 1.0f); };
+                const double x0 = column, y0 = row;
+                const double topX = x0 + cross(a, b), topY = y0;
+                const double rightX = x0 + 1, rightY = y0 + cross(b, c);
+                const double bottomX = x0 + cross(d, c), bottomY = y0 + 1;
+                const double leftX = x0, leftY = y0 + cross(a, d);
+                const auto add = [&] (double x1, double y1, double x2, double y2) {
+                    lines.push_back({tag, lon(x1), lat(y1), lon(x2), lat(y2)});
+                };
+                switch (code) {
+                    case 1: case 14: add(leftX, leftY, topX, topY); break;
+                    case 2: case 13: add(topX, topY, rightX, rightY); break;
+                    case 3: case 12: add(leftX, leftY, rightX, rightY); break;
+                    case 4: case 11: add(rightX, rightY, bottomX, bottomY); break;
+                    case 6: case 9: add(topX, topY, bottomX, bottomY); break;
+                    case 7: case 8: add(leftX, leftY, bottomX, bottomY); break;
+                    case 5: add(leftX, leftY, topX, topY); add(rightX, rightY, bottomX, bottomY); break;
+                    case 10: add(topX, topY, rightX, rightY); add(leftX, leftY, bottomX, bottomY); break;
+                    default: break;
+                }
+            }
+        }
+    }
 }
 
 namespace MrmsOverlays {
@@ -200,38 +236,93 @@ Chance chance(int which) {
             }
         }
     }
-    for (const int level : {10, 30, 50, 70}) {   // marching squares at each level
-        const float t = static_cast<float>(level);
-        for (int row = 0; row + 1 < rows; row++) {
-            for (int column = 0; column + 1 < columns; column++) {
-                const float a = field[static_cast<size_t>(row) * columns + column], b = field[static_cast<size_t>(row) * columns + column + 1];
-                const float d = field[static_cast<size_t>(row + 1) * columns + column], c = field[static_cast<size_t>(row + 1) * columns + column + 1];
-                const int code = (a >= t ? 1 : 0) | (b >= t ? 2 : 0) | (c >= t ? 4 : 0) | (d >= t ? 8 : 0);
-                if (code == 0 || code == 15) {
-                    continue;
+    for (const int level : {10, 30, 50, 70}) {
+        contourLines(field, columns, rows, grid, cell, static_cast<float>(level), static_cast<unsigned char>(level), out.lines);
+    }
+    return out;
+}
+
+const vector<FlashField>& flashFields() {
+    static const vector<double> flow{200, 500, 1000, 2000};   // cfs per square mile
+    static const vector<double> guidance{100, 150, 200};      // percent of flash flood guidance
+    static const vector<double> years{10, 25, 50, 100};
+    static const vector<FlashField> fields{
+        {"FLASH_CREST_MAXUNITSTREAMFLOW", "Unit streamflow, CREST", flow}, {"FLASH_SAC_MAXUNITSTREAMFLOW", "Unit streamflow, SAC-SMA", flow},
+        {"FLASH_HP_MAXUNITSTREAMFLOW", "Unit streamflow, hydrophobic", flow}, {"FLASH_QPE_FFGMAX", "Rain / guidance, maximum", guidance},
+        {"FLASH_QPE_FFG01H", "Rain / guidance, 1 hour", guidance}, {"FLASH_QPE_FFG03H", "Rain / guidance, 3 hours", guidance},
+        {"FLASH_QPE_FFG06H", "Rain / guidance, 6 hours", guidance}, {"FLASH_QPE_ARIMAX", "Recurrence interval, maximum", years},
+        {"FLASH_QPE_ARI01H", "Recurrence interval, 1 hour", years}, {"FLASH_QPE_ARI06H", "Recurrence interval, 6 hours", years},
+        {"FLASH_QPE_ARI24H", "Recurrence interval, 24 hours", years}};
+    return fields;
+}
+
+Flash flash(int which, double from) {
+    const auto& chosen = flashFields()[static_cast<size_t>(std::clamp(which, 1, static_cast<int>(flashFields().size())) - 1)];
+    Flash out;
+    UtilityMrms::Product product;
+    UtilityMrms::Frame frame;
+    if (!newest(chosen.id, "00.00", product, frame)) {
+        return out;
+    }
+    const double lowest = from > 0.0 ? from : chosen.levels.front();
+    out.levels.push_back(lowest);
+    for (const double level : chosen.levels) {
+        if (level > lowest * 1.001) {
+            out.levels.push_back(level);
+        }
+    }
+    out.units = UtilityMrms::unitsShown(product, true);
+    out.utc = frame.utc;
+    out.ok = true;
+    const int block = 3;
+    const auto& grid = frame.grid;
+    const int columns = grid.columns / block, rows = grid.rows / block;
+    const auto cells = frame.indices();
+    const auto * in = reinterpret_cast<const uchar *>(cells.constData());
+    vector<float> field(static_cast<size_t>(columns) * rows, 0.0f);   // the largest value in each block, in the units shown
+    for (int row = 0; row < rows; row++) {
+        for (int column = 0; column < columns; column++) {
+            int best = 0;
+            for (int dr = 0; dr < block; dr++) {
+                const auto * line = in + static_cast<qsizetype>(row * block + dr) * grid.columns + column * block;
+                for (int dc = 0; dc < block; dc++) {
+                    best = std::max<int>(best, line[dc]);
                 }
-                const auto cross = [t] (float v1, float v2) { return v1 == v2 ? 0.5f : std::clamp((t - v1) / (v2 - v1), 0.0f, 1.0f); };
-                const double x0 = column, y0 = row;
-                const double topX = x0 + cross(a, b), topY = y0;
-                const double rightX = x0 + 1, rightY = y0 + cross(b, c);
-                const double bottomX = x0 + cross(d, c), bottomY = y0 + 1;
-                const double leftX = x0, leftY = y0 + cross(a, d);
-                const auto add = [&] (double x1, double y1, double x2, double y2) {
-                    out.lines.push_back({static_cast<unsigned char>(level), lon(x1), lat(y1), lon(x2), lat(y2)});
-                };
-                switch (code) {
-                    case 1: case 14: add(leftX, leftY, topX, topY); break;
-                    case 2: case 13: add(topX, topY, rightX, rightY); break;
-                    case 3: case 12: add(leftX, leftY, rightX, rightY); break;
-                    case 4: case 11: add(rightX, rightY, bottomX, bottomY); break;
-                    case 6: case 9: add(topX, topY, bottomX, bottomY); break;
-                    case 7: case 8: add(leftX, leftY, bottomX, bottomY); break;
-                    case 5: add(leftX, leftY, topX, topY); add(rightX, rightY, bottomX, bottomY); break;
-                    case 10: add(topX, topY, rightX, rightY); add(leftX, leftY, bottomX, bottomY); break;
-                    default: break;
+            }
+            if (best != 0) {
+                field[static_cast<size_t>(row) * columns + column] = static_cast<float>(UtilityMrms::shown(product, frame.valueAt(best), true));
+            }
+        }
+    }
+    // the specks: areas at or over the lowest contour of fewer than three blocks (touching sides or corners) are taken out
+    vector<char> seen(field.size(), 0);
+    vector<size_t> area;
+    for (size_t first = 0; first < field.size(); first++) {
+        if (seen[first] != 0 || field[first] < static_cast<float>(lowest)) {
+            continue;
+        }
+        area.assign(1, first);
+        seen[first] = 1;
+        for (size_t next = 0; next < area.size(); next++) {
+            const int row = static_cast<int>(area[next] / columns), column = static_cast<int>(area[next] % columns);
+            for (int r = std::max(0, row - 1); r <= std::min(rows - 1, row + 1); r++) {
+                for (int k = std::max(0, column - 1); k <= std::min(columns - 1, column + 1); k++) {
+                    const size_t at = static_cast<size_t>(r) * columns + k;
+                    if (seen[at] == 0 && field[at] >= static_cast<float>(lowest)) {
+                        seen[at] = 1;
+                        area.push_back(at);
+                    }
                 }
             }
         }
+        if (area.size() < 3) {
+            for (const size_t at : area) {
+                field[at] = 0.0f;
+            }
+        }
+    }
+    for (size_t i = 0; i < out.levels.size(); i++) {
+        contourLines(field, columns, rows, grid, grid.cell * block, static_cast<float>(out.levels[i]), static_cast<unsigned char>(i), out.lines);
     }
     return out;
 }

@@ -96,6 +96,7 @@ private:
     void paintMapCopy(QPainter&);
     void paintLegend(QPainter&);
     void paintStamp(QPainter&);
+    void paintCredit(QPainter&);
     void setExportOffice(const string& id);
     void selectOffice(const string& id, bool zoom);   // the forecast office outlined on the map ("" none)
     string officeId;                                  // "CWA:SGF", "RFC:ABRFC", "ST:MO"

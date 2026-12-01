@@ -285,7 +285,7 @@ private:
                 i == 0 ? path.moveTo(point) : path.lineTo(point);
             }
             QColor trail = color;
-            trail.setAlphaF(0.7);
+            trail.setAlphaF(0.7f);
             p.setPen(QPen{trail, 2.0});
             p.setBrush(Qt::NoBrush);
             p.drawPath(path);

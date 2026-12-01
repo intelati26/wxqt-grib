@@ -864,7 +864,7 @@ void EnsembleSpaghettiLayer::refresh(MapHost& host) {
 
 QColor EnsembleSpaghettiLayer::colorOf(const Run& run, int hour, double wind) const {
     if (colorMode == 1) {
-        return QColor::fromHsvF(0.78 * (1.0 - std::min(hour, 240) / 240.0), 0.9, 0.95);
+        return QColor::fromHsvF(0.78 * (1.0 - std::min(hour, 240) / 240.0), 0.9f, 0.95f);
     }
     if (colorMode == 2) {
         return UtilityEcmwfTracks::has(wind) ? categoryColor(static_cast<int>(std::lround(wind))) : QColor{150, 150, 150};
@@ -1095,7 +1095,7 @@ vector<MapLegendRow> EnsembleSpaghettiLayer::legend() const {
     } else if (colorMode == 1) {
         row.title = "Forecast hour:";
         for (const int hour : {0, 48, 96, 144, 192, 240}) {
-            row.entries.push_back({MapLegendEntry::Line, QColor::fromHsvF(0.78 * (1.0 - hour / 240.0), 0.9, 0.95), QString::number(hour) + " h"});
+            row.entries.push_back({MapLegendEntry::Line, QColor::fromHsvF(0.78 * (1.0 - hour / 240.0), 0.9f, 0.95f), QString::number(hour) + " h"});
         }
     } else {
         row.title = "Wind of the member (kt):";

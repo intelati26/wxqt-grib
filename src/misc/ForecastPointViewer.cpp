@@ -50,7 +50,7 @@ using UtilityForecastPoint::has;
 namespace {
     QColor blend(const QColor& a, const QColor& b, double f) {
         f = std::clamp(f, 0.0, 1.0);
-        return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * f, a.greenF() + (b.greenF() - a.greenF()) * f, a.blueF() + (b.blueF() - a.blueF()) * f, 0.55);
+        return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * f, a.greenF() + (b.greenF() - a.greenF()) * f, a.blueF() + (b.blueF() - a.blueF()) * f, 0.55f);
     }
 
     QColor temperatureColor(double f) {   // degrees F: blue under freezing, green mild, red hot

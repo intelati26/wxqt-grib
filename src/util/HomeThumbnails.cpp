@@ -397,6 +397,7 @@ QByteArray HomeThumbnails::fetch(const string& token) {
                 }
             }
         }
+        product.floor = UtilityMrms::savedFloor(product.id);   // the cutoff chosen in the viewer
         const auto here = Location::getLatLonCurrent();
         const bool conus = Utility::readPref("MRMS_THUMB_EXTENT", "regional") == "conus";
         QByteArray png;

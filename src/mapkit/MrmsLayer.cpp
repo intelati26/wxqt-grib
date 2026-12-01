@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <future>
+#include <limits>
 #include <numbers>
 #include <QCheckBox>
 #include <QComboBox>
@@ -14,14 +15,25 @@
 #include <QPushButton>
 #include <QTreeWidget>
 #include <QLabel>
+#include <QLineEdit>
 #include <QSlider>
 #include <QVBoxLayout>
 #include "settings/Location.h"
 #include "util/Utility.h"
 #include "ui/UiStandards.h"
 
+namespace {
+    // three figures, and whole numbers (not 1.37e+03) for the thousands that streamflow in cfs runs to
+    QString numberText(double value) {
+        return std::abs(value) < 999.5 ? QString::number(value, 'g', 3) : QString::number(value, 'f', 0);
+    }
+
+    constexpr double noFloor = std::numeric_limits<double>::lowest();
+}
+
 MrmsLayer::MrmsLayer() : productList{UtilityMrms::groupedProducts({})} {
     productId = Utility::readPref("MM_MRMS_PRODUCT", productList.front().id);
+    floorValue = UtilityMrms::savedFloor(productId);
 }
 
 const UtilityMrms::Product& MrmsLayer::product() const {
@@ -64,7 +76,7 @@ string MrmsLayer::locationsText() const {
         const int index = static_cast<uchar>(indices[static_cast<qsizetype>(row) * grid.columns + column]);
         const string name = i < names.size() ? names[i] : "Location " + std::to_string(i + 1);
         out += (out.empty() ? "" : "   ") + name + ": " +
-            (index == 0 ? string{"none"} : QString::number(UtilityMrms::shown(product(), frame.valueAt(index), us), 'g', 3).toStdString() + " " + UtilityMrms::unitsShown(product(), us));
+            (index == 0 ? string{"none"} : numberText(UtilityMrms::shown(product(), frame.valueAt(index), us)).toStdString() + " " + UtilityMrms::unitsShown(product(), us));
     }
     return out;
 }
@@ -78,7 +90,9 @@ string MrmsLayer::summary() const {
 }
 
 void MrmsLayer::rebuildColors() {
-    colors = UtilityMrms::colorTable(product(), frame);
+    auto drawn = product();
+    drawn.floor = floorValue;
+    colors = UtilityMrms::colorTable(drawn, frame);
     for (auto& c : colors) {
         c = qRgba(qRed(c), qGreen(c), qBlue(c), qAlpha(c) * opacity / 100);
     }
@@ -163,7 +177,7 @@ void MrmsLayer::refresh(MapHost& host) {
         [chosen, result, when] {
             if (when.isValid()) {   // a time of the past: the open data bucket, an hour either side; the scan nearest the time is the one decoded
                 vector<UtilityMrms::Scan> window;
-                const auto level = chosen.id.rfind("MultiSensor_QPE", 0) == 0 || chosen.id.rfind("PrecipRate", 0) == 0 || chosen.id.rfind("NLDN", 0) == 0 ? "00.00" : "00.50";
+                const auto level = chosen.id.rfind("MultiSensor_QPE", 0) == 0 || chosen.id.rfind("PrecipRate", 0) == 0 || chosen.id.rfind("NLDN", 0) == 0 || chosen.id.rfind("FLASH_", 0) == 0 ? "00.00" : "00.50";
                 if (!UtilityMrms::scansAwsAt(chosen, level, when, 60, 60, window, result->error)) {
                     return;
                 }
@@ -329,25 +343,26 @@ MapHit MrmsLayer::pick(const QPointF& pixels, MapHost& host) const {
         return hit;
     }
     const int index = static_cast<uchar>(indices[static_cast<qsizetype>(row) * grid.columns + column]);
-    if (index == 0) {
+    if (index == 0 || frame.valueAt(index) < floorValue - 1e-6) {
         return hit;
     }
     const double value = UtilityMrms::shown(product(), frame.valueAt(index), us);
     hit.distance = 0.0;
-    hit.text = QString::fromStdString(product().label) + ": " + QString::number(value, 'g', 3) + " " + QString::fromStdString(UtilityMrms::unitsShown(product(), us)) + "\n" +
+    hit.text = QString::fromStdString(product().label) + ": " + numberText(value) + " " + QString::fromStdString(UtilityMrms::unitsShown(product(), us)) + "\n" +
         QString::number(lat, 'f', 2) + " N, " + QString::number(-lon, 'f', 2) + " W   " + frame.utc.toString("HH:mm") + "Z";
     return hit;
 }
 
 vector<MapLegendRow> MrmsLayer::legend() const {
     MapLegendRow row;
-    row.title = QString::fromStdString(product().label) + " (" + QString::fromStdString(UtilityMrms::unitsShown(product(), us)) + "):";
+    row.title = QString::fromStdString(product().label) + " (" + QString::fromStdString(UtilityMrms::unitsShown(product(), us)) +
+        (floorValue == noFloor ? QString{} : ", hidden under " + numberText(UtilityMrms::shown(product(), floorValue, us))) + "):";
     const auto& stops = product().stops;
     const double lo = frame.validMin;
     const double span = frame.step * 254.0;
     for (size_t i = 0; i < stops.size(); i++) {
         const double value = product().autoRange ? lo + stops[i].value * span : stops[i].value;
-        row.entries.push_back({MapLegendEntry::Square, QColor{stops[i].r, stops[i].g, stops[i].b}, QString::number(UtilityMrms::shown(product(), value, us), 'g', 3)});
+        row.entries.push_back({MapLegendEntry::Square, QColor{stops[i].r, stops[i].g, stops[i].b}, numberText(UtilityMrms::shown(product(), value, us))});
     }
     return {row};
 }
@@ -374,7 +389,32 @@ QWidget * MrmsLayer::options(QWidget * parent, const std::function<void()>& chan
     auto * units = new QCheckBox{"US units (inches, kft)", widget};
     units->setChecked(us);
     layout->addWidget(units);
-    QObject::connect(choose, &QPushButton::clicked, [this, choose, changed] {
+    auto * cutoffLabel = new QLabel{widget};
+    auto * cutoff = new QLineEdit{widget};
+    cutoff->setPlaceholderText("show all");
+    cutoff->setToolTip("Values under this are not drawn, to clear the noise. Kept for each product; empty to show everything.");
+    layout->addWidget(cutoffLabel);
+    layout->addWidget(cutoff);
+    // the box in the units shown, of the product shown
+    const auto fillCutoff = [this, cutoffLabel, cutoff] {
+        cutoffLabel->setText("Hide values under (" + QString::fromStdString(UtilityMrms::unitsShown(product(), us)) + "):");
+        cutoff->setText(floorValue == noFloor ? QString{} : QString::number(UtilityMrms::shown(product(), floorValue, us), 'g', 6));
+    };
+    fillCutoff();
+    QObject::connect(cutoff, &QLineEdit::editingFinished, cutoff, [this, cutoff, fillCutoff, changed] {
+        bool ok = false;
+        const double typed = cutoff->text().trimmed().toDouble(&ok);
+        const double factor = us ? product().usFactor : 1.0;
+        const double value = ok ? typed / factor : noFloor;   // anything that is no number clears it
+        if (value != floorValue && !(ok && std::abs(UtilityMrms::shown(product(), floorValue, us) - typed) < 1e-4)) {
+            floorValue = value;
+            UtilityMrms::saveFloor(productId, value);
+            if (have) rebuildColors();
+            changed();
+        }
+        fillCutoff();
+    });
+    QObject::connect(choose, &QPushButton::clicked, [this, choose, changed, fillCutoff] {
         // the tree of groups, as a popup under the button
         auto * tree = new QTreeWidget{choose};
         tree->setWindowFlags(Qt::Popup);
@@ -407,7 +447,7 @@ QWidget * MrmsLayer::options(QWidget * parent, const std::function<void()>& chan
             }
             top->setExpanded(holdsShown);
         }
-        QObject::connect(tree, &QTreeWidget::itemClicked, tree, [this, tree, choose, changed] (QTreeWidgetItem * item, int) {
+        QObject::connect(tree, &QTreeWidget::itemClicked, tree, [this, tree, choose, changed, fillCutoff] (QTreeWidgetItem * item, int) {
             const auto id = item->data(0, Qt::UserRole).toString().toStdString();
             if (id.empty()) {
                 item->setExpanded(!item->isExpanded());   // a group: open or close it
@@ -417,6 +457,8 @@ QWidget * MrmsLayer::options(QWidget * parent, const std::function<void()>& chan
             productId = id;
             Utility::writePref("MM_MRMS_PRODUCT", id);
             choose->setText(QString::fromStdString(product().group + " - " + product().label));
+            floorValue = UtilityMrms::savedFloor(id);
+            fillCutoff();
             have = false;
             indices.clear();
             frames.clear();
@@ -434,6 +476,6 @@ QWidget * MrmsLayer::options(QWidget * parent, const std::function<void()>& chan
         tree->setFocus();
     });
     QObject::connect(slider, &QSlider::valueChanged, [this, changed] (int value) { opacity = value; if (have) rebuildColors(); changed(); });
-    QObject::connect(units, &QCheckBox::toggled, [this, changed] (bool on) { us = on; changed(); });
+    QObject::connect(units, &QCheckBox::toggled, [this, changed, fillCutoff] (bool on) { us = on; fillCutoff(); changed(); });
     return widget;
 }

@@ -3,6 +3,7 @@
 // * See the COPYING file for the full license text.
 // *****************************************************************************
 
+#include "mapkit/BasemapLayer.h"
 #include "mapkit/MapLayer.h"
 #include "mapkit/BufkitStationsLayer.h"
 #include "mapkit/ComboChartLayer.h"
@@ -52,6 +53,8 @@ vector<std::unique_ptr<MapLayer>> MapCatalog::makeLayers() {
     layers.push_back(std::make_unique<CfsPeriodLayer>());
     layers.push_back(std::make_unique<Ec46Layer>());
     layers.push_back(std::make_unique<ModelChartLayer>());
+    layers.push_back(std::make_unique<BasemapLayer>());
+    layers.push_back(std::make_unique<PlaceNamesLayer>());
     layers.push_back(std::make_unique<ComboChartLayer>());
     layers.push_back(std::make_unique<ConeHistoryLayer>());
     layers.push_back(std::make_unique<OutlookHistoryLayer>());
@@ -67,6 +70,7 @@ vector<std::unique_ptr<MapLayer>> MapCatalog::makeLayers() {
     layers.push_back(std::make_unique<MrmsOverlayLayer>(MrmsOverlayLayer::Kind::Rotation));
     layers.push_back(std::make_unique<MrmsOverlayLayer>(MrmsOverlayLayer::Kind::Chance));
     layers.push_back(std::make_unique<MrmsOverlayLayer>(MrmsOverlayLayer::Kind::Lightning));
+    layers.push_back(std::make_unique<MrmsOverlayLayer>(MrmsOverlayLayer::Kind::Flash));
     layers.push_back(std::make_unique<AuroraLayer>());
     layers.push_back(std::make_unique<StationLayer>(true));
     layers.push_back(std::make_unique<StationLayer>(false));

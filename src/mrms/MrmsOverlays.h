@@ -6,6 +6,7 @@
 #ifndef MRMSOVERLAYS_H
 #define MRMSOVERLAYS_H
 
+#include <string>
 #include <utility>
 #include <vector>
 #include <QByteArray>
@@ -45,6 +46,23 @@ namespace MrmsOverlays {
     };
     // the chance of lightning in the next 30 (which 1) or 60 (2) minutes, contoured at 10, 30, 50 and 70 percent
     Chance chance(int which);
+
+    // FLASH (flash flooding) as contours to lay over another product: the fields that can be drawn, with their marks of significance in the units shown
+    struct FlashField {
+        const char * id;             // the MRMS product
+        const char * label;
+        std::vector<double> levels;  // ascending; the first is the usual lowest contour
+    };
+    const std::vector<FlashField>& flashFields();
+    struct Flash {
+        std::vector<ChanceLine> lines;   // `level` is the position in `levels`
+        std::vector<double> levels;      // what was contoured: the lowest asked for, then the field's marks above it (units shown)
+        std::string units;
+        QDateTime utc;
+        bool ok{false};
+    };
+    // the newest scan of field `which` (1 ..), contoured from `from` (units shown; 0 or less: the field's first mark). Over 3 km blocks, areas under 3 blocks left out.
+    Flash flash(int which, double from);
 
     struct Band {
         double from;

@@ -124,10 +124,10 @@ protected:
             QColor color;
             if (total) {   // the share of the average: dry browns, wet blues
                 const double t = std::isnan(climate) || climate <= 0 ? 0.0 : std::clamp((y.value / climate - 1.0) / 0.8, -1.0, 1.0);
-                color = t < 0 ? QColor::fromRgbF(0.85, 0.65 + 0.3 * (1 + t) * 0.5, 0.35 + 0.5 * (1 + t), 1.0) : QColor::fromRgbF(0.65 - 0.4 * t, 0.8 - 0.25 * t, 0.9, 1.0);
+                color = t < 0 ? QColor::fromRgbF(0.85f, 0.65 + 0.3 * (1 + t) * 0.5, 0.35 + 0.5 * (1 + t), 1.0f) : QColor::fromRgbF(0.65 - 0.4 * t, 0.8 - 0.25 * t, 0.9f, 1.0f);
             } else {
                 const double t = std::clamp(departure / 3.0, -1.0, 1.0);
-                color = t < 0 ? QColor::fromRgbF(0.25 + 0.5 * (1 + t), 0.45 + 0.4 * (1 + t), 0.9, 1.0) : QColor::fromRgbF(0.9, 0.6 - 0.4 * t, 0.45 - 0.3 * t, 1.0);
+                color = t < 0 ? QColor::fromRgbF(0.25 + 0.5 * (1 + t), 0.45 + 0.4 * (1 + t), 0.9f, 1.0f) : QColor::fromRgbF(0.9f, 0.6 - 0.4 * t, 0.45 - 0.3 * t, 1.0f);
             }
             const double top = yOf(y.value), base = total ? r.bottom() : std::isnan(climate) ? r.bottom() : yOf(climate);
             QRectF bar{r.left() + i * barW + barW * 0.1, std::min(top, base), barW * 0.8, std::abs(top - base)};

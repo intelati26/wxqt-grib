@@ -23,6 +23,7 @@
 #include "models/UtilityGrib.h"
 #include "objects/URL.h"
 #include "util/CrashLog.h"
+#include "util/Utility.h"
 #include "radar/RadarGeomInfo.h"
 
 namespace {
@@ -109,6 +110,59 @@ namespace {
         return list;
     }
 
+    // FLASH (the flash flood guidance run on MRMS rain): the server keeps these in a FLASH sub-folder, the open data bucket names them FLASH_<product>.
+    // Banded scales; the top of each sets the step the values are kept in (1/254 of it), and anything larger reads as the top.
+    vector<UtilityMrms::Product> flashProducts() {
+        const vector<UtilityMrms::Stop> colors{{0, 120, 200, 255}, {0, 0, 190, 0}, {0, 255, 255, 0}, {0, 255, 165, 0}, {0, 255, 0, 0},
+                                               {0, 180, 0, 0}, {0, 255, 0, 255}, {0, 150, 0, 200}};
+        const auto banded = [&colors] (const vector<double>& values) {
+            auto stops = colors;
+            for (size_t i = 0; i < stops.size(); i += 1) {
+                stops[i].value = values[i];
+            }
+            return stops;
+        };
+        vector<UtilityMrms::Product> list;
+        const auto add = [&list] (const string& id, const string& label, const string& units, double top, const vector<UtilityMrms::Stop>& stops,
+                                  double usFactor = 1.0, const string& usUnits = "") {
+            UtilityMrms::Product p{"FLASH_" + id, label, units, 0.0, top, stops};
+            p.group = "Flash flood (FLASH)";
+            p.usFactor = usFactor;
+            p.usUnits = usUnits;
+            p.banded = true;
+            list.push_back(p);
+        };
+        const auto unitFlow = banded({0.5, 1, 2, 3, 5, 10, 15, 20});                       // m3/s/km2
+        const auto flow = banded({100, 250, 500, 1000, 2500, 5000, 10000, 25000});          // m3/s
+        const std::pair<const char *, const char *> models[] = {{"CREST", "CREST"}, {"SAC", "SAC-SMA"}, {"HP", "hydrophobic"}};
+        for (const auto& [id, name] : models) {
+            add(string{id} + "_MAXUNITSTREAMFLOW", string{"Unit streamflow, "} + name, "m3/s/km2", 50.8, unitFlow, 91.4638, "cfs/mi2");
+        }
+        for (const auto& [id, name] : models) {
+            add(string{id} + "_MAXSTREAMFLOW", string{"Streamflow, "} + name, "m3/s", 25400.0, flow, 35.3147, "cfs");
+        }
+        const auto soil = banded({30, 40, 50, 60, 70, 80, 90, 98});
+        add("CREST_MAXSOILSAT", "Soil saturation, CREST", "%", 127.0, soil);
+        add("SAC_MAXSOILSAT", "Soil saturation, SAC-SMA", "%", 127.0, soil);
+        const auto years = banded({2, 5, 10, 25, 50, 75, 100, 200});
+        const std::pair<const char *, const char *> arrival[] = {{"30M", "30 minutes"}, {"01H", "1 hour"}, {"03H", "3 hours"}, {"06H", "6 hours"},
+                                                                 {"12H", "12 hours"}, {"24H", "24 hours"}, {"MAX", "maximum"}};
+        for (const auto& [id, name] : arrival) {
+            add(string{"QPE_ARI"} + id, string{"Rain recurrence interval, "} + name, "years", 254.0, years);
+        }
+        const auto guidance = banded({25, 50, 75, 100, 125, 150, 175, 200});
+        const std::pair<const char *, const char *> ffg[] = {{"01H", "1 hour"}, {"03H", "3 hours"}, {"06H", "6 hours"}, {"MAX", "maximum"}};
+        for (const auto& [id, name] : ffg) {
+            add(string{"QPE_FFG"} + id, string{"Rain / flash flood guidance, "} + name, "%", 254.0, guidance);
+        }
+        return list;
+    }
+
+    // the product's folder on the NCEP server
+    string serverFolder(const string& id) {
+        return id.rfind("FLASH_", 0) == 0 ? "FLASH/" + id.substr(6) : id;
+    }
+
     string pathFor(const string& name) {
         const auto dir = QDir::tempPath() + "/wxqt_mrms";
         QDir{}.mkpath(dir);
@@ -127,7 +181,7 @@ namespace {
 
 const vector<UtilityMrms::Product>& UtilityMrms::products() {
     using P = Product;
-    static const vector<P> all = decorated(vector<P>{
+    static const vector<P> numbered = decorated(vector<P>{
         P{"MergedReflectivityQCComposite", "Composite reflectivity", "dBZ", 5.0, 75.0, reflectivityStops()},
         P{"ReflectivityAtLowestAltitude", "Reflectivity at lowest altitude", "dBZ", 5.0, 75.0, reflectivityStops()},
         P{"MESH", "Hail size (MESH)", "mm", 1.0, 102.0,
@@ -177,6 +231,12 @@ const vector<UtilityMrms::Product>& UtilityMrms::products() {
         P{"LightningProbabilityNext30min", "Lightning probability, next 30 min", "%", 10.0, 100.0,
           {{10, 120, 200, 255}, {30, 0, 200, 0}, {50, 255, 255, 0}, {70, 255, 165, 0}, {90, 255, 0, 0}, {100, 255, 0, 255}}},
     });
+    static const vector<P> all = [] {
+        auto list = numbered;
+        const auto flash = flashProducts();
+        list.insert(list.end(), flash.begin(), flash.end());
+        return list;
+    }();
     return all;
 }
 
@@ -226,7 +286,22 @@ QVector<QRgb> UtilityMrms::colorTable(const Product& product, const Frame& frame
         }
         table[index] = qRgba(r, g, b, 255);
     }
+    for (int index = 1; index < 256; index += 1) {
+        if (frame.validMin + (index - 1) * frame.step < product.floor - 1e-6) {
+            table[index] = 0;
+        }
+    }
     return table;
+}
+
+double UtilityMrms::savedFloor(const string& id) {
+    bool ok = false;
+    const double value = QString::fromStdString(Utility::readPref("MM_MRMS_FLOOR_" + id, "")).toDouble(&ok);
+    return ok ? value : std::numeric_limits<double>::lowest();
+}
+
+void UtilityMrms::saveFloor(const string& id, double value) {
+    Utility::writePref("MM_MRMS_FLOOR_" + id, value == std::numeric_limits<double>::lowest() ? string{} : QString::number(value, 'g', 12).toStdString());
 }
 
 double UtilityMrms::shown(const Product& product, double value, bool us) {
@@ -270,7 +345,7 @@ bool UtilityMrms::discoverMore(vector<Product>& out, string& error) {
 bool UtilityMrms::scans(const Product& product, vector<Scan>& out, string& error) {
     out.clear();
     pruneCache();
-    const auto listing = URL::getText(site + product.id + "/");
+    const auto listing = URL::getText(site + serverFolder(product.id) + "/");
     if (listing.empty()) {
         error = "no answer from mrms.ncep.noaa.gov (offline, blocked, or the site is down)";
         return false;
@@ -393,7 +468,7 @@ bool frameOnce(const UtilityMrms::Product& product, const UtilityMrms::Scan& sca
     }
     const auto gzPath = QString::fromStdString(pathFor("mrmsg_" + scan.file));
     if (!QFile::exists(gzPath)) {
-        const auto bytes = URL::getBytes(scan.url.empty() ? site + product.id + "/" + scan.file : scan.url);
+        const auto bytes = URL::getBytes(scan.url.empty() ? site + serverFolder(product.id) + "/" + scan.file : scan.url);
         QFile gz{gzPath};
         if (bytes.size() < 100 || !gz.open(QIODevice::WriteOnly) || gz.write(bytes) != bytes.size()) {
             error = "could not download " + scan.file;
@@ -614,7 +689,7 @@ bool UtilityMrms::thumbnail(const Product& product, double latSouth, double latN
 
 vector<UtilityMrms::Product> UtilityMrms::groupedProducts(const vector<Product>& discovered) {
     static const vector<string> order{"Reflectivity", "More reflectivity", "Dual-polarization", "Hail", "Rotation", "Precipitation", "Precipitation estimates (QPE)", "Precipitation type and melting layer",
-                                      "Storm structure", "Lightning", "Model environment", "Quality and gauge indices", "Other products"};
+                                      "Flash flood (FLASH)", "Storm structure", "Lightning", "Model environment", "Quality and gauge indices", "Other products"};
     auto list = UtilityMrms::products();
     // what the server lists beyond the hand-set products goes into bins by the family of its name
     const auto bin = [] (const string& id) -> string {

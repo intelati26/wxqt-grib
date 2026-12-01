@@ -6,6 +6,7 @@
 #ifndef UTILITYMRMS_H
 #define UTILITYMRMS_H
 
+#include <limits>
 #include <string>
 #include <vector>
 #include <QDateTime>
@@ -47,6 +48,7 @@ namespace UtilityMrms {
         string usUnits;            // "" = the same as the native units
         bool autoRange{false};     // no hand-set scale: the colours span each scan's own minimum and maximum
         bool banded{false};        // each stop's colour covers the range up to the next stop (no blending); below the first stop is transparent
+        double floor{std::numeric_limits<double>::lowest()};   // the viewer's cutoff, native units: values under it are not drawn (the noise)
     };
 
     struct Scan {
@@ -95,7 +97,10 @@ namespace UtilityMrms {
     // the scans of the open data bucket from `minutesBefore` to `minutesAfter` of a time in the past (any day since the bucket began in 2020), oldest first
     bool scansAwsAt(const Product&, const string& level, const QDateTime& when, int minutesBefore, int minutesAfter, vector<Scan>& out, string& error);
     bool frame(const Product&, const Scan&, Frame& out, string& error);
-    // the colour table of a scan at 256 entries (index 0 transparent)
+    // the cutoff chosen for a product in the viewer (native units; the lowest double when there is none), kept between sessions
+    double savedFloor(const string& id);
+    void saveFloor(const string& id, double value);
+    // the colour table of a scan at 256 entries (index 0 transparent, and every value under the product's floor)
     QVector<QRgb> colorTable(const Product&, const Frame&);
 }
 

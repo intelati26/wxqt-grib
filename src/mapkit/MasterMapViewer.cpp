@@ -231,7 +231,7 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     mapView->useLayoutSpace();   // (the layout gives the map its size, after the controls)
     auto * map = mapView->map();
     map->dataLayer = [] (QPainter& painter) { painter.fillRect(QRectF{-1.0e6, -1.0e6, 2.0e6, 2.0e6}, QColor{16, 26, 42}); };
-    map->topLayer = [this] (QPainter& painter) { paintMap(painter); paintLegend(painter); paintStamp(painter); };
+    map->topLayer = [this] (QPainter& painter) { paintMap(painter); paintLegend(painter); paintStamp(painter); paintCredit(painter); };
     mapView->onPointer = [this] (const QPointF& at) {
         showHover(at);
         const auto [lat, lon] = mapView->toLatLon(at);
@@ -3594,7 +3594,11 @@ void MasterMapViewer::paintMapCopy(QPainter& painter) {
     // the coastlines and borders of the world's tropics and mid-latitudes
     painter.setPen(QPen{QColor{110, 125, 145}, 1.0 * px});
     painter.setBrush(Qt::NoBrush);
+    const bool bordersThere = std::any_of(layers.begin(), layers.end(), [] (const auto& layer) { return layer->enabled() && layer->drawsBorders(); });
     for (const auto& line : Coast::borders()) {
+        if (bordersThere) {
+            break;
+        }
         QPainterPath path;
         bool started = false;
         double lastLon = 0.0;
@@ -3717,6 +3721,35 @@ void MasterMapViewer::paintStamp(QPainter& painter) {
     for (int i = 0; i < lines.size(); i++) {
         painter.drawText(QPointF{box.left() + 5.0, box.top() + 2.0 + rowHeight * (i + 1) - metrics.descent()}, lines[i]);
     }
+    painter.restore();
+}
+
+// the credits a layer's terms ask for on the map (a background map's makers): the top right corner, on the screen and in a picture saved from it
+void MasterMapViewer::paintCredit(QPainter& painter) {
+    QStringList credits;
+    for (const auto& layer : layers) {
+        if (layer->enabled() && !layer->credit().empty()) {
+            credits << QString::fromStdString(layer->credit());
+        }
+    }
+    if (credits.isEmpty()) {
+        return;
+    }
+    const double px = mapView->unitsPerPixel();
+    painter.save();
+    QFont font = painter.font();
+    font.setPixelSize(11);
+    painter.scale(px, px);
+    painter.setFont(font);
+    const QFontMetrics metrics{font};
+    const QString text = credits.join("   ");
+    const double width = metrics.horizontalAdvance(text) + 10.0;
+    const QRectF box{500.0 / px - width - 6.0, -250.0 / px + 6.0, width, metrics.height() + 4.0};
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor{255, 255, 255, 190});
+    painter.drawRoundedRect(box, 3, 3);
+    painter.setPen(QColor{20, 20, 20});
+    painter.drawText(box, Qt::AlignCenter, text);
     painter.restore();
 }
 

@@ -53,6 +53,7 @@ private:
     string productId;
     bool discovering{false};
     int opacity{80};         // percent
+    double floorValue{0.0};  // values of the product under this are not drawn (native units; the lowest double: all are)
     bool us{true};
     UtilityMrms::Frame frame;
     QByteArray indices;      // one 8-bit index per cell of the frame's grid, 0 transparent

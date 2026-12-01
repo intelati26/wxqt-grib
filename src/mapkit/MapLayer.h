@@ -68,6 +68,7 @@ public:
     virtual string path() const = 0;                             // where it sits in the tree: "Observations/Airports (METAR)"
     virtual string tip() const { return {}; }
     virtual bool underCoast() const { return false; }           // a base layer: painted before the coastlines and borders, so that they stay on top
+    virtual bool drawsBorders() const { return false; }          // its picture has coasts and borders of its own, finer than the map's: the map's are left off
     virtual int order() const { return 50; }                     // painting order, lowest first: pictures under 20, areas 20-39, lines and marks 40 and up
     virtual int refreshSeconds() const { return 0; }             // 0: only when switched on or refreshed by hand
     void enable(MapHost& host) { on = true; onEnable(host); }
@@ -84,6 +85,7 @@ public:
     virtual string notice() const { return {}; }                 // what the layer did to the choice made (a chart that moved the run), in a sentence or two: shown in the side panel
     virtual bool working() const { return false; }               // still drawing or fetching something for the view (an export waits for it)
     virtual string source() const { return {}; }                 // who made the data, for the line under an exported picture
+    virtual string credit() const { return {}; }                 // a credit that has to stand on the map itself while the layer is on (a background map's makers)
     // time: a layer with frames in time (radar scans, a forecast's hours) lists them, and shows the one the time bar asks for
     virtual bool forecast() const { return false; }              // its frames are the hours of a forecast: the first is "latest", the later ones are ahead
     virtual bool timeAware() const { return false; }
