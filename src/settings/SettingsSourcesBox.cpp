@@ -4,7 +4,9 @@
 // *****************************************************************************
 
 #include "settings/SettingsSourcesBox.h"
+#include <functional>
 #include <future>
+#include <set>
 #include <thread>
 #include <QBrush>
 #include <QCheckBox>
@@ -19,6 +21,7 @@
 #include <QMetaObject>
 #include <QPushButton>
 #include <QTableWidget>
+#include <QThread>
 #include <QVBoxLayout>
 #include <QTimer>
 #include "cfs/EnsemblePercentiles.h"
@@ -29,6 +32,8 @@
 #include "gfs/Servers.h"
 #include "gfs/ServerStatus.h"
 #include "misc/HelpViewer.h"
+#include "mrms/UtilityMrms.h"
+#include "objects/URL.h"
 #include "util/Utility.h"
 #include "models/UtilityGrib.h"
 #include "ui/UiStandards.h"
@@ -57,6 +62,72 @@ namespace {
         static const GfsClimate instance{UtilityGrib::gdalBinDir()};
         return instance;
     }
+
+    // the key a server's own check is kept under in ServerStatus (beside the models')
+    std::string serverKey(const std::string& name) {
+        return "@" + name;
+    }
+
+    // the servers none of the models' checks reads from (MRMS is read by code of its own; a server may have only models that are not checked): they are asked themselves
+    std::vector<std::string> unreadServers() {
+        std::set<std::string> read;
+        for (const auto& def : GfsModels::all()) {
+            if (const auto server = ServerStatus::entry(def.id).server; !server.empty()) {
+                read.insert(server);
+            }
+        }
+        std::vector<std::string> out;
+        for (const auto& [name, entry] : Servers::table()) {
+            if (read.count(name) == 0 && !entry.bases.empty()) {
+                out.push_back(name);
+            }
+        }
+        return out;
+    }
+
+    // one small request to a server itself, and the answer kept. MRMS: its newest composite reflectivity (so that it can be Late, not only there); others: a one-line listing of a bucket,
+    // a THREDDS server's catalogue, or the base address
+    bool checkServer(const std::string& name, bool again) {
+        const auto table = Servers::table();
+        const auto found = table.find(name);
+        if (found == table.end() || found->second.bases.empty()) {
+            return false;
+        }
+        bool ok = false;
+        std::string run, detail;
+        const bool mrms = name == "mrms-aws";
+        if (mrms) {
+            std::vector<UtilityMrms::Scan> scans;
+            ok = UtilityMrms::scansAws(UtilityMrms::products().front(), "00.50", scans, detail) && !scans.empty();
+            if (ok) {
+                run = scans.back().utc.toString("yyyyMMddHH").toStdString();
+                detail = "newest composite reflectivity scan " + scans.back().utc.toString("yyyy-MM-dd HH:mm").toStdString() + "Z";
+            }
+        } else {
+            auto base = QString::fromStdString(found->second.bases.front());
+            QString url = base + "/";
+            if (base.contains(".s3.") || base.contains("storage.googleapis.com")) {
+                const QUrl parts{base};
+                const auto bucket = base.contains("storage.googleapis.com") ? "/" + parts.path().section('/', 1, 1) : QString{};
+                url = parts.scheme() + "://" + parts.host() + bucket + "/?list-type=2&max-keys=1";
+            } else if (base.contains("/thredds/")) {
+                url = base.section("/thredds/", 0, 0) + "/thredds/catalog.html";
+            }
+            int status = 0;
+            URL::getBytesWithStatus(url.toStdString(), status);
+            ok = status >= 200 && status < 300;
+            detail = ok ? "the server answers (its files are not checked)" : status == 0 ? "no answer" : "answered " + std::to_string(status);
+        }
+        ServerStatus::record(serverKey(name), ok, false, run, detail, 1, 0, mrms, QDateTime::currentDateTimeUtc(), again);
+        return ok;
+    }
+
+    // what the first look found is looked at a second time when it is not right: failed, late, down or retired
+    bool wantsSecondLook(const std::string& key, bool ok) {
+        using State = ServerStatus::State;
+        const auto state = ServerStatus::stateOf(ServerStatus::entry(key), QDateTime::currentDateTimeUtc());
+        return !ok || state == State::Late || state == State::Failing || state == State::Down || state == State::Retired;
+    }
 }
 
 SettingsSourcesBox::SettingsSourcesBox(QWidget * parent)
@@ -66,7 +137,7 @@ SettingsSourcesBox::SettingsSourcesBox(QWidget * parent)
 {
     auto * layout = new QVBoxLayout{this};
     auto * about = new QLabel{"Where the Model Viewer's data comes from, and whether it is still there. Each model's server is asked for its newest run and whether that run lists the "
-                              "fields of the model's first chart (nothing is downloaded). This looks when you open the tab, or press Check again.", this};
+                              "fields of the model's first chart (nothing is downloaded). Whatever fails or is late is looked at a second time, and a server that no model reads from is asked itself. This looks when you open the tab, or press Check again.", this};
     about->setWordWrap(true);
     layout->addWidget(about);
     {   // the servers by name (section 20 of the plan): a model's url begins with {@name}; where each name points, from which layer, and the project's file that can move them without a release
@@ -288,9 +359,17 @@ QTableWidgetItem * SettingsSourcesBox::serverState(const std::string& name) {
             worst = state;
         }
     }
-    if (models == 0) {
-        item->setText("-");
-        item->setToolTip("None of the models checked so far reads from this server (the check is under Model sources, below).");
+    if (models == 0) {   // no model reads it: what its own check found
+        const auto entry = ServerStatus::entry(serverKey(name));
+        const auto state = ServerStatus::stateOf(entry, now);
+        if (state == ServerStatus::State::Unknown) {
+            item->setText("-");
+            item->setToolTip("Not checked yet (Check again, below).");
+            return item;
+        }
+        item->setText(QString::fromStdString(ServerStatus::name(state)));
+        item->setForeground(QBrush{colorOf(state)});
+        item->setToolTip(QString::fromStdString("Asked directly (no checked model reads from it): " + entry.detail + "."));
         return item;
     }
     item->setText(QString::fromStdString(ServerStatus::name(worst)) + QString{" (%1 model%2)"}.arg(models).arg(models == 1 ? "" : "s"));
@@ -413,41 +492,95 @@ void SettingsSourcesBox::start() {
     auto gen = generation;
     auto shared = session;
     std::thread{[self, gen, shared, models, mine] {
-        std::atomic<size_t> next{0};
-        std::atomic<int> okCount{0}, badCount{0};
-        std::vector<std::future<void>> workers;
-        for (int w = 0; w < 4; w++) {   // a few at a time: the servers are not hammered
-            workers.push_back(std::async(std::launch::async, [&] {
-                for (size_t i = next++; i < models.size(); i = next++) {
-                    if (gen->load() != mine) {
-                        return;
+        // a few at a time (the servers are not hammered): `job` for each of 0 .. count - 1
+        const auto each = [&gen, mine] (size_t count, const std::function<void(size_t)>& job) {
+            std::atomic<size_t> next{0};
+            std::vector<std::future<void>> workers;
+            for (int w = 0; w < 4; w++) {
+                workers.push_back(std::async(std::launch::async, [&] {
+                    for (size_t i = next++; i < count && gen->load() == mine; i = next++) {
+                        job(i);
                     }
-                    GfsRender::SourceCheck check;
-                    try {
-                        check = GfsRender::checkSource(*shared, models[i]);
-                    } catch (const std::exception& e) {
-                        check.model = models[i];
-                        check.detail = std::string{"failed: "} + e.what();
-                    }
-                    (check.ok ? okCount : badCount) += check.skipped ? 0 : 1;
-                    QMetaObject::invokeMethod(QCoreApplication::instance(), [self, gen, mine, i, check] {
-                        if (self && gen->load() == mine) {
-                            self->setRow(static_cast<int>(i), check);
-                        }
-                    }, Qt::QueuedConnection);
+                }));
+            }
+            for (auto& w : workers) {
+                w.get();
+            }
+        };
+        const auto say = [self, gen, mine] (const QString& text) {
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [self, gen, mine, text] {
+                if (self && gen->load() == mine) {
+                    self->summary->setText(text);
                 }
-            }));
+            }, Qt::QueuedConnection);
+        };
+        std::vector<GfsRender::SourceCheck> checks(models.size());
+        const auto look = [&] (size_t i, bool again) {
+            GfsRender::SourceCheck check;
+            try {
+                check = GfsRender::checkSource(*shared, models[i], again);
+            } catch (const std::exception& e) {
+                check.model = models[i];
+                check.detail = std::string{"failed: "} + e.what();
+            }
+            checks[i] = check;
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [self, gen, mine, i, check, again] {
+                if (self && gen->load() == mine) {
+                    self->setRow(static_cast<int>(i), check);
+                    if (again) {
+                        auto * status = self->table->item(static_cast<int>(i), 1);
+                        status->setText(status->text() + " (2nd check)");
+                    }
+                }
+            }, Qt::QueuedConnection);
+        };
+        // the first look: every model, then every server no model reads from
+        each(models.size(), [&] (size_t i) { look(i, false); });
+        const auto servers = gen->load() == mine ? unreadServers() : std::vector<std::string>{};
+        std::vector<char> serverOk(servers.size(), 0);
+        each(servers.size(), [&] (size_t i) { serverOk[i] = checkServer(servers[i], false) ? 1 : 0; });
+        // the second: those that failed or are late, down or retired, after a short wait (a passing fault of the connection or a file just being posted)
+        std::vector<size_t> models2, servers2;
+        for (size_t i = 0; i < models.size() && gen->load() == mine; i++) {
+            if (!checks[i].skipped && wantsSecondLook(models[i], checks[i].ok)) {
+                models2.push_back(i);
+            }
         }
-        for (auto& w : workers) {
-            w.get();
+        for (size_t i = 0; i < servers.size() && gen->load() == mine; i++) {
+            if (wantsSecondLook(serverKey(servers[i]), serverOk[i] != 0)) {
+                servers2.push_back(i);
+            }
         }
-        const int ok = okCount, bad = badCount;
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, gen, mine, ok, bad] {
+        if (!models2.empty() || !servers2.empty()) {
+            say("Checking " + QString::number(models2.size() + servers2.size()) + " late or failing sources a second time...");
+            for (int tenth = 0; tenth < 100 && gen->load() == mine; tenth++) {
+                QThread::msleep(100);
+            }
+            each(models2.size(), [&] (size_t k) { look(models2[k], true); });
+            each(servers2.size(), [&] (size_t k) { serverOk[servers2[k]] = checkServer(servers[servers2[k]], true) ? 1 : 0; });
+        }
+        int ok = 0, bad = 0, cleared = 0;
+        for (const auto& check : checks) {
+            ok += !check.skipped && check.ok ? 1 : 0;
+            bad += !check.skipped && !check.ok ? 1 : 0;
+        }
+        for (const size_t i : models2) {
+            cleared += wantsSecondLook(models[i], checks[i].ok) ? 0 : 1;
+        }
+        for (const size_t i : servers2) {
+            cleared += wantsSecondLook(serverKey(servers[i]), serverOk[i] != 0) ? 0 : 1;
+        }
+        const auto twice = models2.size() + servers2.size();
+        QString text = QString::number(ok) + " models answer, " + QString::number(bad) + (bad == 1 ? " has a problem." : " have problems.");
+        if (twice > 0) {
+            text += " " + QString::number(twice) + " checked a second time, " + QString::number(cleared) + " of them then OK.";
+        }
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, gen, mine, text] {
             if (self && gen->load() == mine) {
                 self->running = false;
                 self->again->setEnabled(true);
                 self->refreshServers();   // (the states of the servers by name come from the checks just made)
-                self->summary->setText(QString::number(ok) + " models answer, " + QString::number(bad) + (bad == 1 ? " has a problem." : " have problems."));
+                self->summary->setText(text);
             }
         }, Qt::QueuedConnection);
     }}.detach();

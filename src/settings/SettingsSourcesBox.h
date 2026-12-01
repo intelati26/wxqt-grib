@@ -31,7 +31,7 @@ private:
     void setRow(int row, const GfsRender::SourceCheck&);
     void refreshClimate();   // the climatology rows: stored, or how far the background work is
     void showState(int row, const std::string& model);   // the state and the last OK of a model's source (ServerStatus), from what the checks kept
-    QTableWidgetItem * serverState(const std::string& name);   // the State cell of a server: the worst state of the models that read from it
+    QTableWidgetItem * serverState(const std::string& name);   // the State cell of a server: the worst state of the models that read from it, or of its own check when none does
     void refreshServers();   // the table of servers by name (Servers::table) and the state of the project's file
     QTableWidget * serversTable{};
     QLabel * serversStatus{};

@@ -352,7 +352,17 @@ void rrfsProducts(std::vector<Product>& p, const std::string& model) {
         x.wants = {want("z", "HGT", "700 mb"), want("rh", "RH", "700 mb"), want("w", hrrr ? "VVEL" : "DZDT", "700 mb"), want("u", "UGRD", "700 mb"), want("v", "VGRD", "700 mb")};
         x.barbU = "u";
         x.barbV = "v";
-        x.derive = [hrrr] (Grids& g, const Context&) { g["o"] = GfsGrid::scaled(g["w"], hrrr ? 1.0 : -0.9 * 9.80665); };   // (the HRRR gives omega itself, in Pa/s)
+        const bool specific = model.compare(0, 4, "MPAS") == 0;   // (its files have specific humidity: the relative is worked out)
+        if (specific) {
+            x.wants[1] = want("t", "TMP", "700 mb");
+            x.wants.push_back(want("q", "SPFH", "700 mb"));
+        }
+        x.derive = [hrrr, specific] (Grids& g, const Context&) {
+            g["o"] = GfsGrid::scaled(g["w"], hrrr ? 1.0 : -0.9 * 9.80665);   // (the HRRR gives omega itself, in Pa/s)
+            if (specific) {
+                g["rh"] = relativeHumidity(g["t"], g["q"], 700.0);
+            }
+        };
         x.fill = [] (const Grids& g) { return pick(g, "rh"); };
         x.ramp = humidity();
         x.fillTitle = "700 mb relative humidity (%)";

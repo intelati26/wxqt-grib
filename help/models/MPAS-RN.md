@@ -4,7 +4,7 @@
 
 ## Why it matters
 
-A second research run of the MPAS model from NOAA's National Severe Storms Laboratory, at 3 km, posted as the "mpasrn" files on the NSSL data server (00Z and 12Z, about 15 hours after the run time). Per NSSL's CAMs page it is started from the experimental 00Z and 12Z deterministic RRFS run of NOAA's EMC and uses the NSSL 2-moment microphysics (the "mpasrn3" files are the same run with the 3-moment scheme). Experimental research output: not for forecasting.
+A second research run of the MPAS model from NOAA's National Severe Storms Laboratory, at 3 km, posted as the "mpasrn" files on the NSSL data server (00Z and 12Z, to 84 hours, about 15 hours after the run time). Per NSSL's CAMs page it is started from the experimental 00Z and 12Z deterministic RRFS run of NOAA's EMC and uses the NSSL 2-moment microphysics (the "mpasrn3" files are the same run with the 3-moment scheme). Experimental research output: not for forecasting.
 
 ## Further reading
 

@@ -95,7 +95,7 @@ and their old runs stay. The program has no SREF.
 | ArWen, WOOF-NAM | the run's own domain | files on this computer (Settings > Local Runs) | WRF-format history; ArWen is Lambert, WOOF-NAM's nests are on the NAM's rotated grid |
 | MRMS (observed) | CONUS | AWS (`noaa-mrms-pds`) | composite reflectivity only, the first scan of each hour, for comparing the models with |
 | MPAS-HT (MPAS-HTPO-NSSL) | CONUS, 3 km | NSSL data server (`FRDD/NSSL-MPAS`, `*_mpasht2.tar`) | started from the HRRR; research output, not for forecasting |
-| MPAS-RN (MPAS-RN-NSSL) | CONUS, 3 km | NSSL data server (`*_mpasrn.tar`, 00 and 12Z) | started from the RRFS; research output, not for forecasting |
+| MPAS-RN (MPAS-RN-NSSL) | CONUS, 3 km | NSSL data server (`*_mpasrn.tar`, 00 and 12Z, to 84 h) | started from the RRFS; research output, not for forecasting |
 
 **Outside CONUS** (regional models, most of them convection allowing)
 

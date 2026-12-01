@@ -11,10 +11,7 @@
 namespace GfsChart {
 namespace detail {
 
-void cloneFrom(std::vector<Product>& p, const GfsModels::Def& def, const std::map<std::string, Product>& plainPrecip) {
-// ---- AIGFS: the same charts as the GFS, from its two files. Humidity comes as specific humidity (relative humidity is worked out from it with the temperature), and
-// precipitation as 6 hour amounts (a period is the amounts of its 6 hour pieces added up).
-const auto relativeHumidity = [] (const GfsGrid::Grid& temperature, const GfsGrid::Grid& specific, double hPa) {
+GfsGrid::Grid relativeHumidity(const GfsGrid::Grid& temperature, const GfsGrid::Grid& specific, double hPa) {
     auto out = temperature;
     for (size_t i = 0; i < out.values.size(); i++) {
         const double t = temperature.values[i], q = specific.values[i];
@@ -23,8 +20,12 @@ const auto relativeHumidity = [] (const GfsGrid::Grid& temperature, const GfsGri
         out.values[i] = static_cast<float>(std::clamp(100.0 * e / es, 0.0, 100.0));
     }
     return out;
-};
-const auto adapt = [relativeHumidity] (const Product& gfs, const char * model, bool specific, bool pieces = true) {
+}
+
+void cloneFrom(std::vector<Product>& p, const GfsModels::Def& def, const std::map<std::string, Product>& plainPrecip) {
+// ---- AIGFS: the same charts as the GFS, from its two files. Humidity comes as specific humidity (relative humidity is worked out from it with the temperature), and
+// precipitation as 6 hour amounts (a period is the amounts of its 6 hour pieces added up).
+const auto adapt = [] (const Product& gfs, const char * model, bool specific, bool pieces = true) {
     Product x = gfs;
     x.source = model;
     if (x.source == "CFS" || x.source == "CFS-ANL") {   // the CFS charts' anomalies are from its own normal (cfsNormal)
@@ -41,7 +42,7 @@ const auto adapt = [relativeHumidity] (const Product& gfs, const char * model, b
                 (need.want.key == "a0" ? start : end) = need.hour;
                 continue;
             }
-            if (specific && need.want.variable == "RH") {     // the temperature and the specific humidity of that level, the level kept in the keys
+            if (specific && need.want.variable == "RH" && need.want.level.ends_with(" mb")) {     // the temperature and the specific humidity of that pressure level, the level kept in the keys
                 const auto key = need.want.key + "|" + need.want.level;
                 auto t = need, q = need;
                 t.want.variable = "TMP";
@@ -63,7 +64,7 @@ const auto adapt = [relativeHumidity] (const Product& gfs, const char * model, b
         return out;
     };
     x.fallbackNeeds = nullptr;
-    x.derive = [gfs, relativeHumidity] (Grids& g, const Context& context) {
+    x.derive = [gfs] (Grids& g, const Context& context) {
         // relative humidity from each level's pair
         std::vector<std::string> keys;
         for (const auto& [key, grid] : g) {

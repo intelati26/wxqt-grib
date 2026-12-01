@@ -229,6 +229,8 @@ void hrefProducts(std::vector<Product>& p);
 
 void gefsProducts(std::vector<Product>& p);
 
+// relative humidity (percent, over water) of a pressure level from its temperature (C) and specific humidity (kg/kg), for the files that give only the latter
+GfsGrid::Grid relativeHumidity(const GfsGrid::Grid& temperature, const GfsGrid::Grid& specific, double hPa);
 void rrfsProducts(std::vector<Product>& p, const std::string& model);
 
 void refsProducts(std::vector<Product>& p);

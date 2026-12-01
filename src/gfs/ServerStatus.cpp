@@ -4,6 +4,7 @@
 // *****************************************************************************
 
 #include "gfs/ServerStatus.h"
+#include <algorithm>
 #include <mutex>
 #include <QDir>
 #include <QFile>
@@ -75,7 +76,7 @@ ServerStatus::State ServerStatus::stateOf(const Entry& e, const QDateTime& now) 
     return State::Ok;
 }
 
-void ServerStatus::record(const std::string& model, bool ok, bool skipped, const std::string& run, const std::string& detail, int cycleHours, int lagHours, bool expectRecent, const QDateTime& now) {
+void ServerStatus::record(const std::string& model, bool ok, bool skipped, const std::string& run, const std::string& detail, int cycleHours, int lagHours, bool expectRecent, const QDateTime& now, bool again) {
     if (skipped || model.empty()) {
         return;
     }
@@ -97,7 +98,7 @@ void ServerStatus::record(const std::string& model, bool ok, bool skipped, const
             o["newest_run"] = QString::fromStdString(run);
         }
     } else {
-        const int fails = o.value("fails_in_row").toInt() + 1;
+        const int fails = again ? std::max(1, o.value("fails_in_row").toInt()) : o.value("fails_in_row").toInt() + 1;
         o["fails_in_row"] = fails;
         if (fails == 1 || !o.contains("first_fail")) {
             o["first_fail"] = text(now);

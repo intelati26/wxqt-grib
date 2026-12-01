@@ -188,7 +188,7 @@ void GfsRender::clearCache() {
     GfsCache::clear();
 }
 
-GfsRender::SourceCheck GfsRender::checkSource(Session& session, const std::string& model) {
+GfsRender::SourceCheck GfsRender::checkSource(Session& session, const std::string& model, bool again) {
     SourceCheck result;
     result.model = model;
     const auto started = std::chrono::steady_clock::now();
@@ -199,7 +199,7 @@ GfsRender::SourceCheck GfsRender::checkSource(Session& session, const std::strin
         result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
         if (remember) {
             ServerStatus::setPlaces(model, server, movedTo);   // (before the record: the record's state reads them)
-            ServerStatus::record(model, result.ok, result.skipped, result.run, result.detail, cycleHours, lagHours, expectRecent);
+            ServerStatus::record(model, result.ok, result.skipped, result.run, result.detail, cycleHours, lagHours, expectRecent, QDateTime::currentDateTimeUtc(), again);
         }
         return result;
     };
@@ -616,9 +616,33 @@ bool GfsRender::columnProfile(Session& session, const std::string& model, const 
             break;
         }
     }
+    // a model that gives specific humidity and no relative humidity (the NSSL MPAS, the AIFS): it is asked for where the temperature came without
+    needs.clear();
+    for (const int p : levels) {
+        const auto tag = std::to_string(p);
+        if (got.count("T" + tag) > 0 && got.count("R" + tag) == 0) {
+            want("Q" + tag, "SPFH", tag + " mb");
+        }
+    }
+    if (got.count("T2") > 0 && got.count("D2") == 0 && got.count("R2") == 0) {
+        want("Q2", "SPFH", "2 m above ground");
+    }
+    if (!needs.empty()) {
+        std::map<std::string, GfsGrid::Grid> more;
+        std::string ignored;
+        gfs.load(run, needs, more, ignored);
+        got.insert(more.begin(), more.end());
+    }
     const auto at = [&] (const std::string& key) {
         const auto found = got.find(key);
         return found == got.end() ? static_cast<double>(std::nanf("")) : static_cast<double>(found->second.sample(lon, lat));
+    };
+    const auto fromSpecific = [] (double tc, double q, double hPa) {   // the dew point of air with q kg of vapor in each kg, at hPa; never over the temperature
+        if (std::isnan(q) || q <= 0.0) {
+            return std::nan("");
+        }
+        const double g = std::log(q * hPa / (0.622 + 0.378 * q) / 6.1094);   // (the log of the vapor pressure over that at 0 C)
+        return std::min(tc, 243.04 * g / (17.625 - g));
     };
     const auto dewpoint = [] (double tc, double rh) {   // Magnus
         if (std::isnan(rh) || rh <= 0.0) {
@@ -652,6 +676,9 @@ bool GfsRender::columnProfile(Session& session, const std::string& model, const 
         if (std::isnan(td2)) {
             td2 = dewpoint(t2, at("R2"));
         }
+        if (std::isnan(td2)) {
+            td2 = fromSpecific(t2, at("Q2"), psfc);
+        }
         addLevel(psfc, at("HS"), t2, td2, at("U10"), at("V10"));
     }
     for (const int level : levels) {
@@ -663,7 +690,11 @@ bool GfsRender::columnProfile(Session& session, const std::string& model, const 
         if (std::isnan(tc)) {
             continue;
         }
-        addLevel(level, at("H" + tag), tc, dewpoint(tc, at("R" + tag)), at("U" + tag), at("V" + tag));
+        double td = dewpoint(tc, at("R" + tag));
+        if (std::isnan(td)) {
+            td = fromSpecific(tc, at("Q" + tag), level);
+        }
+        addLevel(level, at("H" + tag), tc, td, at("U" + tag), at("V" + tag));
     }
     if (p.size() < 5) {
         error = "only " + std::to_string(p.size()) + " levels of " + model + " could be read" + (message.empty() ? std::string{} : ": " + message);

@@ -124,7 +124,7 @@ namespace GfsRender {
         std::string detail;
         double seconds{0.0};
     };
-    SourceCheck checkSource(Session& session, const std::string& model);
+    SourceCheck checkSource(Session& session, const std::string& model, bool again = false);   // `again`: the second look right after a bad one (ServerStatus)
     // The model's product catalogue against its newest run's files (CatalogCheck): every field its charts ask for and every record the files list. Blocking, reads indexes only. The result is kept for the next check.
     CatalogCheck::Report checkCatalog(Session& session, const std::string& model);
     // True when the chart cannot be made at the model's first forecast hour (hour 0): the run has no file for that hour (the REFS ensemble products start at hour 1), or the chart

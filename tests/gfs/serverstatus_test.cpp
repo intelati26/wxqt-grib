@@ -71,6 +71,13 @@ int main(int argc, char ** argv) {
     CHECK(ServerStatus::stateOf(ServerStatus::entry("GFS"), at("2026-11-24T06:00:00Z")) == S::Failing);
     ServerStatus::record("GFS", true, false, "2026112406", "found", 6, 4, true, at("2026-11-24T07:00:00Z"));
     ServerStatus::setChanged("GFS", 0, "");
+    // the second look right after a bad first one is the same check: not one more failure
+    ServerStatus::record("NAM", false, false, "", "no run", 6, 4, true, at("2026-11-24T08:00:00Z"));
+    ServerStatus::record("NAM", false, false, "", "no run", 6, 4, true, at("2026-11-24T08:00:15Z"), true);
+    CHECK(ServerStatus::entry("NAM").failsInRow == 1 && ServerStatus::stateOf(ServerStatus::entry("NAM"), at("2026-11-24T08:00:15Z")) == S::Failing);
+    ServerStatus::record("NAM", false, false, "", "no run", 6, 4, true, at("2026-11-24T08:20:00Z"));
+    ServerStatus::record("NAM", false, false, "", "no run", 6, 4, true, at("2026-11-24T08:20:15Z"), true);
+    CHECK(ServerStatus::entry("NAM").failsInRow == 2 && ServerStatus::stateOf(ServerStatus::entry("NAM"), at("2026-11-24T08:20:15Z")) == S::Down);
     // a skipped check (a model that needs a storm) records nothing
     ServerStatus::record("HAFSA", false, true, "", "needs a storm", 6, 4, true, at("2026-11-15T13:00:00Z"));
     CHECK(ServerStatus::stateOf(ServerStatus::entry("HAFSA"), at("2026-11-15T13:00:00Z")) == S::Unknown);

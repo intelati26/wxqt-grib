@@ -38,8 +38,9 @@ namespace ServerStatus {
     // The state from what is kept: a pure function of the entry and the time.
     State stateOf(const Entry& entry, const QDateTime& now);
     std::string name(State state);
-    // One check's result: a failure adds to the run of failures, a success ends it. `skipped` (a model that needs a storm) records nothing.
-    void record(const std::string& model, bool ok, bool skipped, const std::string& run, const std::string& detail, int cycleHours, int lagHours, bool expectRecent, const QDateTime& now = QDateTime::currentDateTimeUtc());
+    // One check's result: a failure adds to the run of failures, a success ends it. `skipped` (a model that needs a storm) records nothing. `again` (the second look that follows a bad
+    // first one at once) is not counted as one more failure: the two looks are one check.
+    void record(const std::string& model, bool ok, bool skipped, const std::string& run, const std::string& detail, int cycleHours, int lagHours, bool expectRecent, const QDateTime& now = QDateTime::currentDateTimeUtc(), bool again = false);
     // What the check found out about the places (`server`, `movedTo`), kept with the next record; and what the catalogue check found gone.
     void setPlaces(const std::string& model, const std::string& server, const std::string& movedTo);
     void setChanged(const std::string& model, int gone, const std::string& list);

@@ -311,12 +311,14 @@ list = true
 clone = true
 clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, PWAT, CAPE, CIN, TCDC, GUST, WEASD, REFC, HLCY, VIS, PRATE
 clone_levels = 250 mb, 500 mb, 700 mb, 850 mb, 925 mb, 1000 mb
+# the files have specific humidity on the pressure levels, not relative: the charts of relative humidity are worked out from it, with the temperature
+clone_specific_humidity = true
 clone_skip = anom
 clone_pieces = false
 )MODEL"},
         {"MPAS-RN", R"MODEL(
 # NSSL's second experimental MPAS run on its data server ("mpasrn" tars, 00Z and 12Z, about 15 hours after the run time), started from the experimental EMC RRFS with the NSSL 2-moment microphysics (the CAMs page says so): 3 km over the contiguous United States,
-# the same GRIB2 files and the same loader as the MPAS-HT. Experimental research output of the NOAA National Severe Storms Laboratory: not for forecasting.
+# to 84 hours; the same GRIB2 files and the same loader as the MPAS-HT. Experimental research output of the NOAA National Severe Storms Laboratory: not for forecasting.
 id = MPAS-RN
 source_check = off | experimental NSSL run, its server is not kept up
 label = NSSL experimental MPAS-RN, 3 km, started from the RRFS (research output, not for forecasting)
@@ -332,12 +334,14 @@ cycles_to_try = 6
 max_parallel = 2
 warp = 0.03, -127.0, 22.0, -65.0, 52.0
 sectors = conus
-hours = 0-72/1
-run_length = every 12 : 72 , else : 72
+hours = 0-84/1
+run_length = every 12 : 84 , else : 84
 list = true
 clone = true
 clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, PWAT, CAPE, CIN, TCDC, GUST, WEASD, REFC, HLCY, VIS, PRATE
 clone_levels = 250 mb, 500 mb, 700 mb, 850 mb, 925 mb, 1000 mb
+# (specific humidity on the pressure levels, as the MPAS-HT)
+clone_specific_humidity = true
 clone_skip = anom
 clone_pieces = false
 )MODEL"},
