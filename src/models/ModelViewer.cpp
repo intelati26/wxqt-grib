@@ -3608,27 +3608,37 @@ QByteArray ModelViewer::compositePicture(const std::vector<QByteArray>& drawnAga
     struct Cell {
         QImage image;
         QString text;
+        bool titled{false};   // the picture carries its own title and run line (the renderer's): a caption over it would say it twice
+    };
+    // (a picture drawn by the renderer has its header burned in; one of another source has none)
+    const auto titledPicture = [this] (int spec) {
+        const auto job = makeJob(spec, std::atoi(objectModel.getTime().c_str()), false);
+        return job.ok && GfsRender::drawsModel(job.model);
     };
     std::vector<Cell> cells;
-    cells.push_back({QImage::fromData(drawnAgain.size() > 0 && !drawnAgain[0].isEmpty() ? drawnAgain[0] : shownBytes), mainCaption->text()});
+    cells.push_back({QImage::fromData(drawnAgain.size() > 0 && !drawnAgain[0].isEmpty() ? drawnAgain[0] : shownBytes), mainCaption->text(), titledPicture(0)});
     for (int i = 0; i < tileCount(); i++) {
         const auto at = static_cast<size_t>(i) + 1;
-        cells.push_back({QImage::fromData(at < drawnAgain.size() && !drawnAgain[at].isEmpty() ? drawnAgain[at] : tiles[static_cast<size_t>(i)]->shownBytes), tiles[static_cast<size_t>(i)]->caption->text()});
+        cells.push_back({QImage::fromData(at < drawnAgain.size() && !drawnAgain[at].isEmpty() ? drawnAgain[at] : tiles[static_cast<size_t>(i)]->shownBytes), tiles[static_cast<size_t>(i)]->caption->text(), titledPicture(i + 1)});
     }
-    const int cellWidth = 900, head = 30;
+    const int cellWidth = 900, headFull = 30;
     const int columns = tileCount() == 3 ? 2 : tileCount() + 1;
     const int rows = (static_cast<int>(cells.size()) + columns - 1) / columns;
     std::vector<int> rowHeight(static_cast<size_t>(rows), 100);
+    std::vector<int> rowHead(static_cast<size_t>(rows), 0);   // the caption strip is kept only in a row with a picture that has no header of its own
     for (size_t i = 0; i < cells.size(); i++) {
+        const auto r = i / static_cast<size_t>(columns);
+        if (!cells[i].titled || cells[i].image.isNull()) {
+            rowHead[r] = headFull;
+        }
         if (!cells[i].image.isNull()) {
             cells[i].image = cells[i].image.scaledToWidth(cellWidth, Qt::SmoothTransformation);
-            auto& h = rowHeight[i / static_cast<size_t>(columns)];
-            h = std::max(h, cells[i].image.height());
+            rowHeight[r] = std::max(rowHeight[r], cells[i].image.height());
         }
     }
     int total = 0;
-    for (const int h : rowHeight) {
-        total += h + head;
+    for (size_t r = 0; r < rowHeight.size(); r++) {
+        total += rowHeight[r] + rowHead[r];
     }
     QImage out{cellWidth * columns, total, QImage::Format_RGB32};
     out.fill(Qt::white);
@@ -3646,10 +3656,12 @@ QByteArray ModelViewer::compositePicture(const std::vector<QByteArray>& drawnAga
             font.setPixelSize(16);
             painter.setFont(font);
             painter.setPen(Qt::black);
-            painter.drawText(QRect{x + 6, y, cellWidth - 12, head}, Qt::AlignVCenter | Qt::AlignLeft, cells[i].text);
-            painter.drawImage(x, y + head, cells[i].image);
+            if (!cells[i].titled || cells[i].image.isNull()) {
+                painter.drawText(QRect{x + 6, y, cellWidth - 12, headFull}, Qt::AlignVCenter | Qt::AlignLeft, cells[i].text);
+            }
+            painter.drawImage(x, y + rowHead[r], cells[i].image);
         }
-        y += rowHeight[r] + head;
+        y += rowHeight[r] + rowHead[r];
     }
     painter.end();
     QByteArray bytes;
