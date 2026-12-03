@@ -139,6 +139,7 @@ private:
     void loadAreas();
     void loadSpc();   // the SPC's areas in force now (fetched again each time the picker opens)
     void chooseArea();
+    void chooseStates();   // several states at once (area id "S:05+22+...")
     void selectArea(const std::string& id);
     void refreshMonitor();
     void loadSeries();
