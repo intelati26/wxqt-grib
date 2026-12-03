@@ -38,7 +38,7 @@ public:
         message = new QLabel{image};
         message->setWordWrap(true);
         message->setAlignment(Qt::AlignCenter);
-        message->setStyleSheet("QLabel { color: #d0d0d0; background: transparent; }");
+        message->setStyleSheet("QLabel { color: #d0d0d0; background: #303030; padding: 12px; }");   // (solid: the picture that was may be another model's)
         message->hide();
     }
     // a drawn chart: a new picture of the same chart keeps the zoom

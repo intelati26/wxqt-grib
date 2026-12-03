@@ -2548,7 +2548,7 @@ void drawLegend(LegendState& state, const Label& drawLabel) {
                     name = QString::fromStdString(layerName);
                 }
             }
-            name.replace("REFS member ", "REFS ").replace(" (control)", " ctl").replace(" (NSSL)", "").replace("REFS control ", "REFS ctl ");
+            name.replace("REFS member ", "REFS ").replace(" (NSSL)", "");
             const auto& color = overlayRamp.stops.back().second;
             p.setBrush(QColor{color.red(), color.green(), color.blue()});
             p.setPen(QColor{60, 60, 60});

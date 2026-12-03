@@ -129,10 +129,12 @@ private:
         GfsRender::Variant variant;
         bool ok{true};
         string why;
+        bool latestIfMissing{false};   // a deterministic model beside the main one: without a run of that time, its newest run at the same valid time
     };
     enum class TilesShow { Charts, Models, Runs, Members, ModelsByTime, Parts, Deterministic, Seasonal, Difference };
     int tileCount() const;                       // the tiles besides the first: 0, 1, 2 or 3
     TilesShow tilesShow() const;
+    std::set<string> fromLatestRun;   // the tile frames (job keys) drawn from a model's newest run instead
     string domainOfferedFor;   // the local model whose own area was chosen for the person (once)
     static const std::vector<string>& partsOfPool();
     static string partnerChart(const string& pooled, const string& model);   // the chart of a deterministic model that goes with a pooled ENS-ALL chart ("" when there is none)

@@ -2830,6 +2830,10 @@ string ModelViewer::partnerChart(const string& pooled, const string& model) {
             candidates = {it->second};
         }
     } else if (model == "MPAS-HT" || model == "MPAS-RN" || model == "RRFS" || model == "HRRR") {   // (the REFS charts beside the RRFS, the HRRR and the NSSL MPAS; the MPAS's own charts beside the RRFS and the HRRR)
+        static const std::map<string, string> ofMember{{"member_refc", "sim_radar_comp"}, {"member_tmp2m", "2m_temp_10m_wnd"}, {"member_cape", "sfc_cape_cin"}, {"member_gust", "10m_wnd_sfc_gust"}, {"member_uphl", "max_updraft_hlcy"}};
+        if (const auto it = ofMember.find(pooled); it != ofMember.end()) {   // (a REFS member's chart: the same field of the deterministic model)
+            candidates = {it->second};
+        }
         if (pooled == "sim_radar_comp" || pooled == "2m_temp_10m_wnd" || pooled == "sfc_cape_cin" || pooled == "10m_wnd_sfc_gust" || pooled == "max_updraft_hlcy") {
             candidates = {pooled};
         }
@@ -3190,6 +3194,7 @@ ModelViewer::Job ModelViewer::makeJob(int index, int mainHour, bool ahead) const
                 job.why = "The date of the run is not known yet.";
             } else {
                 job.cycle = t.toString("yyyyMMddHH").toStdString();
+                job.latestIfMissing = index > 0;
             }
         } else if (show == TilesShow::Models || show == TilesShow::ModelsByTime || show == TilesShow::Difference) {
             job.cycle = !spec.run.empty() ? spec.run : spec.model == objectModel.model ? objectModel.run : string{};   // the run chosen with the tile's button; else the main chart's run (the same model) or the newest
@@ -3380,14 +3385,31 @@ void ModelViewer::renderTile(int index) {
     auto session = gfsSession;
     auto result = std::make_shared<std::pair<QByteArray, string>>();
     auto probe = std::make_shared<GfsChart::Probe>();
-    new FutureVoid{this, [=, this] { result->first = GfsRender::png(*session, job.model, job.param, job.sector, job.cycle, job.hour, job.overlays, result->second, probe.get(), job.variant); },
-                   [this, result, probe, job, index, mine] {
+    auto latest = std::make_shared<bool>(false);
+    const auto start = runTime(objectModel.run);
+    const auto valid = job.latestIfMissing && start.isValid() ? start.addSecs(3600LL * mainHour).toString("yyyyMMddHH").toStdString() : string{};
+    new FutureVoid{this, [=, this] {
+                       result->first = GfsRender::png(*session, job.model, job.param, job.sector, job.cycle, job.hour, job.overlays, result->second, probe.get(), job.variant);
+                       if (result->first.isEmpty() && !valid.empty()) {   // no run of that time (the MPAS-RN is 00Z and 12Z only), or not posted yet: the newest, at the same valid time
+                           auto variant = job.variant;
+                           variant.validTime = valid;
+                           string why;   // (the first reason stays when this fails too)
+                           result->first = GfsRender::png(*session, job.model, job.param, job.sector, string{}, job.hour, job.overlays, why, probe.get(), variant);
+                           *latest = !result->first.isEmpty();
+                       }
+                   },
+                   [this, result, probe, job, index, mine, latest] {
                        if (mine != tileGeneration[static_cast<size_t>(index) - 1] || index > tileCount()) {
                            return;
                        }
                        if (result->first.isEmpty()) {
                            tiles[static_cast<size_t>(index) - 1]->setMessage(QString::fromStdString(result->second.empty() ? string{"Could not draw this chart."} : result->second));
                            return;
+                       }
+                       if (*latest) {
+                           fromLatestRun.insert(job.key);
+                       } else {
+                           fromLatestRun.erase(job.key);
                        }
                        storeFrame(job.key, {result->first, probe});
                        showTile(index, job, frames[job.key]);
@@ -3398,6 +3420,11 @@ void ModelViewer::renderTile(int index) {
 void ModelViewer::showTile(int index, const Job& job, const Frame& frame) {
     auto * tile = tiles[static_cast<size_t>(index) - 1];
     tile->setChart(frame.bytes, frame.probe, job.chart);
+    if (fromLatestRun.count(job.key) > 0) {   // (the picture's own heading has the run and the hour)
+        auto other = job;
+        other.cycle.clear();
+        tile->caption->setText(QString::fromStdString(caption(other)));
+    }
     const auto v = image.view();
     if (!v.fitted) {
         paneLink->block(true);
