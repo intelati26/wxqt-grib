@@ -85,6 +85,7 @@ public:
     void chooseChart(const string& id);   // as the chart picker does: this chart on the main tile
     string tileCaptions() const;           // what the other tiles say they show (a development aid)
     void saveHighRes();   // the chart on view (or the part in view) drawn again at a larger size, then the usual save dialog
+    void saveHighResTiles(int totalWidth, const string& box, const QString& devOut);
     string chartListing() const;   // every chart of the model, one line each: id, group, label (for checking how the picker is organized)
     void showModelPicker();    // the models in groups (global, regional, convection allowing, ensembles, waves ...)
     void showSectorPicker();   // the same, for the areas   // the grouped chart picker (the models drawn from GRIB)
@@ -158,7 +159,7 @@ private:
     void changeTile(int index);
     void chooseTileBarbs(int index);   // the pane's own Barbs button: the main chart's, none, or a set
     void pickFromTiles(int source, double fx, double fy);
-    QByteArray compositePicture(const std::vector<QByteArray>& drawnAgain = {}) const;
+    QByteArray compositePicture(const std::vector<QByteArray>& drawnAgain = {}, int cellWidth = 900) const;
     QDateTime runTime(const string& run) const;
     ComboBox comboTiles, comboTilesShow;
     std::vector<string> memberLabels;     // what comboMember lists, by memberValues

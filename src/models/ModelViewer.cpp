@@ -491,7 +491,7 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
             picture->setToolTip("Save the picture, or the hours drawn so far as a loop");
             QObject::connect(picture, &QAction::triggered, this, [this] { saveLoop(); });
             auto * big = saveMenu->addAction("Hi-res...");
-            big->setToolTip("Draw the chart on view again at a larger size (2200 to 6600 pixels wide), the whole chart or just the part you have zoomed to, and save it");
+            big->setToolTip("Draw what is on view again at a larger size (2200 to 6600 pixels wide), the compare tiles with it, the whole chart or just the part you have zoomed to, and save it");
             QObject::connect(big, &QAction::triggered, this, [this] { saveHighRes(); });
             save->setMenu(saveMenu);
             boxH2.addWidgetReal(save);
@@ -1195,7 +1195,8 @@ void ModelViewer::saveHighRes() {
     size->setCurrentIndex(std::clamp(Utility::readPrefInt("HIRES_SIZE", 1), 0, static_cast<int>(widths.size()) - 1));
     form->addRow("Area", area);
     form->addRow("Size", size);
-    auto * note = new QLabel{"A tall area is made smaller than asked: a picture is at most about 40 million pixels.", &dialog};
+    auto * note = new QLabel{tileCount() > 0 ? "All the tiles are saved, laid out as on the screen. The size is the whole picture's, with each chart at least 1100 pixels wide."
+                                           : "A tall area is made smaller than asked: a picture is at most about 40 million pixels.", &dialog};
     note->setWordWrap(true);
     UiStandards::muted(note);
     form->addRow(note);
@@ -1227,6 +1228,10 @@ void ModelViewer::saveHighRes() {
             job.sector = GfsChart::boxId(west, std::max(-85.0, south), east, std::min(85.0, north));
         }
     }
+    if (tileCount() > 0) {
+        saveHighResTiles(widths[static_cast<size_t>(size->currentIndex())], area->currentIndex() == 0 ? job.sector : string{}, dev ? devSpec[2] : QString{});
+        return;
+    }
     if (!gfsSession) {
         gfsSession = std::make_shared<GfsRender::Session>();
     }
@@ -1254,6 +1259,113 @@ void ModelViewer::saveHighRes() {
                        }
                        const auto name = QString::fromStdString(objectModel.model + "_" + objectModel.param + "_" + objectModel.run + "_hires" + std::to_string(static_cast<int>(std::lround(job.variant.scale * 1100.0))));
                        UtilityAnimationExport::saveWithDialog(this, std::vector<QByteArray>{}, strip->intervalMs(), withGlyphs(result->first, probe), name, QByteArray{}, false, name);
+                   }};
+}
+
+// Hi-res with the comparison tiles on: every tile drawn again, larger, and put together as on the screen. box: the part in view (all the tiles show the same place), "" for each tile's whole chart.
+// totalWidth is the whole picture's, but no chart is drawn narrower than 1100. devOut: the development aid's file, instead of the save dialog.
+void ModelViewer::saveHighResTiles(int totalWidth, const string& box, const QString& devOut) {
+    const int columns = tileCount() == 3 ? 2 : tileCount() + 1;
+    const int cellWidth = std::max(1100, totalWidth / columns);
+    const int shownHour = std::atoi(objectModel.getTime().c_str());
+    std::vector<Job> jobs;
+    std::vector<string> valid;   // for a tile that may fall back on its model's newest run
+    // tiles of one chart get one color bar, as in the plain Save
+    bool shared = shownProbe && shownProbe->hasRange;
+    double low = std::numeric_limits<double>::max(), high = std::numeric_limits<double>::lowest();
+    string chart;
+    for (int spec = 0; spec <= tileCount(); spec++) {
+        auto job = makeJob(spec, shownHour, false);
+        const auto start = runTime(objectModel.run);
+        valid.push_back(job.latestIfMissing && start.isValid() ? start.addSecs(3600LL * shownHour).toString("yyyyMMddHH").toStdString() : string{});
+        const auto& probe = spec == 0 ? shownProbe : tiles[static_cast<size_t>(spec - 1)]->probe;
+        if (spec == 0) {
+            chart = job.param;
+        }
+        if (!job.ok || !probe || !probe->hasRange || job.param != chart) {
+            shared = false;
+        } else {
+            low = std::min(low, probe->fillMin);
+            high = std::max(high, probe->fillMax);
+        }
+        if (!box.empty()) {
+            job.sector = box;
+        }
+        job.variant.scale = cellWidth / 1100.0;
+        jobs.push_back(job);
+    }
+    for (auto& job : jobs) {
+        job.variant.legendFit = !(shared && high > low);
+        job.variant.legendRange = !job.variant.legendFit;
+        if (job.variant.legendRange) {
+            job.variant.legendLow = low;
+            job.variant.legendHigh = high;
+        }
+    }
+    if (!gfsSession) {
+        gfsSession = std::make_shared<GfsRender::Session>();
+    }
+    auto session = gfsSession;
+    struct Out {
+        std::vector<QByteArray> bytes;
+        std::vector<std::shared_ptr<GfsChart::Probe>> probes;
+    };
+    auto out = std::make_shared<Out>();
+    const auto titleBefore = windowTitle();
+    setWindowTitle("Drawing the hi-res picture...");
+    new FutureVoid{this, [session, jobs, valid, out] {
+                       for (size_t i = 0; i < jobs.size(); i++) {
+                           const auto& job = jobs[i];
+                           auto probe = std::make_shared<GfsChart::Probe>();
+                           QByteArray bytes;
+                           string error;
+                           if (job.ok) {
+                               bytes = GfsRender::png(*session, job.model, job.param, job.sector, job.cycle, job.hour, job.overlays, error, probe.get(), job.variant);
+                               if (bytes.isEmpty() && !valid[i].empty()) {
+                                   auto variant = job.variant;
+                                   variant.validTime = valid[i];
+                                   bytes = GfsRender::png(*session, job.model, job.param, job.sector, string{}, job.hour, job.overlays, error, probe.get(), variant);
+                               }
+                           }
+                           out->bytes.push_back(bytes);
+                           out->probes.push_back(probe);
+                       }
+                   },
+                   [this, out, titleBefore, cellWidth, devOut] {
+                       setWindowTitle(titleBefore);
+                       auto drawn = out->bytes;
+                       if (drawn.empty() || drawn[0].isEmpty()) {
+                           showNotice("The hi-res picture could not be drawn.");
+                           return;
+                       }
+                       drawn[0] = withGlyphs(drawn[0], out->probes[0]);
+                       for (auto& bytes : drawn) {
+                           if (bytes.isEmpty()) {   // said in its place: the picture on the tile may be another chart's
+                               QImage blank{cellWidth, cellWidth * 2 / 3, QImage::Format_RGB32};
+                               blank.fill(QColor{225, 225, 225});
+                               QPainter painter{&blank};
+                               auto font = painter.font();
+                               font.setPixelSize(cellWidth / 40);
+                               painter.setFont(font);
+                               painter.drawText(blank.rect(), Qt::AlignCenter, "This chart could not be drawn.");
+                               painter.end();
+                               QBuffer buffer{&bytes};
+                               buffer.open(QIODevice::WriteOnly);
+                               blank.save(&buffer, "PNG");
+                           }
+                       }
+                       const auto picture = compositePicture(drawn, cellWidth);
+                       if (!devOut.isEmpty()) {
+                           QFile file{devOut + ".png"};
+                           if (file.open(QIODevice::WriteOnly)) {
+                               file.write(picture);
+                           }
+                           file.close();
+                           QCoreApplication::quit();
+                           return;
+                       }
+                       const auto name = QString::fromStdString(objectModel.model + "_compare_" + objectModel.sector + "_" + objectModel.run + "_hires");
+                       UtilityAnimationExport::saveWithDialog(this, std::vector<QByteArray>{}, strip->intervalMs(), picture, name, QByteArray{}, false, name);
                    }};
 }
 
@@ -3631,7 +3743,7 @@ void ModelViewer::pickFromTiles(int source, double fx, double fy) {
 }
 
 // all the tiles in one picture, each under its caption
-QByteArray ModelViewer::compositePicture(const std::vector<QByteArray>& drawnAgain) const {
+QByteArray ModelViewer::compositePicture(const std::vector<QByteArray>& drawnAgain, int cellWidth) const {
     struct Cell {
         QImage image;
         QString text;
@@ -3648,7 +3760,7 @@ QByteArray ModelViewer::compositePicture(const std::vector<QByteArray>& drawnAga
         const auto at = static_cast<size_t>(i) + 1;
         cells.push_back({QImage::fromData(at < drawnAgain.size() && !drawnAgain[at].isEmpty() ? drawnAgain[at] : tiles[static_cast<size_t>(i)]->shownBytes), tiles[static_cast<size_t>(i)]->caption->text(), titledPicture(i + 1)});
     }
-    const int cellWidth = 900, headFull = 30;
+    const int headFull = std::max(30, cellWidth / 30);   // (the caption grows with a larger picture)
     const int columns = tileCount() == 3 ? 2 : tileCount() + 1;
     const int rows = (static_cast<int>(cells.size()) + columns - 1) / columns;
     std::vector<int> rowHeight(static_cast<size_t>(rows), 100);
@@ -3680,7 +3792,7 @@ QByteArray ModelViewer::compositePicture(const std::vector<QByteArray>& drawnAga
             const int x = static_cast<int>(c) * cellWidth;
             auto font = painter.font();
             font.setBold(true);
-            font.setPixelSize(16);
+            font.setPixelSize(std::max(16, cellWidth / 56));
             painter.setFont(font);
             painter.setPen(Qt::black);
             if (!cells[i].titled || cells[i].image.isNull()) {
