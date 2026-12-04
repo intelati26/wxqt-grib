@@ -57,6 +57,15 @@ jobs:
           git checkout -q FETCH_HEAD
           git submodule update -q --init --recursive --depth 1
 
+      # MSVC 14.52 stops with an internal compiler error (C1001, drawable_atlases_tweaker.cpp) apparently on the sampler settings written with field
+      # names; the same three values in the same order, without the names, mean the same. All three are given wherever they are used.
+      - name: Work around the compiler error
+        shell: bash
+        run: |
+          cd D:/mln/vendor/maplibre-native
+          grep -rlE '\.(filter|wrapU|wrapV) = ' src/mbgl | xargs sed -i -E 's/\.(filter|wrapU|wrapV) = //g'
+          git diff --stat
+
       - name: Build MapLibre
         shell: pwsh
         run: |
@@ -64,7 +73,7 @@ jobs:
             -DCMAKE_PREFIX_PATH=D:/qt-vcpkg/x64-windows-release -DCMAKE_INSTALL_PREFIX=D:/mln-install `
             -DMLN_WITH_OPENGL=ON -DMLN_WITH_VULKAN=OFF -DMLN_QT_WITH_LOCATION=OFF -DMLN_QT_WITH_INTERNAL_SQLITE=ON -DMLN_QT_WITH_QUICK_PLUGIN=OFF -DMLN_QT_WITH_WIDGETS=OFF
           if ($LASTEXITCODE -ne 0) { throw "configure failed" }
-          cmake --build D:/mln-build
+          cmake --build D:/mln-build -- -k 0      # carry on past a failed file, to see every one
           if ($LASTEXITCODE -ne 0) { throw "build failed" }
           cmake --install D:/mln-build
           if ($LASTEXITCODE -ne 0) { throw "install failed" }
