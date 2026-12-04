@@ -13,7 +13,9 @@ concurrency:
 
 jobs:
   windows-x64:
-    runs-on: windows-latest
+    # Not windows-latest: its Visual Studio 2026 compiler (14.52) stops with internal compiler errors (C1001) on many of MapLibre's files, and its clang
+    # (20) is too old for that library. Visual Studio 2022 here, linking the same cached Qt.
+    runs-on: windows-2022
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -57,14 +59,11 @@ jobs:
           git checkout -q FETCH_HEAD
           git submodule update -q --init --recursive --depth 1
 
-      # MSVC 14.52 (cl) stops with internal compiler errors (C1001) on many of MapLibre's files, so MapLibre alone is compiled with clang-cl, which
-      # keeps the MSVC ABI: the test (and wxqt) stay on cl.
       - name: Build MapLibre
         shell: pwsh
         run: |
-          $env:PATH = "C:/Program Files/LLVM/bin;$env:PATH"
-          clang-cl --version
-          cmake -S D:/mln -B D:/mln-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl `
+          cl 2>&1 | Select-Object -First 1
+          cmake -S D:/mln -B D:/mln-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl `
             -DCMAKE_PREFIX_PATH=D:/qt-vcpkg/x64-windows-release -DCMAKE_INSTALL_PREFIX=D:/mln-install `
             -DMLN_WITH_OPENGL=ON -DMLN_WITH_VULKAN=OFF -DMLN_QT_WITH_LOCATION=OFF -DMLN_QT_WITH_INTERNAL_SQLITE=ON -DMLN_QT_WITH_QUICK_PLUGIN=OFF -DMLN_QT_WITH_WIDGETS=OFF
           if ($LASTEXITCODE -ne 0) { throw "configure failed" }
