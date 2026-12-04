@@ -34,6 +34,9 @@ public:
     QWidget * options(QWidget * parent, const std::function<void()>& changed) override;
     string summary() const override;
 
+    void setChannel(int channel, MapHost& host);   // 0 infrared, 1 visible, 2 water vapor
+    int channel() const { return product; }
+
 protected:
     void onEnable(MapHost& host) override { host.timesChanged(); host.redraw(); }
 

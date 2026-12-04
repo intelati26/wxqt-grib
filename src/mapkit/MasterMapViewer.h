@@ -110,6 +110,7 @@ private:
     MapHit bestHit(const QPointF& pixels) const;
     void showOptions(MapLayer *);
     void refreshActiveList();
+    void refreshAnalysis();   // the side panel's Analysis tab: the sections of an analysis, each with its quick buttons
     void showLayerOptions(MapLayer *);
     void showAddLayers();
     void tick();
@@ -221,6 +222,8 @@ private:
     QTimer workingTimer;
     int workingTick{0};
     QWidget * sidePanel{};
+    QWidget * analysisBox{};
+    string analysisSignature;
     QTreeWidget * tree{};
     QWidget * activeBox{};
     QScrollArea * activeScroll{};

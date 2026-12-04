@@ -431,6 +431,13 @@ void GoesHistoryLayer::paint(QPainter& painter, MapHost& host) {
     }
 }
 
+void GoesHistoryLayer::setChannel(int channel, MapHost& host) {
+    product = std::clamp(channel, 0, 2);
+    Utility::writePrefInt("MM_GOESHIST_PRODUCT", product);
+    host.timesChanged();
+    host.redraw();
+}
+
 QWidget * GoesHistoryLayer::options(QWidget * parent, const std::function<void()>& changed) {
     auto * widget = new QWidget{parent};
     auto * layout = new QVBoxLayout{widget};

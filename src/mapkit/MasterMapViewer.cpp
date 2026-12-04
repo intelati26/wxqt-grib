@@ -55,8 +55,11 @@
 #include <QFormLayout>
 #include <QTimer>
 #include <QFrame>
+#include "mapkit/SpcOutlookLayer.h"
+#include "mapkit/GoesHistoryLayer.h"
 #include <QGridLayout>
 #include <QScrollArea>
+#include <QTabWidget>
 #include <QToolButton>
 #include "mapkit/WorldRender.h"
 #include "mapkit/VortexSection.h"
@@ -611,8 +614,24 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     auto * gripLayout = new QVBoxLayout{grip};
     gripLayout->setContentsMargins(0, 0, 0, 0);
     rowMain.addWidgetReal(grip, 0, Qt::Alignment{});
-    rowMain.addWidgetReal(sidePanel, 0, Qt::AlignLeft);   // (the whole height: the manager scrolls)
-    gripLayout->addWidget(new PanelGrip{grip, sidePanel});
+    // two tabs: the analysis's quick buttons, and the whole layer manager
+    auto * tabs = new QTabWidget{this};
+    tabs->setDocumentMode(true);
+    tabs->setFixedWidth(sidePanel->width());
+    auto * analysisScroll = new QScrollArea{tabs};
+    analysisScroll->setWidgetResizable(true);
+    analysisScroll->setFrameShape(QFrame::NoFrame);
+    analysisBox = new QWidget{analysisScroll};
+    new QVBoxLayout{analysisBox};
+    analysisScroll->setWidget(analysisBox);
+    sidePanel->setMinimumWidth(0);
+    sidePanel->setMaximumWidth(QWIDGETSIZE_MAX);
+    tabs->addTab(analysisScroll, "Analysis");
+    tabs->addTab(sidePanel, "Layers");
+    tabs->setCurrentIndex(std::clamp(Utility::readPrefInt("MASTERMAP_TAB", 1), 0, 1));
+    QObject::connect(tabs, &QTabWidget::currentChanged, this, [this] (int index) { Utility::writePrefInt("MASTERMAP_TAB", index); refreshAnalysis(); });
+    rowMain.addWidgetReal(tabs, 0, Qt::AlignLeft);   // (the whole height: the manager scrolls)
+    gripLayout->addWidget(new PanelGrip{grip, tabs});
     ElidedText::install(sidePanel);
     box.addLayout(rowTop);
     box.addWidget(textStatus);
@@ -787,6 +806,7 @@ void MasterMapViewer::refreshActiveList() {
     }
     updateTimeline();   // (frames become ready while the layers work: the list is looked at every half second after a redraw)
     updateModelBar();
+    refreshAnalysis();
     string signature;
     for (const auto& layer : layers) {
         if (layer->enabled()) {
@@ -990,6 +1010,169 @@ void MasterMapViewer::refreshActiveList() {
         const int wanted = activeBox->sizeHint().height() + 4, room = std::max(120, height() - 300);
         activeScroll->setFixedHeight(std::min(wanted, room));
     });
+}
+
+// The Analysis tab: one section open at a time. Its buttons switch layers and their choices and nothing else (the area and the time stay, and nothing is switched off that was not pressed).
+void MasterMapViewer::refreshAnalysis() {
+    if (analysisBox == nullptr) {
+        return;
+    }
+    auto * outlook = static_cast<SpcOutlookLayer *>(layerOf("severe/spc-outlook"));
+    auto * goes = static_cast<GoesHistoryLayer *>(layerOf("satellite/goes-history"));
+    auto * chart = static_cast<ModelChartLayer *>(layerOf("model/chart"));
+    const auto section = Utility::readPref("MASTERMAP_ANALYSIS_SECTION", "Outlook");
+    string signature = section;
+    for (const auto& layer : layers) {
+        signature += layer->enabled() ? ";" + layer->id() : "";
+    }
+    if (outlook != nullptr) {
+        signature += ";" + std::to_string(outlook->chosenDay()) + "," + std::to_string(outlook->chosenProduct());
+    }
+    if (goes != nullptr) {
+        signature += ";" + std::to_string(goes->channel());
+    }
+    if (chart != nullptr) {
+        signature += ";" + chart->modelName() + "," + chart->chartName();
+    }
+    if (signature == analysisSignature) {
+        return;
+    }
+    analysisSignature = signature;
+    auto * column = static_cast<QVBoxLayout *>(analysisBox->layout());
+    while (auto * item = column->takeAt(0)) {
+        if (auto * widget = item->widget()) {
+            widget->hide();
+            widget->deleteLater();
+        }
+        delete item;
+    }
+    // a row of checkable buttons: label, whether it is down, what a press does
+    struct Choice {
+        QString label;
+        bool down;
+        std::function<void()> press;
+    };
+    QVBoxLayout * body = nullptr;
+    const auto buttons = [&] (const std::vector<Choice>& choices, int across) {
+        auto * holder = new QWidget;
+        auto * grid = new QGridLayout{holder};
+        grid->setContentsMargins(0, 0, 0, 0);
+        grid->setSpacing(3);
+        int at = 0;
+        for (const auto& choice : choices) {
+            auto * button = new QPushButton{choice.label, holder};
+            button->setCheckable(true);
+            button->setChecked(choice.down);
+            button->setMinimumWidth(40);   // (four days across fit the narrowest panel: no bar to scroll sideways)
+            const auto press = choice.press;
+            QObject::connect(button, &QPushButton::clicked, this, [this, press] {
+                press();
+                comboView.setIndex(0);
+                analysisSignature.clear();   // (the buttons show what is, also after a press that changed nothing)
+                redraw();
+                QTimer::singleShot(0, this, [this] { refreshActiveList(); });
+            });
+            grid->addWidget(button, at / across, at % across);
+            at++;
+        }
+        body->addWidget(holder);
+    };
+    const auto on = [this] (const string& id) { const auto * layer = layerOf(id); return layer != nullptr && layer->enabled(); };
+    const auto toggle = [this, on] (const QString& label, const string& id) {
+        return Choice{label, on(id), [this, on, id] { setLayerOn(id, !on(id)); }};
+    };
+    const auto open = [&] (const string& name, const QString& title) {
+        auto * head = new QToolButton{analysisBox};
+        head->setText(title);
+        head->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        head->setArrowType(section == name ? Qt::DownArrow : Qt::RightArrow);
+        head->setAutoRaise(true);
+        head->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        QObject::connect(head, &QToolButton::clicked, this, [this, name, section] {
+            Utility::writePref("MASTERMAP_ANALYSIS_SECTION", section == name ? string{} : name);
+            QTimer::singleShot(0, this, [this] { refreshAnalysis(); });
+        });
+        column->addWidget(head);
+        if (section != name) {
+            return false;
+        }
+        auto * holder = new QWidget{analysisBox};
+        body = new QVBoxLayout{holder};
+        body->setContentsMargins(18, 0, 0, 8);
+        column->addWidget(holder);
+        return true;
+    };
+    if (open("Outlook", "Outlook") && outlook != nullptr) {
+        buttons({toggle("SPC outlook on the map", outlook->id())}, 1);
+        const int day = outlook->chosenDay(), what = outlook->chosenProduct();
+        const auto choose = [this, outlook] (int d, int p) {
+            setLayerOn(outlook->id(), true);
+            outlook->choose(d, p, *this);
+        };
+        std::vector<Choice> days;
+        for (int d = 1; d <= 8; d++) {   // (day 3 has no hazard buttons: it shows its probability)
+            days.push_back({"Day " + QString::number(d), on(outlook->id()) && d == day, [choose, d, what] { choose(d, d == 3 ? 1 : what); }});
+        }
+        buttons(days, 4);
+        if (day <= 2) {
+            std::vector<Choice> kinds;
+            int p = 0;
+            for (const auto * name : {"Categorical", "Tornado", "Wind", "Hail"}) {
+                kinds.push_back({name, on(outlook->id()) && p == what, [choose, day, p] { choose(day, p); }});
+                p++;
+            }
+            buttons(kinds, 2);
+        }
+    }
+    if (open("Satellite", "Satellite") && goes != nullptr) {
+        std::vector<Choice> channels;
+        int c = 0;
+        for (const auto * name : {"Infrared", "Visible", "Water vapor"}) {
+            const bool down = goes->enabled() && goes->channel() == c;
+            channels.push_back({name, down, [this, goes, c, down] {
+                if (!down) {
+                    goes->setChannel(c, *this);
+                }
+                setLayerOn(goes->id(), !down);
+            }});
+            c++;
+        }
+        buttons(channels, 3);
+        buttons({toggle("Full disk", "satellite/goes"), toggle("LightningCast", "satellite/lightningcast")}, 2);
+    }
+    if (open("MRMS", "MRMS")) {
+        buttons({toggle("MRMS on the map", "radar/mrms")}, 1);
+        buttons({toggle("Lightning", "radar/mrms-lightning"), toggle("Ltg %", "radar/mrms-chance"), toggle("LightningCast", "satellite/lightningcast"),
+                 toggle("Rotation", "radar/mrms-rotation"), toggle("Hail", "radar/mrms-hail"), toggle("FLASH", "radar/mrms-flash")}, 2);
+    }
+    if (open("Current", "Current (SFCOA)") && chart != nullptr) {
+        const auto analysis = [this, chart] (const QString& label, const string& id) {
+            const bool down = chart->enabled() && chart->modelName() == "SFCOA" && chart->chartName() == id;
+            return Choice{label, down, [this, chart, id, down] {
+                if (down) {
+                    setLayerOn(chart->id(), false);
+                    return;
+                }
+                ChartSelection chosen;
+                chosen.model = "SFCOA";
+                chosen.param = id;
+                chart->apply(chosen, *this);
+                setLayerOn(chart->id(), true);
+            }};
+        };
+        buttons({analysis("500 mb", "500_ht_temp_wnd"), analysis("Surface pressure and wind", "pmsl_wnd")}, 1);
+        auto * note = new QLabel{"850 mb: no chart for it yet.", analysisBox};
+        UiStandards::muted(note);
+        body->addWidget(note);
+    }
+    if (open("Soundings", "Soundings")) {
+        buttons({toggle("Balloon launch sites", "obs/upper-air")}, 1);
+        auto * note = new QLabel{"Click a site on the map for its sounding (00 and 12 UTC).", analysisBox};
+        note->setWordWrap(true);
+        UiStandards::muted(note);
+        body->addWidget(note);
+    }
+    column->addStretch();
 }
 
 // the options of one layer in a small window of their own, by its gear

@@ -172,9 +172,20 @@ void SpcOutlookLayer::refresh(MapHost& host) {
         });
 }
 
+void SpcOutlookLayer::choose(int day, int what, MapHost& host) {
+    pinned = std::clamp(day, 1, 8);
+    product = std::clamp(what, 0, 3);
+    Utility::writePrefInt("SPC_OUTLOOK_PRODUCT", product);
+    refresh(host);
+    host.redraw();
+}
+
 int SpcOutlookLayer::shownDay() const {
     if (days.empty() || base == 0) {
         return -1;
+    }
+    if (pinned > 0) {
+        return pinned - 1;
     }
     if (shown == 0) {
         return 0;
@@ -197,6 +208,9 @@ vector<long> SpcOutlookLayer::times() const {
 }
 
 void SpcOutlookLayer::showTime(long seconds, MapHost& host) {
+    if (seconds != shown) {
+        pinned = 0;   // the time bar was moved: its day again
+    }
     shown = seconds;
     host.redraw();
 }
