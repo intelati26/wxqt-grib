@@ -57,6 +57,7 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QScrollArea>
+#include <QToolButton>
 #include "mapkit/WorldRender.h"
 #include "mapkit/VortexSection.h"
 #include "settings/UIPreferences.h"
@@ -142,24 +143,46 @@ namespace {
     const int panelWidth = 360;
 
     // the thin bar between the map and the layer panel: drag it to make the panel wider or narrower (the width is kept, MASTERMAP_PANEL_WIDTH)
+    // the bar between the map and the layer panel: drag it to make the panel wider or narrower, click its arrow to put the panel away or bring it back (both are remembered)
     class PanelGrip : public QWidget {
     public:
-        PanelGrip(QWidget * parent, QWidget * panel) : QWidget{parent}, target{panel} {
-            setFixedWidth(6);
-            setCursor(Qt::SplitHCursor);
-            setToolTip("Drag to make the layer panel wider or narrower");
+        PanelGrip(QWidget * parent, QWidget * panel) : QWidget{parent}, target{panel}, arrow{new QToolButton{this}} {
+            setFixedWidth(16);
             setStyleSheet("background: rgba(128, 128, 128, 70);");
+            arrow->setFixedSize(16, 48);
+            arrow->setCursor(Qt::PointingHandCursor);
+            arrow->setFocusPolicy(Qt::TabFocus);
+            QObject::connect(arrow, &QToolButton::clicked, this, [this] {
+                setCollapsed(!collapsed);
+                Utility::writePrefInt("MASTERMAP_PANEL_HIDDEN", collapsed ? 1 : 0);
+            });
+            setCollapsed(Utility::readPrefInt("MASTERMAP_PANEL_HIDDEN", 0) != 0);
         }
     protected:
         void mousePressEvent(QMouseEvent * event) override { from = event->globalPosition().x(); width = target->width(); }
         void mouseMoveEvent(QMouseEvent * event) override {
-            if (event->buttons() & Qt::LeftButton) {   // (the panel is on the right: moving left makes it wider)
+            if (!collapsed && (event->buttons() & Qt::LeftButton)) {   // (the panel is on the right: moving left makes it wider)
                 target->setFixedWidth(std::clamp(width + static_cast<int>(from - event->globalPosition().x()), 260, 900));
             }
         }
-        void mouseReleaseEvent(QMouseEvent *) override { Utility::writePrefInt("MASTERMAP_PANEL_WIDTH", target->width()); }
+        void mouseReleaseEvent(QMouseEvent *) override {
+            if (!collapsed) {
+                Utility::writePrefInt("MASTERMAP_PANEL_WIDTH", target->width());
+            }
+        }
+        void resizeEvent(QResizeEvent *) override { arrow->move(0, std::max(0, (height() - arrow->height()) / 2)); }
     private:
+        void setCollapsed(bool away) {
+            collapsed = away;
+            target->setVisible(!away);
+            arrow->setArrowType(away ? Qt::LeftArrow : Qt::RightArrow);
+            arrow->setToolTip(away ? "Show the layer panel" : "Hide the layer panel");
+            setCursor(away ? Qt::ArrowCursor : Qt::SplitHCursor);
+            setToolTip(away ? "" : "Drag to make the layer panel wider or narrower");
+        }
         QWidget * target;
+        QToolButton * arrow;
+        bool collapsed{false};
         double from{0};
         int width{0};
     };
@@ -584,8 +607,12 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     globeView = new GlobeMapView{this};
     globeView->hide();
     rowMain.addWidgetReal(globeView, 1, Qt::Alignment{});
-    rowMain.addWidgetReal(new PanelGrip{this, sidePanel}, 0, Qt::AlignLeft);
+    auto * grip = new QWidget{this};   // (the grip goes before the panel in the row, and is made after it, so a panel left hidden stays hidden)
+    auto * gripLayout = new QVBoxLayout{grip};
+    gripLayout->setContentsMargins(0, 0, 0, 0);
+    rowMain.addWidgetReal(grip, 0, Qt::Alignment{});
     rowMain.addWidgetReal(sidePanel, 0, Qt::AlignLeft);   // (the whole height: the manager scrolls)
+    gripLayout->addWidget(new PanelGrip{grip, sidePanel});
     ElidedText::install(sidePanel);
     box.addLayout(rowTop);
     box.addWidget(textStatus);
@@ -792,15 +819,33 @@ void MasterMapViewer::refreshActiveList() {
         }
         delete item;
     }
-    int shown = 0;
-    for (const auto& layer : layers) {
-        if (!layer->enabled()) {
-            continue;
+    // Some layers have others that go with them: a button each under the main one, and the options of those that are on are listed there instead of as rows of their own. A layer that goes with two
+    // (LightningCast: satellite and radar) has its button under both and its options under the first of them that is on.
+    struct Group {
+        string parent;
+        std::vector<std::pair<string, QString>> children;
+    };
+    static const std::vector<Group> groups{
+        {"radar/mrms", {{"radar/mrms-lightning", "Lightning"}, {"radar/mrms-chance", "Ltg %"}, {"satellite/lightningcast", "LightningCast"}, {"radar/mrms-rotation", "Rotation"},
+                        {"radar/mrms-hail", "Hail"}, {"radar/mrms-flash", "FLASH"}}},
+        {"satellite/goes-history", {{"satellite/lightningcast", "LightningCast"}}},
+        {"satellite/goes", {{"satellite/lightningcast", "LightningCast"}}},
+        {"severe/spc-outlook", {{"severe/mcd", "Discussions"}, {"severe/storm-reports", "Storm reports"}}},
+    };
+    const auto homeOf = [this] (const string& child) -> string {
+        for (const auto& group : groups) {
+            if (const auto * parent = layerOf(group.parent); parent != nullptr && parent->enabled()
+                && std::any_of(group.children.begin(), group.children.end(), [&] (const auto& c) { return c.first == child; })) {
+                return group.parent;
+            }
         }
-        shown++;
+        return {};
+    };
+    // one layer's rows; nested: an overlay inside MRMS, switched by its button there, so its row is only the arrow and the name
+    std::function<void(MapLayer *, const QString&)> addLayer = [&] (MapLayer * layer, const QString& nested) {
         auto * row = new QWidget{activeBox};
         auto * rowLayout = new QHBoxLayout{row};
-        rowLayout->setContentsMargins(0, 0, 0, 0);
+        rowLayout->setContentsMargins(nested.isEmpty() ? 0 : 18, 0, 0, 0);
         rowLayout->setSpacing(4);
         const string id = layer->id();
         const bool open = expanded.count(id) > 0;
@@ -820,11 +865,17 @@ void MasterMapViewer::refreshActiveList() {
             QTimer::singleShot(0, this, [this] { refreshActiveList(); });
         });
         rowLayout->addWidget(arrow);
-        auto * check = new QCheckBox{QString::fromStdString(layer->path()).section('/', -1), row};
-        check->setChecked(true);
-        check->setToolTip(QString::fromStdString(layer->tip()) + "\n(uncheck to switch it off)");
-        QObject::connect(check, &QCheckBox::clicked, [this, id] (bool on) { setLayerOn(id, on); comboView.setIndex(0); });
-        rowLayout->addWidget(check, 1);
+        if (nested.isEmpty()) {
+            auto * check = new QCheckBox{QString::fromStdString(layer->path()).section('/', -1), row};
+            check->setChecked(true);
+            check->setToolTip(QString::fromStdString(layer->tip()) + "\n(uncheck to switch it off)");
+            QObject::connect(check, &QCheckBox::clicked, [this, id] (bool on) { setLayerOn(id, on); comboView.setIndex(0); });
+            rowLayout->addWidget(check, 1);
+        } else {
+            auto * name = new QLabel{nested + " options", row};
+            name->setToolTip(QString::fromStdString(layer->tip()));
+            rowLayout->addWidget(name, 1);
+        }
         activeLayout->addWidget(row);
         auto * note = new QLabel{QString::fromStdString(layer->summary()), activeBox};
         UiStandards::muted(note);
@@ -846,7 +897,7 @@ void MasterMapViewer::refreshActiveList() {
                 holder->setProperty("keep", true);
                 auto * holderLayout = new QVBoxLayout{holder};
                 holderLayout->setContentsMargins(10, 0, 0, 6);
-                MapLayer * target = layer.get();
+                MapLayer * target = layer;
                 if (auto * widget = target->options(holder, [this, target] { target->optionChanged(*this); redraw(); QTimer::singleShot(0, this, [this] { refreshActiveList(); }); })) {
                     holderLayout->addWidget(widget);
                 } else {
@@ -887,6 +938,44 @@ void MasterMapViewer::refreshActiveList() {
             activeLayout->addWidget(found->second);
             found->second->show();
         }
+        for (const auto& group : groups) {
+            if (group.parent != id) {
+                continue;
+            }
+            auto * overlays = new QWidget{activeBox};
+            auto * grid = new QGridLayout{overlays};
+            grid->setContentsMargins(22, 0, 0, 4);
+            grid->setSpacing(3);
+            int at = 0;
+            for (const auto& [overlay, label] : group.children) {
+                auto * other = layerOf(overlay);
+                if (other == nullptr) {
+                    continue;
+                }
+                auto * toggle = new QPushButton{label, overlays};
+                toggle->setCheckable(true);
+                toggle->setChecked(other->enabled());
+                toggle->setToolTip(QString::fromStdString(other->tip()));
+                const string target = overlay;
+                QObject::connect(toggle, &QPushButton::clicked, this, [this, target] (bool on) { setLayerOn(target, on); comboView.setIndex(0); });
+                grid->addWidget(toggle, at / 2, at % 2);
+                at++;
+            }
+            activeLayout->addWidget(overlays);
+            for (const auto& [overlay, label] : group.children) {
+                if (auto * other = layerOf(overlay); other != nullptr && other->enabled() && homeOf(overlay) == id) {
+                    addLayer(other, label);
+                }
+            }
+        }
+    };
+    int shown = 0;
+    for (const auto& layer : layers) {
+        if (!layer->enabled() || !homeOf(layer->id()).empty()) {
+            continue;
+        }
+        shown++;
+        addLayer(layer.get(), {});
     }
     if (shown == 0) {
         auto * none = new QLabel{"Nothing is on: choose a view above, or add layers.", activeBox};
@@ -896,6 +985,7 @@ void MasterMapViewer::refreshActiveList() {
     }
     activeLayout->addStretch();
     QTimer::singleShot(0, this, [this] {   // the area is as tall as its rows, up to what the window has: it scrolls only beyond that
+        activeLayout->activate();   // (the rows just made are counted: without it the list scrolled with room to spare)
         activeBox->adjustSize();
         const int wanted = activeBox->sizeHint().height() + 4, room = std::max(120, height() - 300);
         activeScroll->setFixedHeight(std::min(wanted, room));
