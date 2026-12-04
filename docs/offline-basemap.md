@@ -8,14 +8,26 @@ A background map drawn from a file on the computer, under the weather layers. St
 1. Build MapLibre Native Qt at the pinned commit with the options in the workflow, and install it somewhere.
 2. `python3 makeAll.py --pro`, then `qmake6 MAPLIBRE_DIR=/that/folder` and `make`. A plain `qmake6` leaves the layer out (touch
    `src/mapkit/LayerCatalog.cpp` and `src/mapkit/OfflineMapLayer.cpp` when switching).
-3. Put `basemap.pmtiles` and the `fonts/` of protomaps/basemaps-assets in `<data folder>/basemap/`, or set `MM_OFFLINE_MAP_DIR`.
-4. Master Map, Layers tab: Background map, Offline map.
+3. Master Map, Layers tab: Background map, Offline map. With no map yet it asks whether to download one into `<data folder>/basemap/` (or the folder in
+   `MM_OFFLINE_MAP_DIR`). A `basemap.pmtiles` and `fonts/` put there by hand work too (see pitfall 26 for the fonts).
+
+For trying things: `MM_OFFLINE_MAP_BBOX` and `MM_OFFLINE_MAP_MAXZOOM` (settings) download a smaller map; `WXQT_OFFLINE_FETCH=1` (environment) starts
+without asking and prints progress.
+
+## The downloader
+
+`src/mapkit/OfflineMapDownload.cpp`. go-pmtiles 1.31.2 (SHA-256 checked, removed afterwards), the newest daily build of the last 8 days, the Latin and
+punctuation letter ranges from basemaps-assets at commit `028c18f7`, extract, verify, then replace the old map. Cancel and failures leave the old map. The
+layer's options show the map's date and size, download a newer one, cancel and remove.
+
+Tested on Linux (2026-12-04): the full lower 48 took 25 seconds on this connection, 843 MB; a drawing of it takes about 20 ms. Also tried: replacing a map,
+a bad area, cancelling in the middle, no network. **Not tried:** Windows, and clicking the dialog and the buttons by hand.
 
 ## Layer so far
 
 - Light style only; drawn on the flat map; wxqt's own borders stay on top.
 - Checked on Linux: roads and state lines sit within about a pixel of wxqt's borders at the two scales looked at.
-- Not checked: close zooms, scaled (HiDPI) screens, a machine without OpenGL, exports, panning by hand, the full lower-48 file.
+- Not checked: scaled (HiDPI) screens, a machine without OpenGL, exports, panning by hand.
 
 ## Decisions
 
@@ -38,7 +50,7 @@ its own renderer. No new library, but tile reading, styling and label placement 
 - Linux (this computer, and CI with software OpenGL): builds and draws from a local file with no network.
 - Windows (CI): builds. **Drawing is not shown**: the hosted runner has no OpenGL.
 - MapLibre's library is about 13 MB on Linux and 6.3 MB on Windows.
-- A small area drew in tens of milliseconds at first and a few after. **Not measured with the full lower-48 file.**
+- With the full lower-48 file (843 MB), a view draws in about 20 ms on this computer.
 
 ## Pitfalls
 
@@ -87,10 +99,16 @@ its own renderer. No new library, but tile reading, styling and label placement 
 24. **Interrupted downloads**: whether the tool can resume is not checked. Assume it starts over.
 25. **Terms**: OpenStreetMap data (ODbL) needs its credit on the map; Noto fonts are OFL; MapLibre is BSD-2, compatible with wxqt's GPL 3.
 
+### Found while building the downloader
+
+26. **A missing letter range blacks out the whole picture**, with no error to the program (only a line in MapLibre's log): the whole-country view reaches
+    names in Canadian syllabics. The downloader writes every range it does not fetch as an empty file, which draws nothing.
+27. **Replacing the file on Windows** may fail while MapLibre still holds it open. The layer lets go before the swap; not tried on Windows.
+
 ## Order of work
 
 1. Windows drawing proven on a real machine (or a runner with software OpenGL). Put after 2, by choice (2026-12-04).
 2. (first version done) `wxqt.pro` option and a local MapLibre build; a layer that draws a local file, camera matched, with the no-OpenGL fallback.
 3. Light and dark styles; borders and names settled.
-4. The downloader: ask, size, verify, remove, update.
+4. (done on Linux) The downloader: ask, size, verify, remove, update.
 5. Packages: Windows compiler step, AppImage bundling, then a release.

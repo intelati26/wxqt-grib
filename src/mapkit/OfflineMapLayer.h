@@ -10,9 +10,12 @@
 #include <QImage>
 #include "mapkit/MapLayer.h"
 
+class OfflineMapDownload;
+
 // A background map drawn from a file on this computer (OpenStreetMap as a Protomaps PMTiles file), by MapLibre into a picture that is put under the other layers.
 // Built only with `qmake6 MAPLIBRE_DIR=<its install folder>` (docs/offline-basemap.md). The file and its label letters are looked for in the folder of the
-// setting MM_OFFLINE_MAP_DIR (else <the program's data folder>/basemap): basemap.pmtiles and fonts/.
+// setting MM_OFFLINE_MAP_DIR (else <the program's data folder>/basemap): basemap.pmtiles and fonts/. When there is none the layer asks whether to download it;
+// its options download, update and remove it.
 class OfflineMapLayer : public MapLayer {
 public:
     OfflineMapLayer();
@@ -27,9 +30,10 @@ public:
     void paint(QPainter&, MapHost&) override;
     string summary() const override;
     bool working() const override;
+    QWidget * options(QWidget * parent, const std::function<void()>& changed) override;
 
 protected:
-    void onEnable(MapHost& host) override { host.redraw(); }
+    void onEnable(MapHost& host) override;
 
 private:
     // the part of the world a picture shows, and its size on the screen
@@ -41,6 +45,14 @@ private:
     };
     struct Engine;
     void draw(MapHost&);
+    void offer(QWidget * over);               // ask, with the size and the room on the disk, then download
+    void download();        
+    void forget();                        // the map being drawn from was changed or removed: start again with what is there
+    std::unique_ptr<OfflineMapDownload> getting;
+    MapHost * shownOn{nullptr};           // the map it was last switched on or painted in (which owns the layer)
+    QString state;                        // what the download is doing, or why the last one failed
+    std::function<void()> optionsShown;   // brings the options on view up to date
+    bool offered{false};
     std::unique_ptr<Engine> engine;
     View wanted, drawn, asked;
     QImage picture;
