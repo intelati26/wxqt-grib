@@ -52,10 +52,15 @@ namespace {
 const vector<HomeThumbnails::Entry>& HomeThumbnails::all() {
     // existing tokens keep their names (saved preferences); the order here is the default order
     static const vector<Entry> entries{
+        {"MRMS_LATEST", "MRMS / Current Analysis - latest scan of your last product, around your location", "mcd_tile.png", false, false},
+        {"MRMS_RADAR", "MRMS radar - composite reflectivity around your location", "mcd_tile.png", false, false},
+        {"WX_STORY", "Your forecast office's weather story (the newest in effect), with a badge when its decision support packet is in effect", "", false, false},
+        {"GRIB_LATEST", "Model viewer - your last model, chart and area, newest run", "grib.png", true, false},
         {"RADAR_MOSAIC", "Radar Mosaic", "radarmosaicnws.png", false, true},
         {"VISIBLE_SATELLITE", "Visible Satellite", "baseline_cloud_black_48dp.png", false, true},
         {"USWARN", "Alerts", "uswarn.png", false, false},
         {"ANALYSIS_RADAR_AND_WARNINGS", "Analysis", "fmap.png", false, false},
+        {"IEM_FEATURE", "Chart of the day (Iowa Environmental Mesonet's daily feature: someone else's interesting data, credited and linked)", "", false, false},
         {"RTMA_TEMP", "RTMA Temp", "rtma.png", false, false},
         {"RTMA_AREA", "RTMA temperature and wind - your last model area", "grib.png", true, false},
         {"RTMA_SECOND", "RTMA second picture - your last model area (the product is set here or by its button)", "grib.png", true, false},
@@ -82,19 +87,14 @@ const vector<HomeThumbnails::Entry>& HomeThumbnails::all() {
         {"AURORA", "Aurora forecast - northern hemisphere (NOAA SWPC OVATION, now)", "goes16.png", false, false},
         {"DROUGHT_MONITOR", "U.S. Drought Monitor - current map (the weekly map of the National Drought Mitigation Center)", "fire_outlook.png#2", false, false},
         {"AIRNOW", "Air quality - EPA AirNow, today (the cities, in the EPA's colors)", "", true, false},
-        {"MRMS_RADAR", "MRMS radar - composite reflectivity around your location", "mcd_tile.png", false, false},
-        {"MRMS_LATEST", "MRMS - latest scan of your last product, around your location", "mcd_tile.png", false, false},
         {"CFS_30DAY", "CFSv2 next 30 days against the normal: temperature (colors) and precipitation (lines), CONUS", "baseline_show_chart_black_48dp.png#2", false, false},
         {"WPC_PPP_24", "WPC median rain, snow and ice - next 24 hours", "baseline_show_chart_black_48dp.png#2", false, false},
         {"WPC_PPP_36", "WPC median rain, snow and ice - next 36 hours", "baseline_show_chart_black_48dp.png#2", false, false},
         {"WPC_PPP_48", "WPC median rain, snow and ice - next 48 hours", "baseline_show_chart_black_48dp.png#2", false, false},
         {"WPC_PPP_72", "WPC median rain, snow and ice - next 72 hours", "baseline_show_chart_black_48dp.png#2", false, false},
         {"NICE_DAY1", "Nice weather outlook, day 1 (from the National Blend of Models: a work in progress)", "grib.png", true, false},
-        {"GRIB_LATEST", "Model viewer - your last model, chart and area, newest run", "grib.png", true, false},
         {"VORTEX_10MB", "Polar vortex - 10 mb wind and height, north pole (GFS)", "", true, false},
         {"VORTEX_THETA", "Polar vortex - isentropic potential vorticity, 850 K, north pole (GFS)", "", true, false},
-        {"WX_STORY", "Your forecast office's weather story (the newest in effect), with a badge when its decision support packet is in effect", "", false, false},
-        {"IEM_FEATURE", "Chart of the day (Iowa Environmental Mesonet's daily feature: someone else's interesting data, credited and linked)", "", false, false},
     };
     return entries;
 }
@@ -136,7 +136,7 @@ namespace {
         {"DROUGHT_MONITOR", {"Drought monitor", "The U.S. Drought Monitor, the weekly map of drought categories D0 to D4 (National Drought Mitigation Center, USDA and NOAA). Click for the drought screen."}},
         {"AIRNOW", {"Air quality today", "EPA AirNow: the air quality of the cities across the United States today (observations and forecast, the worse of them), in the EPA's colors from Good green to Hazardous maroon. Click for the master map with the days ahead."}},
         {"MRMS_RADAR", {"MRMS radar", "Multi-Radar Multi-Sensor composite reflectivity around your location."}},
-        {"MRMS_LATEST", {"MRMS product", "Latest scan of the MRMS product you looked at last, around your location."}},
+        {"MRMS_LATEST", {"MRMS / Current Analysis", "Latest scan of the MRMS product you looked at last, around your location."}},
         {"CFS_30DAY", {"Next 30 days", "NOAA's CFSv2 for the next 30 days against its own normal: temperature as colors (warm or cool) and precipitation as lines (green wetter, brown drier), the mean of its four newest runs. A lean of the pattern, not a forecast of days. Click for the Model Viewer."}},
         {"WPC_PPP_24", {"WPC 24 hr", "The Weather Prediction Center's probabilistic precipitation portal: the median (50th percentile) amount of rain, snow and ice in the first 24 hour period of the newest run, rain in greens, snow in blues, freezing rain in pinks. Click for the Model Viewer on this chart, with the percentiles and the chances of an amount."}},
         {"WPC_PPP_36", {"WPC 36 hr", "The Weather Prediction Center's probabilistic precipitation portal: the median (50th percentile) amount of rain, snow and ice in the first 36 hour period of the newest run. Click for the Model Viewer on this chart."}},
