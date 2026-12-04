@@ -116,6 +116,7 @@ private:
     MapHit bestHit(const QPointF& pixels) const;
     void showOptions(MapLayer *);
     void refreshActiveList();
+    void openPointSounding();
     void refreshAnalysis();   // the side panel's Analysis tab: the sections of an analysis, each with its quick buttons
     void showLayerOptions(MapLayer *);
     void showAddLayers();

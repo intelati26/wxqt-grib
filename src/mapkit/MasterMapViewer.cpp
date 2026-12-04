@@ -468,23 +468,7 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
         new TempHistoryViewer{this, lat, lon > 180.0 ? lon - 360.0 : lon, timePick->dateTime().toUTC().date()};
     });
     buttonSounding.getView()->setToolTip("The sounding at the place the pointer was last on the map for the valid time on the time bar: the column of the chart's own model (GFS, HRRR, IFS ...) read from its pressure levels, or the RRFS sounding when no model chart is on");
-    buttonSounding.connect([this] {
-        double lat = 0.0, lon = 0.0;
-        pointFor(lat, lon);
-        const auto * chart = modelLayer();
-        if (chart != nullptr && chart->modelName() != "RRFS") {   // the chart's own model: its column over the point
-            string why;
-            if (chart->openSounding(this, lat, lon > 180.0 ? lon - 360.0 : lon, why)) {
-                return;
-            }
-            status(why + "; the RRFS sounding instead");
-        }
-        auto valid = chart != nullptr ? chart->validTime() : QDateTime{};
-        if (!valid.isValid()) {
-            valid = timePick->dateTime().toUTC();
-        }
-        new SoundingViewer{this, lon > 180.0 ? lon - 360.0 : lon, lat, valid};
-    });
+    buttonSounding.connect([this] { openPointSounding(); });
     buttonPhase.connect([this] {
         double lat = 0.0, lon = 0.0;
         pointFor(lat, lon);
@@ -1231,7 +1215,8 @@ void MasterMapViewer::refreshAnalysis() {
         signature += ";" + std::to_string(goes->channel());
     }
     if (chart != nullptr) {
-        signature += ";" + chart->modelName() + "," + chart->chartName();
+        signature += ";" + chart->modelName() + "," + chart->chartName() + "," + ChartSelection::joinList(chart->selection().overlays);
+        signature += ";" + Utility::readPref("MASTERMAP_TIMING_MODEL", "RRFS");
     }
     if (signature == analysisSignature) {
         return;
@@ -1250,6 +1235,7 @@ void MasterMapViewer::refreshAnalysis() {
         QString label;
         bool down;
         std::function<void()> press;
+        bool usable{true};
     };
     QVBoxLayout * body = nullptr;
     const auto buttons = [&] (const std::vector<Choice>& choices, int across) {
@@ -1262,6 +1248,7 @@ void MasterMapViewer::refreshAnalysis() {
             auto * button = new QPushButton{choice.label, holder};
             button->setCheckable(true);
             button->setChecked(choice.down);
+            button->setEnabled(choice.usable);
             button->setMinimumWidth(40);   // (four days across fit the narrowest panel: no bar to scroll sideways)
             const auto press = choice.press;
             QObject::connect(button, &QPushButton::clicked, this, [this, press] {
@@ -1424,8 +1411,100 @@ void MasterMapViewer::refreshAnalysis() {
         UiStandards::muted(note);
         body->addWidget(note);
     }
+    // the model forecast steps: the same chart layer as the analysis, set to the model chosen here
+    const auto timingModel = Utility::readPref("MASTERMAP_TIMING_MODEL", "RRFS");
+    vector<string> timing;
+    if (chart != nullptr && chart->modelName() != "SFCOA") {
+        timing.push_back(chart->id());
+    }
+    if (open("Timing", "Timing", timing) && chart != nullptr) {
+        struct Step {
+            const char * label;
+            const char * chart;
+            vector<string> overlays;
+        };
+        const vector<Step> steps{
+            {"500 mb winds", "500_wnd_ht", {}},
+            {"700 mb winds", "700_wnd_ht", {}},
+            {"850 mb winds", "850_wnd_ht", {}},
+            {"Turning with height", "mslp_10m_wind", {"barbs_850", "barbs_700", "barbs_500"}},
+            {"Surface low, temp, wind", "10m_wnd_2m_temp", {}},
+            {"2 m dewpoint", "2m_dewpoint", {}},
+            {"Reflectivity", "sim_radar_comp", {}},
+        };
+        const auto show = [this, chart] (const string& model, const string& id, const vector<string>& overlays) {
+            ChartSelection chosen;
+            chosen.model = model;
+            chosen.param = id;
+            chosen.overlays = overlays;
+            chart->apply(chosen, *this);
+            setLayerOn(chart->id(), true);
+        };
+        std::vector<Choice> models;
+        for (const auto& [name, id] : {std::pair<const char *, const char *>{"RRFS", "RRFS"}, {"WOOF-NAM", "WOOF-NAM-HOSTED"}, {"IFS", "IFS"}}) {
+            const string model = id;
+            models.push_back({name, timingModel == model, [this, chart, show, steps, model] {
+                Utility::writePref("MASTERMAP_TIMING_MODEL", model);
+                if (!chart->enabled()) {
+                    return;
+                }
+                const auto overlays = chart->selection().overlays;
+                for (const auto& step : steps) {   // the same step in the other model, when it has it
+                    if (chart->chartName() == step.chart && overlays == step.overlays && GfsChart::product(step.chart, model) != nullptr) {
+                        show(model, step.chart, step.overlays);
+                        return;
+                    }
+                }
+            }});
+        }
+        buttons(models, 3);
+        std::vector<Choice> choices;
+        for (const auto& step : steps) {
+            const bool down = chart->enabled() && chart->modelName() == timingModel && chart->chartName() == step.chart && chart->selection().overlays == step.overlays;
+            QString label = step.label;
+            if (string{step.chart} == "sim_radar_comp" && timingModel == "RRFS") {
+                label = "Reflectivity and UH";
+            }
+            choices.push_back({label, down, [this, chart, show, step, timingModel, down] {
+                if (down) {
+                    setLayerOn(chart->id(), false);
+                    return;
+                }
+                show(timingModel, step.chart, step.overlays);
+            }, GfsChart::product(step.chart, timingModel) != nullptr});
+        }
+        buttons(choices, 1);
+        auto * key = new QLabel{"Turning barbs: black 10 m, red 850, green 700, blue 500 mb.", analysisBox};
+        key->setWordWrap(true);
+        UiStandards::muted(key);
+        body->addWidget(key);
+        buttons({toggle("MRMS over it", "radar/mrms")}, 1);
+        auto * sounding = new QPushButton{"Model sounding", analysisBox};
+        sounding->setToolTip("The chart model's sounding where the pointer was last on the map");
+        QObject::connect(sounding, &QPushButton::clicked, this, [this] { openPointSounding(); });
+        body->addWidget(sounding);
+    }
     column->addStretch();
 }
+
+// the sounding at the place the pointer was last on the map: the chart model's own column, or the RRFS sounding
+void MasterMapViewer::openPointSounding() {
+    double lat = 0.0, lon = 0.0;
+    pointFor(lat, lon);
+    const auto * chart = modelLayer();
+    if (chart != nullptr && chart->modelName() != "RRFS") {   // the chart's own model: its column over the point
+        string why;
+        if (chart->openSounding(this, lat, lon > 180.0 ? lon - 360.0 : lon, why)) {
+            return;
+        }
+        status(why + "; the RRFS sounding instead");
+    }
+    auto valid = chart != nullptr ? chart->validTime() : QDateTime{};
+    if (!valid.isValid()) {
+        valid = timePick->dateTime().toUTC();
+    }
+    new SoundingViewer{this, lon > 180.0 ? lon - 360.0 : lon, lat, valid};
+    }
 
 // the options of one layer in a small window of their own, by its gear
 void MasterMapViewer::showLayerOptions(MapLayer * layer) {
