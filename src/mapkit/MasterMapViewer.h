@@ -146,7 +146,8 @@ private:
     QString timeNoteOf(const MapLayer& layer, bool& behind) const;   // what time the layer is drawing against the bar's ("holding 14:30Z, 6 h before the bar")
     void updateTimeNotes();
     void setBarLabel();
-    void openHours();
+    void openHours(QWidget * under = nullptr);   // (the grid opens under this, else under the main bar's own button)
+    QWidget * sideTimeBar(QWidget * parent);   // the time bar again, in the Analysis tab's Timing section: the same time, play and hours as the main one
     void updateTimeline();
     void updateWorking();   // the hour labels over the slider and the bar of the frames that are ready
     void rebuildTicks();

@@ -4,6 +4,9 @@
 // *****************************************************************************
 
 #include "mapkit/MasterMapViewer.h"
+#include <tuple>
+#include <QSlider>
+#include <QSignalBlocker>
 #include <atomic>
 #include <cstdio>
 #include <QEvent>
@@ -1196,6 +1199,67 @@ void MasterMapViewer::refreshActiveList() {
     activeLayout->addStretch();
 }
 
+// A second set of the time bar's controls for the Timing section. They press the main bar's own and copy what it shows, a few times a second, so the two cannot disagree
+// (the play button's words, for one, are changed in many places).
+QWidget * MasterMapViewer::sideTimeBar(QWidget * parent) {
+    auto * box = new QWidget{parent};
+    auto * column = new QVBoxLayout{box};
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(3);
+    auto * label = new QLabel{box};
+    label->setWordWrap(true);
+    auto * slider = new QSlider{Qt::Horizontal, box};
+    auto * row = new QHBoxLayout;
+    row->setSpacing(3);
+    auto * back = new QPushButton{"<", box};
+    auto * play = new QPushButton{"Loop", box};
+    auto * forward = new QPushButton{">", box};
+    auto * hours = new QPushButton{"Hours \xE2\x96\xBE", box};
+    auto * latest = new QPushButton{"Latest", box};
+    for (auto * button : {back, play, forward, hours, latest}) {
+        if (button == back || button == forward) {
+            button->setFixedWidth(28);
+        } else {
+            button->setMinimumWidth(button->sizeHint().width() - 12);   // (so that no word is cut in the narrowest panel)
+        }
+        row->addWidget(button, button == back || button == forward ? 0 : 1);
+    }
+    column->addWidget(label);
+    column->addWidget(slider);
+    column->addLayout(row);
+    QObject::connect(back, &QPushButton::clicked, stepBack, &QPushButton::click);
+    QObject::connect(play, &QPushButton::clicked, playButton, &QPushButton::click);
+    QObject::connect(forward, &QPushButton::clicked, stepForward, &QPushButton::click);
+    QObject::connect(latest, &QPushButton::clicked, liveButton, &QPushButton::click);
+    QObject::connect(hours, &QPushButton::clicked, this, [this, hours] { openHours(hours); });
+    QObject::connect(slider, &QSlider::valueChanged, timeSlider, &QSlider::setValue);
+    const auto sync = [this, label, slider, back, play, forward, hours, latest] {
+        const bool on = !timeRow->isHidden();
+        const bool many = on && ticks.size() > 1;
+        {
+            const QSignalBlocker quiet{slider};
+            slider->setMaximum(timeSlider->maximum());
+            if (!slider->isSliderDown()) {
+                slider->setValue(timeSlider->value());
+            }
+        }
+        slider->setEnabled(many);
+        back->setEnabled(many);
+        forward->setEnabled(many);
+        hours->setEnabled(many);
+        play->setEnabled(on);
+        latest->setEnabled(on);
+        play->setText(playButton->text());
+        label->setText(on ? timeLabel->text() : QString{"Choose a chart below for its hours."});
+        label->setToolTip(timeLabel->toolTip());
+    };
+    auto * follow = new QTimer{box};
+    QObject::connect(follow, &QTimer::timeout, box, sync);
+    follow->start(150);
+    sync();
+    return box;
+}
+
 // The Analysis tab: sections that open and close each on its own. Its buttons switch layers and their choices and nothing else (the area and the time stay, and nothing is switched off that was not pressed).
 void MasterMapViewer::refreshAnalysis() {
     if (analysisBox == nullptr) {
@@ -1498,6 +1562,7 @@ void MasterMapViewer::refreshAnalysis() {
                 }
             }});
         }
+        body->addWidget(sideTimeBar(analysisBox));
         buttons(models, 3);
         std::vector<Choice> choices;
         for (const auto& step : steps) {
@@ -1515,6 +1580,31 @@ void MasterMapViewer::refreshAnalysis() {
             }, GfsChart::product(step.chart, timingModel) != nullptr});
         }
         buttons(choices, 1);
+        // composite reflectivity from the RRFS, the ensemble's members or NSSL's MPAS runs: a drop-down that shows the RRFS unless one of the others is on the map
+        auto * caption = new QLabel{"Composite reflectivity", analysisBox};
+        UiStandards::muted(caption);
+        body->addWidget(caption);
+        auto * echoes = UiStandards::combo(analysisBox);
+        echoes->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        for (const auto& [name, model, id] : {std::tuple{"RRFS", "RRFS", "sim_radar_comp"}, std::tuple{"REFS members", "REFS", "refc_paintball"},
+                                              std::tuple{"REFS members and MPAS", "REFS", "refc_paintball_spc"}, std::tuple{"MPAS-HT", "MPAS-HT", "sim_radar_comp"},
+                                              std::tuple{"MPAS-RN", "MPAS-RN", "sim_radar_comp"}}) {
+            if (GfsChart::product(id, model) != nullptr) {
+                echoes->addItem(name, QStringList{model, id});
+                if (chart->enabled() && chart->modelName() == model && chart->chartName() == id) {
+                    echoes->setCurrentIndex(echoes->count() - 1);
+                }
+            }
+        }
+        QObject::connect(echoes, &QComboBox::activated, this, [this, echoes, show] (int index) {   // (activated: also when the RRFS, already named, is picked)
+            const auto pick = echoes->itemData(index).toStringList();
+            show(pick[0].toStdString(), pick[1].toStdString(), {});
+            comboView.setIndex(0);
+            analysisSignature.clear();
+            redraw();
+            QTimer::singleShot(0, this, [this] { refreshActiveList(); });
+        });
+        body->addWidget(echoes);
         auto * key = new QLabel{"Turning barbs: black 10 m, red 850, green 700, blue 500 mb.", analysisBox};
         key->setWordWrap(true);
         UiStandards::muted(key);
@@ -1718,7 +1808,7 @@ void MasterMapViewer::updateTimeline() {
 }
 
 // a grid of every frame on the bar: the forecast hours (F000 ...) when only model charts are on, else the times
-void MasterMapViewer::openHours() {
+void MasterMapViewer::openHours(QWidget * under) {
     if (ticks.size() < 2) {
         return;
     }
@@ -1746,7 +1836,8 @@ void MasterMapViewer::openHours() {
         });
         grid->addWidget(b, static_cast<int>(i) / columns, static_cast<int>(i) % columns);
     }
-    popup->move(hoursButton->mapToGlobal(QPoint{0, hoursButton->height()}));
+    const auto * anchor = under != nullptr ? under : hoursButton;
+    popup->move(anchor->mapToGlobal(QPoint{0, anchor->height()}));
     popup->show();
 }
 
