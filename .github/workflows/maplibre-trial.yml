@@ -1,14 +1,16 @@
-# Trial, on the maplibre-trial branch only: does MapLibre Native Qt (4.0 development, needed for PMTiles) build on Windows with the Qt the packages use, and
-# can it draw a map from a local file? A hosted runner has no graphics card, so drawing may fail there even when the build is good; the built files are
-# uploaded to try on a real machine.
-name: MapLibre trial (Windows)
+# Trial: does MapLibre Native Qt (4.0 development, needed for PMTiles) build with the Qt the packages use, and draw a map from a local file? wxqt does not use it
+# yet. The Linux job draws with Mesa's software OpenGL, so it fails when no map can be drawn. A hosted Windows runner has no OpenGL at all: there the build is
+# what is tested, and the built files are uploaded. Run by hand, or by a change to the trial's own files.
+name: MapLibre trial
 
 on:
+  workflow_dispatch:
   push:
-    branches: [maplibre-trial]
+    branches: [main]
+    paths: ['tools/maplibre-trial/**', '.github/workflows/maplibre-trial.yml']
 
 concurrency:
-  group: maplibre-trial
+  group: maplibre-trial-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -118,3 +120,68 @@ jobs:
         with:
           name: maplibre-trial-windows
           path: D:/out
+
+  linux-x64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Qt (as the AppImage job does)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.11.3'
+          host: 'linux'
+          target: 'desktop'
+          arch: 'linux_gcc_64'
+          cache: true
+
+      - name: Install build and drawing dependencies
+        timeout-minutes: 15
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends g++ ninja-build pkg-config zlib1g-dev libicu-dev libgl1-mesa-dev libgl1-mesa-dri libegl1 \
+            libopengl-dev xvfb xauth libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libxcb-xkb1 libfontconfig1 libdbus-1-3
+
+      - name: Get MapLibre Native Qt
+        run: |
+          git init -q ~/mln && cd ~/mln
+          git remote add origin https://github.com/maplibre/maplibre-native-qt.git
+          git fetch -q --depth 1 origin 399311ee6389c32240cc8bcaae7ad751749de1bb
+          git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1
+
+      - name: Build MapLibre and the drawing test
+        run: |
+          cmake -S tools/maplibre-trial/mln -B ~/mln-build -DMLN_SOURCE=$HOME/mln -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/mln-install \
+            -DMLN_WITH_OPENGL=ON -DMLN_WITH_VULKAN=OFF -DMLN_QT_WITH_LOCATION=OFF -DMLN_QT_WITH_QUICK_PLUGIN=OFF -DMLN_QT_WITH_WIDGETS=OFF
+          cmake --build ~/mln-build
+          cmake --install ~/mln-build
+          cmake -S tools/maplibre-trial -B ~/t-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/mln-install;$QT_ROOT_DIR"
+          cmake --build ~/t-build
+
+      - name: Get test data
+        run: |
+          mkdir -p ~/data && cd ~/data
+          curl -sSfLo pmtiles.tar.gz https://github.com/protomaps/go-pmtiles/releases/download/v1.31.2/go-pmtiles_1.31.2_Linux_x86_64.tar.gz
+          mkdir tool && tar -xzf pmtiles.tar.gz -C tool
+          day=$(date -u -d yesterday +%Y%m%d)
+          ./tool/pmtiles extract "https://build.protomaps.com/$day.pmtiles" area.pmtiles --bbox=-105.6,39.4,-104.4,40.2
+          git clone -q --depth 1 https://github.com/protomaps/basemaps-assets.git assets
+
+      - name: Draw
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          mkdir ~/out && cd ~/out
+          python3 "$GITHUB_WORKSPACE/tools/maplibre-trial/style.py" ~/data/assets/fonts ~/data/area.pmtiles
+          LD_LIBRARY_PATH="$HOME/mln-install/lib:$LD_LIBRARY_PATH" QT_QPA_PLATFORM=xcb xvfb-run -a ~/t-build/t 2>&1 | tee draw.log
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: maplibre-trial-linux
+          path: |
+            ~/out/*.png
+            ~/out/draw.log

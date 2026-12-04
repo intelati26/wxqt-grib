@@ -34,6 +34,7 @@ int main(int argc, char ** argv) {
     const View views[] = {{"light", "light-region", 39.80, -104.95, 8.0}, {"light", "light-county", 39.74, -104.99, 10.5}, {"light", "light-close", 39.74, -104.99, 12.5},
                           {"dark", "dark-region", 39.80, -104.95, 8.0}, {"dark", "dark-county", 39.74, -104.99, 10.5}};
     QString loaded;
+    int failed = 0;
     for (const auto& v : views) {
         QElapsedTimer clock;
         clock.start();
@@ -56,8 +57,9 @@ int main(int argc, char ** argv) {
         context.makeCurrent(&surface);
         const auto image = fbo.toImage();
         const auto total = clock.elapsed();
+        failed += error.isEmpty() ? 0 : 1;
         image.save(QString{v.out} + ".png");
         std::printf("%s: render %lld ms, with read-back %lld ms %s\n", v.out, static_cast<long long>(ms), static_cast<long long>(total), qPrintable(error));
     }
-    return 0;
+    return failed == 0 ? 0 : 1;
 }
