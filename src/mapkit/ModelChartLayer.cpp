@@ -438,6 +438,9 @@ void ModelChartLayer::forget() {
 }
 
 int ModelChartLayer::aheadCount() const {
+    if (model == "HRRR" && param.find("_ht_temp_wnd") != string::npos) {
+        return 0;   // an analysis map: the hour looked at, nothing of the forecast ahead of it (Loop still asks for every hour)
+    }
     const auto mode = Utility::readPref("MM_MODELCHART_PRELOAD", "auto");
     if (mode == "all") {
         return 100000;

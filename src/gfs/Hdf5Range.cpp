@@ -5,6 +5,7 @@
 
 #include "gfs/Hdf5Range.h"
 #include "util/UtilityGzip.h"
+#include <mutex>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -972,6 +973,12 @@ bool Hdf5Range::extract(const Fetch& fetch, const std::string& variable, const Q
                 }
             }
             const QString cachePath = cacheName.isEmpty() || cacheFolder.isEmpty() ? QString{} : cacheFolder + "/hdf5coord_" + cacheName + ".bin";
+            // (a chart's variables are read side by side: one of them fetches a coordinate the grid shares, the others wait and read it from the cache)
+            static std::mutex shared;
+            std::unique_lock<std::mutex> waiting{shared, std::defer_lock};
+            if (!cachePath.isEmpty()) {
+                waiting.lock();
+            }
             if (!cachePath.isEmpty()) {
                 QFile cached{cachePath};
                 if (cached.open(QIODevice::ReadOnly)) {

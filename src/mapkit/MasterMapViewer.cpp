@@ -1375,19 +1375,21 @@ void MasterMapViewer::refreshAnalysis() {
                  toggle("Rotation", "radar/mrms-rotation"), toggle("Hail", "radar/mrms-hail"), toggle("FLASH", "radar/mrms-flash")}, 2);
     }
     vector<string> current{"obs/airports", "obs/mesonet", "severe/warnings"};
-    if (chart != nullptr && chart->modelName() == "SFCOA") {   // the model chart belongs here only while it is the analysis
+    // the chart is one of the analysis maps (SFCOA's, or HRRR's upper-air ones made like them)
+    const bool analysisChart = chart != nullptr && (chart->modelName() == "SFCOA" || (chart->modelName() == "HRRR" && chart->chartName().find("_ht_temp_wnd") != string::npos));
+    if (analysisChart) {   // the model chart belongs here only while it is the analysis
         current.push_back(chart->id());
     }
     if (open("Current", "Current", current) && chart != nullptr) {
-        const auto analysis = [this, chart] (const QString& label, const string& id) {
-            const bool down = chart->enabled() && chart->modelName() == "SFCOA" && chart->chartName() == id;
-            return Choice{label, down, [this, chart, id, down] {
+        const auto analysis = [this, chart] (const QString& label, const string& model, const string& id) {
+            const bool down = chart->enabled() && chart->modelName() == model && chart->chartName() == id;
+            return Choice{label, down, [this, chart, model, id, down] {
                 if (down) {
                     setLayerOn(chart->id(), false);
                     return;
                 }
                 ChartSelection chosen;
-                chosen.model = "SFCOA";
+                chosen.model = model;
                 chosen.param = id;
                 chart->apply(chosen, *this);
                 setLayerOn(chart->id(), true);
@@ -1401,9 +1403,9 @@ void MasterMapViewer::refreshAnalysis() {
         caption("Conditions");
         buttons({toggle("Airport stations", "obs/airports"), toggle("Mesonet", "obs/mesonet")}, 2);
         buttons({toggle("Warnings and watches", "severe/warnings")}, 1);
-        caption("Analysis (SFCOA)");
+        caption("Analysis");
         // (lines only, to lie over the satellite and the radar; the shaded charts are in the chart list)
-        buttons({analysis("500 mb", "500_ht_temp_wnd_spc"), analysis("850 mb", "850_ht_temp_wnd_spc"), analysis("Surface pressure and wind", "pmsl_wnd_spc")}, 1);
+        buttons({analysis("500 mb (HRRR)", "HRRR", "500_ht_temp_wnd_spc"), analysis("850 mb (HRRR)", "HRRR", "850_ht_temp_wnd_spc"), analysis("Surface (SFCOA wind)", "SFCOA", "pmsl_wnd_spc")}, 1);
     }
     if (open("Soundings", "Soundings", {"obs/upper-air"})) {
         auto * note = new QLabel{"Balloon launch sites: click one on the map for its sounding (00 and 12 UTC).", analysisBox};
@@ -1414,7 +1416,7 @@ void MasterMapViewer::refreshAnalysis() {
     // the model forecast steps: the same chart layer as the analysis, set to the model chosen here
     const auto timingModel = Utility::readPref("MASTERMAP_TIMING_MODEL", "RRFS");
     vector<string> timing;
-    if (chart != nullptr && chart->modelName() != "SFCOA") {
+    if (chart != nullptr && !analysisChart) {
         timing.push_back(chart->id());
     }
     if (open("Timing", "Timing", timing) && chart != nullptr) {

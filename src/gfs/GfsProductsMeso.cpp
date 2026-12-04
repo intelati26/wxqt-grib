@@ -9,6 +9,23 @@
 namespace GfsChart {
 namespace detail {
 
+namespace {
+    std::vector<GfsData::Want> upperWants(bool hrrr, const char * level) {
+        return {want("z", hrrr ? "HGT" : "hght", level), want("t", hrrr ? "TMP" : "tmpk", level), want("u", hrrr ? "UGRD" : "uwin", level), want("v", hrrr ? "VGRD" : "vwin", level)};
+    }
+    void celsius(Grids& g) {   // the temperature in degrees C for its lines (whichever the file gave)
+        if (!g.count("t")) {
+            return;
+        }
+        auto tc = g.at("t");
+        const bool kelvin = std::any_of(tc.values.begin(), tc.values.end(), [] (float v) { return v > 150.0f && v < 400.0f; });
+        for (auto& v : tc.values) {
+            v -= kelvin ? 273.15f : 0.0f;
+        }
+        g["tc"] = std::move(tc);
+    }
+}
+
 void mesoProducts(std::vector<Product>& p, const char * source) {
     struct Spec {
         const char * id;
@@ -64,7 +81,11 @@ void mesoProducts(std::vector<Product>& p, const char * source) {
         {{"fzl", "Freezing Level Height", "fzl_hght_agl", 1.0, 0.0, Quantity::Other, "Freezing level above ground (m)", 500}, height},
         {{"critical_angle", "Critical Angle", "critical_angle", 1.0, 0.0, Quantity::Other, "Critical angle (degrees; near 90 favors low level rotation)", 30}, angle},
     };
+    const bool hrrr = std::string{source} == "HRRR";   // (HRRR: only the two upper-air maps of the analysis)
     for (const auto& [spec, ramp] : specs) {
+        if (hrrr) {
+            break;
+        }
         Product x;
         x.source = source;
         x.id = spec.id;
@@ -95,20 +116,14 @@ void mesoProducts(std::vector<Product>& p, const char * source) {
     // ---- the analysis's own maps, the pair SPC's mesoanalysis page leads with: the 500 mb height / temperature / wind and the sea level pressure / surface wind. Each in two looks: the chart
     // house style (shaded by the wind speed or the pressure, with a color bar), and SPC's own (lines only: black heights and pressure lines, red dashed temperature, barbs; the file's variables
     // `hght`, `tmpk`, `uwin` and `vwin` hold the levels as bands: the model's nc_levels / nc_variable rules)
-    const auto upper = [source] (const char * id, const char * label, bool spc) {
+    const auto upper = [source, hrrr] (const char * id, const char * label, bool spc) {
         Product x;
         x.source = source;
         x.id = id;
         x.label = label;
-        x.wants = {want("z", "hght", "500 mb"), want("t", "tmpk", "500 mb"), want("u", "uwin", "500 mb"), want("v", "vwin", "500 mb")};
-        x.derive = [] (Grids& g, const Context&) {   // the temperature in degrees C for its lines
-            if (g.count("t")) {
-                auto tc = g.at("t");
-                for (auto& v : tc.values) {
-                    v -= 273.15f;
-                }
-                g["tc"] = std::move(tc);
-            }
+        x.wants = upperWants(hrrr, "500 mb");
+        x.derive = [] (Grids& g, const Context&) {
+            celsius(g);
         };
         ContourSet height;
         height.key = "z";
@@ -140,24 +155,20 @@ void mesoProducts(std::vector<Product>& p, const char * source) {
         }
         return x;
     };
-    p.push_back(upper("500_ht_temp_wnd", "500mb Height, Temperature and Wind (analysis)", false));
+    if (!hrrr) {
+        p.push_back(upper("500_ht_temp_wnd", "500mb Height, Temperature and Wind (analysis)", false));
+    }
     p.push_back(upper("500_ht_temp_wnd_spc", "500mb Height, Temperature and Wind (SPC style)", true));
     // 850 mb, laid out as SPC's page has it: black heights every 30 m, the temperature every 2 C (red above freezing, blue at and below), the wind's barbs, and its speed from 25 kt every 5 kt
     // (SPC hatches that area: here lines, and in the house look shading too)
-    const auto low = [source] (const char * id, const char * label, bool spc) {
+    const auto low = [source, hrrr] (const char * id, const char * label, bool spc) {
         Product x;
         x.source = source;
         x.id = id;
         x.label = label;
-        x.wants = {want("z", "hght", "850 mb"), want("t", "tmpk", "850 mb"), want("u", "uwin", "850 mb"), want("v", "vwin", "850 mb")};
+        x.wants = upperWants(hrrr, "850 mb");
         x.derive = [] (Grids& g, const Context&) {
-            if (g.count("t")) {
-                auto tc = g.at("t");
-                for (auto& v : tc.values) {
-                    v -= 273.15f;
-                }
-                g["tc"] = std::move(tc);
-            }
+            celsius(g);
             if (g.count("u") && g.count("v")) {
                 g["spd"] = speedOf("u", "v")(g);
             }
@@ -203,14 +214,22 @@ void mesoProducts(std::vector<Product>& p, const char * source) {
         }
         return x;
     };
-    p.push_back(low("850_ht_temp_wnd", "850mb Height, Temperature and Wind (analysis)", false));
+    if (!hrrr) {
+        p.push_back(low("850_ht_temp_wnd", "850mb Height, Temperature and Wind (analysis)", false));
+    }
     p.push_back(low("850_ht_temp_wnd_spc", "850mb Height, Temperature and Wind (SPC style)", true));
     const auto surface = [source] (const char * id, const char * label, bool spc) {
         Product x;
         x.source = source;
         x.id = id;
         x.label = label;
-        x.wants = {want("p", "pres_msl", ""), want("u", "uwin_10m", ""), want("v", "vwin_10m", "")};
+        const bool mixed = spc && std::string{source} == "SFCOA";
+        x.wants = {want("u", "uwin_10m", ""), want("v", "vwin_10m", "")};
+        if (mixed) {
+            x.extras = {{"HRRR", GfsData::Want{"p", "MSLMA", "mean sea level", "", "", ""}, "HRRR sea level pressure"}};
+        } else {
+            x.wants.push_back(want("p", "pres_msl", ""));
+        }
         auto isobars = pressure();
         isobars.smoothKm = 20;
         x.contours = {isobars};
@@ -228,8 +247,11 @@ void mesoProducts(std::vector<Product>& p, const char * source) {
         }
         return x;
     };
+    if (hrrr) {
+        return;
+    }
     p.push_back(surface("pmsl_wnd", "Sea Level Pressure and Surface Wind (analysis)", false));
-    p.push_back(surface("pmsl_wnd_spc", "Sea Level Pressure and Surface Wind (SPC style)", true));
+    p.push_back(surface("pmsl_wnd_spc", std::string{source} == "SFCOA" ? "Surface Wind (SFCOA) and Sea Level Pressure (HRRR), SPC style" : "Sea Level Pressure and Surface Wind (SPC style)", true));
 }
 
 }  // namespace detail

@@ -461,6 +461,113 @@ namespace {
     }
 }
 
+namespace {
+    // Winds that the files do not give toward east and north: the turn is (longitude - lon0) x cone, clockwise from the grid's axes
+    struct WindTurn {
+        double lon0{0.0}, cone{0.0};
+    };
+    std::mutex turnMutex;
+    std::map<std::string, WindTurn>& turns() {   // by model id
+        static std::map<std::string, WindTurn> list;
+        return list;
+    }
+
+    // From a GRIB2 message's grid section: a Lambert or polar stereographic grid whose u and v are along the grid (the resolution and component flags). false: not such a grid.
+    // (Rotated latitude / longitude grids are not handled.)
+    bool gridWinds(const QByteArray& message, WindTurn& turn) {
+        const auto * p = reinterpret_cast<const unsigned char *>(message.constData());
+        const size_t size = static_cast<size_t>(message.size());
+        if (size < 16 || !message.startsWith("GRIB") || p[7] != 2) {
+            return false;
+        }
+        const auto word = [p] (size_t at) { return (static_cast<uint32_t>(p[at]) << 24) | (static_cast<uint32_t>(p[at + 1]) << 16) | (static_cast<uint32_t>(p[at + 2]) << 8) | p[at + 3]; };
+        const auto degrees = [&word] (size_t at) {   // (sign and magnitude, millionths)
+            const auto v = word(at);
+            return ((v & 0x80000000u) ? -1.0 : 1.0) * (v & 0x7fffffffu) / 1e6;
+        };
+        for (size_t at = 16; at + 5 <= size;) {
+            const size_t length = word(at);
+            if (length < 5) {
+                return false;
+            }
+            if (p[at + 4] == 3) {
+                if (length < 65 || at + length > size) {
+                    return false;
+                }
+                const int kind = (p[at + 12] << 8) | p[at + 13];
+                if ((kind != 30 && kind != 20) || !(p[at + 46] & 0x08)) {
+                    return false;
+                }
+                const double radians = 3.14159265358979 / 180.0;
+                double lon0 = degrees(at + 51);
+                turn.lon0 = lon0 > 180.0 ? lon0 - 360.0 : lon0;
+                if (kind == 20) {
+                    turn.cone = (p[at + 63] & 0x80) ? -1.0 : 1.0;
+                    return true;
+                }
+                if (length < 73) {
+                    return false;
+                }
+                const double first = degrees(at + 65) * radians, second = degrees(at + 69) * radians, quarter = 3.14159265358979 / 4.0;
+                turn.cone = std::abs(first - second) < 1e-6 ? std::sin(first) : std::log(std::cos(first) / std::cos(second)) / std::log(std::tan(quarter + second / 2.0) / std::tan(quarter + first / 2.0));
+                return true;
+            }
+            at += length;
+        }
+        return false;
+    }
+
+    void noteWinds(const std::string& sourceId, const QByteArray& message) {
+        WindTurn turn;
+        if (gridWinds(message, turn)) {
+            std::lock_guard<std::mutex> lock{turnMutex};
+            turns()[sourceId] = turn;
+        }
+    }
+
+    bool windTurnOf(const std::string& sourceId, WindTurn& turn) {
+        // SPC's mesoanalysis NetCDF has its HRRR winds turned the wrong way (against HRRR and the GFS, Dec 2026: 20 kt and more near the coasts): turned back twice as far
+        if (sourceId == "SFCOA") {
+            turn = {-97.5, 2.0 * std::sin(38.5 * 3.14159265358979 / 180.0)};
+            return true;
+        }
+        std::lock_guard<std::mutex> lock{turnMutex};
+        const auto found = turns().find(sourceId);
+        if (found == turns().end()) {
+            return false;
+        }
+        turn = found->second;
+        return true;
+    }
+
+    // the other component of a wind: "UGRD" for "VGRD", "uwin_10m" for "vwin_10m"; "" when the name is not a component
+    std::string partnerOf(const std::string& variable, bool& east) {
+        static const std::pair<const char *, const char *> pairs[] = {{"UGRD", "VGRD"}, {"USTM", "VSTM"}, {"VUCSH", "VVCSH"}, {"MAXUW", "MAXVW"}, {"uwin", "vwin"}, {"uwin_10m", "vwin_10m"}};
+        for (const auto& [u, v] : pairs) {
+            if (variable == u || variable == v) {
+                east = variable == u;
+                return east ? v : u;
+            }
+        }
+        return {};
+    }
+
+    void turnWinds(GfsGrid::Grid& u, GfsGrid::Grid& v, const WindTurn& turn) {
+        if (u.values.size() != v.values.size() || u.columns <= 0) {
+            return;
+        }
+        for (int c = 0; c < u.columns; c++) {
+            const double angle = std::remainder(u.lon0 + c * u.step - turn.lon0, 360.0) * turn.cone * 3.14159265358979 / 180.0, cosine = std::cos(angle), sine = std::sin(angle);
+            for (int r = 0; r < u.rows; r++) {
+                const size_t at = static_cast<size_t>(r) * static_cast<size_t>(u.columns) + static_cast<size_t>(c);
+                const double x = u.values[at], y = v.values[at];
+                u.values[at] = static_cast<float>(cosine * x + sine * y);
+                v.values[at] = static_cast<float>(cosine * y - sine * x);
+            }
+        }
+    }
+}
+
 bool GfsData::one(const Run& run, int hour, const std::string& file, const std::vector<GfsGrid::IdxRecord>& index, const Want& want, GfsGrid::Grid& out, std::string& error) const {
     const auto * record = GfsGrid::find(index, want.variable, want.level, want.forecast, want.detail.empty() ? source.defaultDetail : want.detail, source.matchRunTime ? run.id() : std::string{});
     if (!record) {
@@ -488,6 +595,11 @@ bool GfsData::one(const Run& run, int hour, const std::string& file, const std::
     }
     QDir{}.mkpath(config.cacheFolder);
     const auto cachePath = config.cacheFolder + "/" + name + ".gz4";
+    if (WindTurn known; !windTurnOf(source.id, known)) {   // a field kept from before: its message beside it says which way the winds are
+        if (QFile kept{config.cacheFolder + "/" + name + ".grb2"}; kept.open(QIODevice::ReadOnly)) {
+            noteWinds(source.id, kept.read(1024));
+        }
+    }
     constexpr int header = 4 + 4 + 8 + 8 + 8 + 8 + 8;   // columns, rows, lon0, lat0, step, then the record's first and last byte in the file
     QFile cached{cachePath};
     if (cached.open(QIODevice::ReadOnly)) {
@@ -522,6 +634,7 @@ bool GfsData::one(const Run& run, int hour, const std::string& file, const std::
         error = "could not download " + want.variable + " " + want.level;
         return false;
     }
+    noteWinds(source.id, slice);
     // the GRIB message stays with the decoded grid (the file made of what was downloaded for a run and hour is joined from these)
     const auto gribPath = config.cacheFolder + "/" + name + ".grb2";
     // the decoded copy is private to this call: two screens (or two tiles) decoding the same field at once must not share it
@@ -1898,9 +2011,9 @@ namespace {
     };
 }
 
-bool GfsData::load(const Run& run, const std::vector<Need>& needs, std::map<std::string, GfsGrid::Grid>& out, std::string& error) const {
+bool GfsData::loadFields(const Run& run, const std::vector<Need>& needs, std::map<std::string, GfsGrid::Grid>& out, std::string& error) const {
     if (runRelative(needs)) {
-        return load(run, resolvedNeeds(run, needs), out, error);
+        return loadFields(run, resolvedNeeds(run, needs), out, error);
     }
     if (!source.forecastText.empty() && std::any_of(needs.begin(), needs.end(), [] (const Need& n) { return n.want.forecast.empty(); })) {   // the hour is a record of the file, not a file
         auto fixed = needs;
@@ -1914,7 +2027,7 @@ bool GfsData::load(const Run& run, const std::vector<Need>& needs, std::map<std:
                 }
             }
         }
-        return load(run, fixed, out, error);
+        return loadFields(run, fixed, out, error);
     }
     if (boxEnabled) {   // a box of the fields when they can all be had that way: a few per cent of the download
         std::map<std::string, GfsGrid::Grid> boxed;
@@ -2019,4 +2132,48 @@ bool GfsData::load(const Run& run, const std::vector<Need>& needs, std::map<std:
         }
     }
     return all;
+}
+
+bool GfsData::load(const Run& run, const std::vector<Need>& needs, std::map<std::string, GfsGrid::Grid>& out, std::string& error) const {
+    std::map<std::string, GfsGrid::Grid> fields;
+    const bool ok = loadFields(run, needs, fields, error);
+    WindTurn turn;
+    if (source.warp.enabled && windTurnOf(source.id, turn)) {   // (a grid put on latitudes and longitudes still has its winds along the old axes)
+        std::set<std::string> turned;
+        for (const auto& need : needs) {
+            bool east = false;
+            const auto other = partnerOf(need.want.variable, east);
+            if (other.empty() || !fields.count(need.want.key) || turned.count(need.want.key)) {
+                continue;
+            }
+            const auto matches = [&] (const Need& n) {
+                return n.hour == need.hour && n.want.variable == other && n.want.level == need.want.level && n.want.forecast == need.want.forecast && n.want.detail == need.want.detail &&
+                       n.want.stat == need.want.stat && fields.count(n.want.key) && !turned.count(n.want.key);
+            };
+            GfsGrid::Grid alone;
+            GfsGrid::Grid * partner = nullptr;
+            if (const auto found = std::find_if(needs.begin(), needs.end(), matches); found != needs.end()) {
+                partner = &fields[found->want.key];
+                turned.insert(found->want.key);
+            } else {   // only one component was asked for: the other is read as well, to turn it
+                auto want = need.want;
+                want.variable = other;
+                want.key = "~partner";
+                std::map<std::string, GfsGrid::Grid> got;
+                std::string why;
+                if (!loadFields(run, {{need.hour, want}}, got, why) || !got.count(want.key)) {
+                    continue;
+                }
+                alone = std::move(got[want.key]);
+                partner = &alone;
+            }
+            turned.insert(need.want.key);
+            auto& mine = fields[need.want.key];
+            turnWinds(east ? mine : *partner, east ? *partner : mine, turn);
+        }
+    }
+    for (auto& [key, grid] : fields) {
+        out[key] = std::move(grid);
+    }
+    return ok;
 }

@@ -205,6 +205,8 @@ public:
     std::string fileOfWant(const Want& want) const { return fileFor(want); }   // the file kind a want is read from (for the catalogue check's lists)
 
 private:
+    // the fields as the files have them; load() then turns the winds to east and north
+    bool loadFields(const Run& run, const std::vector<Need>& needs, std::map<std::string, GfsGrid::Grid>& out, std::string& error) const;
     bool one(const Run& run, int forecastHour, const std::string& file, const std::vector<GfsGrid::IdxRecord>& index, const Want& want, GfsGrid::Grid& out, std::string& error) const;
     bool oneWhole(const Run& run, int forecastHour, const std::string& file, const Want& want, GfsGrid::Grid& out, std::string& error) const;
     std::vector<std::string> urlsFor(const Run& run, int forecastHour, const std::string& file) const;
