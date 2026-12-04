@@ -94,6 +94,7 @@ jobs:
       - name: Build wxqt with the offline map
         shell: cmd
         run: |
+          cd resourceCreation && python createResourcesImage.py && python createResourcesRes.py && cd ..
           python makeAll.py --pro --qt5
           qmake MAPLIBRE_DIR=D:/mln-install
           D:\jom\jom.exe -j %NUMBER_OF_PROCESSORS%
@@ -195,6 +196,7 @@ jobs:
       # the Master Map with only the offline map on, around the test area
       - name: Build wxqt with the offline map
         run: |
+          (cd resourceCreation && ./createResourcesImage.py && ./createResourcesRes.py)
           ./makeAll.py --pro --qt5
           qmake MAPLIBRE_DIR=$HOME/mln-install
           make -j"$(nproc)" > ~/build.log 2>&1 || { grep -E -A3 'error|\*\*\*' ~/build.log | head -60; exit 1; }

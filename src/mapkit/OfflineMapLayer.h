@@ -41,7 +41,7 @@ private:
         double west{0.0}, east{0.0}, north{0.0}, south{0.0};
         int width{0}, height{0};          // logical pixels
         double ratio{1.0};                // device pixels per logical pixel
-        bool near(const View&) const;
+        bool sameAs(const View&) const;
     };
     struct Engine;
     void draw(MapHost&);

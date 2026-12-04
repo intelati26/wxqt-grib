@@ -78,7 +78,7 @@ OfflineMapLayer::~OfflineMapLayer() {
     *alive = false;
 }
 
-bool OfflineMapLayer::View::near(const View& o) const {
+bool OfflineMapLayer::View::sameAs(const View& o) const {
     const double fine = std::abs(east - west) / std::max(1, width) / 2.0;   // half a pixel
     return width == o.width && height == o.height && ratio == o.ratio && std::abs(west - o.west) < fine && std::abs(east - o.east) < fine &&
            std::abs(north - o.north) < fine && std::abs(south - o.south) < fine;
@@ -108,7 +108,7 @@ void OfflineMapLayer::paint(QPainter& painter, MapHost& host) {
         painter.restore();
     }
     wanted = now;
-    if (!busy && !queued && (picture.isNull() || !wanted.near(drawn))) {   // OpenGL work is kept out of the paint event
+    if (!busy && !queued && (picture.isNull() || !wanted.sameAs(drawn))) {   // OpenGL work is kept out of the paint event
         queued = true;
         QTimer::singleShot(0, [this, &host, alive = alive] {
             if (*alive) {
