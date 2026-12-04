@@ -41,6 +41,9 @@ namespace {
                 }
             }
             for (auto * button : panel->findChildren<QAbstractButton *>()) {
+                if (button->property("whole").toBool()) {   // a small button whose word is never to be cut
+                    continue;
+                }
                 if (button->text().isEmpty() && button->property("fullText").toString().isEmpty()) {
                     continue;
                 }

@@ -6,6 +6,7 @@
 #include "mapkit/MasterMapViewer.h"
 #include <atomic>
 #include <cstdio>
+#include <QEvent>
 #include <QToolTip>
 #include <QMouseEvent>
 #include "mapkit/GibsLayer.h"
@@ -250,6 +251,16 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     textStatus.getView()->setMinimumWidth(1);
     layers = MapCatalog::makeLayers();
     std::stable_sort(layers.begin(), layers.end(), [] (const auto& a, const auto& b) { return a->order() < b->order(); });
+    {   // the order and the hidden layers as they were left in the layer manager
+        vector<string> kept;
+        for (const auto& id : QString::fromStdString(Utility::readPref("MASTERMAP_ORDER", "")).split(',', Qt::SkipEmptyParts)) {
+            kept.push_back(id.toStdString());
+        }
+        applyOrder(kept);
+        for (const auto& id : QString::fromStdString(Utility::readPref("MASTERMAP_HIDDEN", "")).split(',', Qt::SkipEmptyParts)) {
+            hidden.insert(id.toStdString());
+        }
+    }
 
     const auto dimens = UtilityUI::getScreenBounds();
     const int side = std::max(320, std::min(dimens[0] - panelWidth - 40, dimens[1] - 190));
@@ -295,7 +306,8 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     auto * column = new QVBoxLayout{sidePanel};
     column->setContentsMargins(4, 0, 0, 0);
     // the layers that are on, each with its options one click away; the whole tree (every layer there is) is in the "Add layers" window
-    auto * activeTitle = new QLabel{"Layer manager", sidePanel};
+    auto * activeTitle = new QLabel{"Layer manager (top of the list is drawn on top)", sidePanel};
+    activeTitle->setWordWrap(true);
     activeTitle->setStyleSheet("font-weight: bold;");
     column->addWidget(activeTitle);
     activeBox = new QWidget{sidePanel};
@@ -309,7 +321,8 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
         scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);   // (a control wider than the panel, a slider's end, can be reached: scroll, or drag the panel wider)
         scroll->setWidget(activeBox);
         scroll->setMinimumHeight(60);
-        column->addWidget(scroll);
+        column->addWidget(scroll, 1);   // all the room there is: what is under it stays at the bottom of the window
+        ElidedText::install(activeBox);   // long layer names end in "..." instead of making the list scroll sideways
     }
     for (const auto& part : QString::fromStdString(Utility::readPref("MASTERMAP_OPACITY", "")).split(',', Qt::SkipEmptyParts)) {
         if (const auto pair = part.split('='); pair.size() == 2) {
@@ -318,6 +331,9 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     }
     for (const auto& id : QString::fromStdString(Utility::readPref("MASTERMAP_OPEN_OPTIONS", "")).split(',', Qt::SkipEmptyParts)) {
         expanded.insert(id.toStdString());
+    }
+    for (const auto& id : QString::fromStdString(Utility::readPref("MASTERMAP_FOLDED", "")).split(',', Qt::SkipEmptyParts)) {
+        folded.insert(id.toStdString());
     }
     auto * addButton = UiStandards::button(sidePanel, "Add layers...");
     addButton->setToolTip("Every layer the map has, in a tree: switch any on or off, and set its options");
@@ -331,7 +347,6 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     legendCheck = new QCheckBox{"Show the legend", sidePanel};
     legendCheck->setChecked(Utility::readPref("MASTERMAP_LEGEND", "true") == "true");
     QObject::connect(legendCheck, &QCheckBox::toggled, [this] (bool on) { Utility::writePref("MASTERMAP_LEGEND", on ? "true" : "false"); redraw(); });
-    column->addWidget(legendCheck);
     {   // the density of the wind barbs on the model charts, the SAR winds and the exports (the setting BARB_SPACING: the distance between them, percent of normal)
         auto * row = new QWidget{sidePanel};
         auto * rowLayout = new QHBoxLayout{row};
@@ -358,13 +373,23 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     optionsLayout = new QVBoxLayout{optionsBox};
     optionsLayout->setContentsMargins(0, 0, 0, 0);
     optionsBox->hide();
-    column->addStretch();
 
     std::vector<string> views{"Your layers"};
     for (const auto& preset : MapCatalog::presets()) {
         views.push_back(preset.name);
     }
     comboView.setList(views);
+    {   // a view replaces the layers that are on, so the box changes only by a pick from its list: with the keyboard on it, an "s" (a screenshot key with Ctrl+Shift too) chose
+        // "Surface observations", and the wheel over it stepped through the views
+        class NoWheel : public QObject {
+        public:
+            using QObject::QObject;
+            bool eventFilter(QObject *, QEvent * event) override { return event->type() == QEvent::Wheel; }
+        };
+        auto * box = comboView.getView();
+        box->setFocusPolicy(Qt::NoFocus);
+        box->installEventFilter(new NoWheel{box});
+    }
     comboView.connect([this] {
         if (building || comboView.getIndex() <= 0) {
             return;
@@ -615,9 +640,13 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     gripLayout->setContentsMargins(0, 0, 0, 0);
     rowMain.addWidgetReal(grip, 0, Qt::Alignment{});
     // two tabs: the analysis's quick buttons, and the whole layer manager
-    auto * tabs = new QTabWidget{this};
+    // under both tabs: the switches for what frames the map (the legend, the background map, the place names)
+    auto * panel = new QWidget{this};
+    auto * panelColumn = new QVBoxLayout{panel};
+    panelColumn->setContentsMargins(0, 0, 0, 0);
+    auto * tabs = new QTabWidget{panel};
     tabs->setDocumentMode(true);
-    tabs->setFixedWidth(sidePanel->width());
+    panel->setFixedWidth(sidePanel->width());
     auto * analysisScroll = new QScrollArea{tabs};
     analysisScroll->setWidgetResizable(true);
     analysisScroll->setFrameShape(QFrame::NoFrame);
@@ -630,8 +659,30 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     tabs->addTab(sidePanel, "Layers");
     tabs->setCurrentIndex(std::clamp(Utility::readPrefInt("MASTERMAP_TAB", 1), 0, 1));
     QObject::connect(tabs, &QTabWidget::currentChanged, this, [this] (int index) { Utility::writePrefInt("MASTERMAP_TAB", index); refreshAnalysis(); });
-    rowMain.addWidgetReal(tabs, 0, Qt::AlignLeft);   // (the whole height: the manager scrolls)
-    gripLayout->addWidget(new PanelGrip{grip, tabs});
+    panelColumn->addWidget(tabs, 1);
+    {
+        auto * switches = new QWidget{panel};
+        auto * across = new QHBoxLayout{switches};
+        across->setContentsMargins(8, 0, 4, 2);
+        const auto layerSwitch = [this, switches] (const QString& label, const string& id) {
+            auto * check = new QCheckBox{label, switches};
+            if (const auto * layer = layerOf(id)) {
+                check->setToolTip(QString::fromStdString(layer->tip()));
+            }
+            QObject::connect(check, &QCheckBox::clicked, this, [this, id] (bool on) { setLayerOn(id, on); comboView.setIndex(0); });
+            return check;
+        };
+        legendCheck->setText("Legend");
+        basemapCheck = layerSwitch("Basemap", "background/tiles");
+        placesCheck = layerSwitch("Place names", "background/places");
+        across->addWidget(legendCheck);
+        across->addWidget(basemapCheck);
+        across->addWidget(placesCheck);
+        across->addStretch();
+        panelColumn->addWidget(switches);
+    }
+    rowMain.addWidgetReal(panel, 0, Qt::AlignLeft);   // (the whole height: the manager scrolls)
+    gripLayout->addWidget(new PanelGrip{grip, panel});
     ElidedText::install(sidePanel);
     box.addLayout(rowTop);
     box.addWidget(textStatus);
@@ -653,6 +704,7 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     buildTree();
     // what was on last time
     building = true;
+    restoring = true;
     for (auto id : split(Utility::readPref("MASTERMAP_ON", "obs/airports"), ',')) {
         if (id == "tropical/deepmind") {
             id = "tropical/spaghetti";   // DeepMind's layer became part of the ensemble tracks layer
@@ -662,6 +714,7 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
             item->setCheckState(0, Qt::Checked);
         }
     }
+    restoring = false;
     building = false;
     refreshActiveList();
     // development aid (run with QT_QPA_PLATFORM=offscreen, see main.cpp): WXQT_MAPVIEW=<the start of a view's name> picks that view, as the box does
@@ -680,6 +733,62 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     timer.setInterval(30000);
     QObject::connect(&timer, &QTimer::timeout, [this] { tick(); });
     timer.start();
+}
+
+// The layers named take the places they now hold among them, in the order given (bottom first); the others stay where they are.
+void MasterMapViewer::applyOrder(const vector<string>& bottomToTop) {
+    vector<size_t> places;
+    vector<std::unique_ptr<MapLayer>> taken;
+    for (size_t i = 0; i < layers.size(); i++) {
+        if (std::find(bottomToTop.begin(), bottomToTop.end(), layers[i]->id()) != bottomToTop.end()) {
+            places.push_back(i);
+            taken.push_back(std::move(layers[i]));
+        }
+    }
+    size_t next = 0;
+    for (const auto& id : bottomToTop) {
+        for (auto& layer : taken) {
+            if (layer && layer->id() == id) {
+                layers[places[next++]] = std::move(layer);
+                break;
+            }
+        }
+    }
+}
+
+// A layer switched on goes where its rank (MapLayer::order: pictures low, then areas, lines, marks) puts it among the ones that are on: under the first of a higher rank, else over the last of its
+// own rank or lower. The ones already on stay as they are, moved by hand or not. Base pictures (under the coastlines) and the rest are ranked each among their own.
+void MasterMapViewer::placeByDefault(const string& id) {
+    const auto from = std::find_if(layers.begin(), layers.end(), [&id] (const auto& layer) { return layer->id() == id; });
+    if (from == layers.end()) {
+        return;
+    }
+    auto moved = std::move(*from);
+    layers.erase(from);
+    const auto peer = [&moved] (const auto& layer) { return layer->enabled() && layer->underCoast() == moved->underCoast(); };
+    auto to = std::find_if(layers.begin(), layers.end(), [&] (const auto& layer) { return peer(layer) && layer->order() > moved->order(); });
+    if (to == layers.end()) {
+        const auto last = std::find_if(layers.rbegin(), layers.rend(), peer);
+        to = last == layers.rend() ? std::find_if(layers.begin(), layers.end(), [&moved] (const auto& layer) { return layer->order() > moved->order(); }) : last.base();
+    }
+    layers.insert(to, std::move(moved));
+    saveOrder();
+}
+
+void MasterMapViewer::saveOrder() {
+    QStringList ids, away;
+    for (const auto& layer : layers) {
+        ids << QString::fromStdString(layer->id());
+    }
+    for (const auto& id : hidden) {
+        away << QString::fromStdString(id);
+    }
+    Utility::writePref("MASTERMAP_ORDER", ids.join(',').toStdString());
+    Utility::writePref("MASTERMAP_HIDDEN", away.join(',').toStdString());
+}
+
+bool MasterMapViewer::drawn(const MapLayer& layer) const {
+    return layer.enabled() && hidden.count(layer.id()) == 0;
 }
 
 MapLayer * MasterMapViewer::layerOf(const string& id) const {
@@ -779,10 +888,17 @@ void MasterMapViewer::setLayerOn(const string& id, bool on) {
         return;
     }
     if (on) {
+        if (!restoring) {   // (at the start the layers come back where they were left)
+            placeByDefault(id);
+            layer = layerOf(id);
+        }
         layer->enable(*this);
         refreshed[id] = std::time(nullptr);
     } else {
         layer->disable();
+        if (hidden.erase(id) > 0) {   // switched on again it shows
+            saveOrder();
+        }
     }
     if (auto found = items.find(id); found != items.end() && (found->second->checkState(0) == Qt::Checked) != on) {   // the tree follows (it may be hidden)
         const bool was = building;
@@ -807,10 +923,15 @@ void MasterMapViewer::refreshActiveList() {
     updateTimeline();   // (frames become ready while the layers work: the list is looked at every half second after a redraw)
     updateModelBar();
     refreshAnalysis();
+    for (const auto& [check, id] : {std::pair{basemapCheck, "background/tiles"}, std::pair{placesCheck, "background/places"}}) {   // (switched on or off elsewhere too)
+        if (const auto * layer = layerOf(id); check != nullptr && layer != nullptr) {
+            check->setChecked(layer->enabled());
+        }
+    }
     string signature;
     for (const auto& layer : layers) {
         if (layer->enabled()) {
-            signature += layer->id() + (expanded.count(layer->id()) ? "+" : "-") + ";";
+            signature += layer->id() + (expanded.count(layer->id()) ? "+" : "-") + (folded.count(layer->id()) ? "f" : "") + (hidden.count(layer->id()) ? "h" : "") + ";";
         }
     }
     if (signature == activeSignature) {
@@ -861,6 +982,20 @@ void MasterMapViewer::refreshActiveList() {
         }
         return {};
     };
+    // a top row and the overlays listed under it move together: the blocks, bottom of the painting first
+    vector<vector<string>> blocks;
+    for (const auto& layer : layers) {
+        if (!layer->enabled() || !homeOf(layer->id()).empty()) {
+            continue;
+        }
+        vector<string> block{layer->id()};
+        for (const auto& other : layers) {
+            if (other->enabled() && homeOf(other->id()) == layer->id()) {
+                block.push_back(other->id());
+            }
+        }
+        blocks.push_back(std::move(block));
+    }
     // one layer's rows; nested: an overlay inside MRMS, switched by its button there, so its row is only the arrow and the name
     std::function<void(MapLayer *, const QString&)> addLayer = [&] (MapLayer * layer, const QString& nested) {
         auto * row = new QWidget{activeBox};
@@ -869,25 +1004,37 @@ void MasterMapViewer::refreshActiveList() {
         rowLayout->setSpacing(4);
         const string id = layer->id();
         const bool open = expanded.count(id) > 0;
-        auto * arrow = new QToolButton{row};
-        arrow->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
-        arrow->setAutoRaise(true);
-        arrow->setToolTip("Options of this layer, here in the manager");
-        QObject::connect(arrow, &QToolButton::clicked, [this, id] {
-            if (!expanded.erase(id)) {
-                expanded.insert(id);
+        const bool away = nested.isEmpty() && folded.count(id) > 0;   // the whole layer folded down to its name
+        // a click opens or closes what is in one of the two sets, and keeps it
+        const auto flip = [this] (std::set<string>& set, const string& pref, const string& key) {
+            if (!set.erase(key)) {
+                set.insert(key);
             }
             QStringList list;
-            for (const auto& e : expanded) {
+            for (const auto& e : set) {
                 list << QString::fromStdString(e);
             }
-            Utility::writePref("MASTERMAP_OPEN_OPTIONS", list.join(',').toStdString());
+            Utility::writePref(pref, list.join(',').toStdString());
             QTimer::singleShot(0, this, [this] { refreshActiveList(); });
+        };
+        auto * arrow = new QToolButton{row};
+        arrow->setArrowType((nested.isEmpty() ? !away : open) ? Qt::DownArrow : Qt::RightArrow);
+        arrow->setAutoRaise(true);
+        arrow->setToolTip(nested.isEmpty() ? "Fold this layer down to its name, or open it" : "Options of this overlay");
+        const bool top = nested.isEmpty();
+        QObject::connect(arrow, &QToolButton::clicked, [this, id, top, flip] {
+            if (top) {
+                flip(folded, "MASTERMAP_FOLDED", id);
+            } else {
+                flip(expanded, "MASTERMAP_OPEN_OPTIONS", id);
+            }
         });
         rowLayout->addWidget(arrow);
         if (nested.isEmpty()) {
             auto * check = new QCheckBox{QString::fromStdString(layer->path()).section('/', -1), row};
             check->setChecked(true);
+            check->setMinimumWidth(0);
+            check->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
             check->setToolTip(QString::fromStdString(layer->tip()) + "\n(uncheck to switch it off)");
             QObject::connect(check, &QCheckBox::clicked, [this, id] (bool on) { setLayerOn(id, on); comboView.setIndex(0); });
             rowLayout->addWidget(check, 1);
@@ -896,7 +1043,53 @@ void MasterMapViewer::refreshActiveList() {
             name->setToolTip(QString::fromStdString(layer->tip()));
             rowLayout->addWidget(name, 1);
         }
+        const auto small = [row, rowLayout] (const QString& text, const QString& tip) {
+            auto * button = new QToolButton{row};
+            button->setText(text);
+            button->setToolTip(tip);
+            button->setAutoRaise(true);
+            button->setProperty("whole", true);
+            rowLayout->addWidget(button);
+            return button;
+        };
+        const bool unseen = hidden.count(id) > 0;
+        auto * eye = small(unseen ? "show" : "hide", unseen ? "Hidden: still on and still updating. Draw it again" : "Take it out of the picture, still on and still updating");
+        QObject::connect(eye, &QToolButton::clicked, this, [this, id] {
+            if (!hidden.erase(id)) {
+                hidden.insert(id);
+            }
+            saveOrder();
+            redraw();
+            QTimer::singleShot(0, this, [this] { refreshActiveList(); });
+        });
+        if (nested.isEmpty()) {
+            const auto at = static_cast<size_t>(std::find_if(blocks.begin(), blocks.end(), [&id] (const auto& b) { return b.front() == id; }) - blocks.begin());
+            for (const int step : {1, -1}) {   // up the list is later in the painting
+                auto * move = small(step > 0 ? QString::fromUtf8("\u25B2") : QString::fromUtf8("\u25BC"), step > 0 ? "Draw it higher (over the layer above in this list)" : "Draw it lower");
+                const long other = static_cast<long>(at) + step;
+                // a base picture (satellite) is painted under the coastlines, whatever the rest: it moves among its own kind only
+                const bool can = other >= 0 && other < static_cast<long>(blocks.size()) && layerOf(blocks[static_cast<size_t>(other)].front())->underCoast() == layer->underCoast();
+                move->setEnabled(can);
+                if (can) {
+                    QObject::connect(move, &QToolButton::clicked, this, [this, blocks, at, other] {
+                        auto next = blocks;
+                        std::swap(next[at], next[static_cast<size_t>(other)]);
+                        vector<string> flat;
+                        for (const auto& block : next) {
+                            flat.insert(flat.end(), block.begin(), block.end());
+                        }
+                        applyOrder(flat);
+                        saveOrder();
+                        redraw();
+                        QTimer::singleShot(0, this, [this] { refreshActiveList(); });
+                    });
+                }
+            }
+        }
         activeLayout->addWidget(row);
+        if (away) {
+            return;
+        }
         auto * note = new QLabel{QString::fromStdString(layer->summary()), activeBox};
         UiStandards::muted(note);
         note->setStyleSheet("font-size: 9pt; margin-left: 22px;");
@@ -910,6 +1103,21 @@ void MasterMapViewer::refreshActiveList() {
         when->setVisible(false);
         activeLayout->addWidget(when);
         timeNotes[id] = when;
+        if (top) {   // the options have a row of their own under the name
+            auto * indentBox = new QWidget{activeBox};
+            auto * optionsRow = new QToolButton{indentBox};
+            optionsRow->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+            optionsRow->setText("Options");
+            optionsRow->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            optionsRow->setAutoRaise(true);
+            optionsRow->setMinimumWidth(optionsRow->fontMetrics().horizontalAdvance("Options") + 60);   // (not cut by ElidedText)
+            QObject::connect(optionsRow, &QToolButton::clicked, [this, id, flip] { flip(expanded, "MASTERMAP_OPEN_OPTIONS", id); });
+            auto * indented = new QHBoxLayout{indentBox};
+            indented->setContentsMargins(18, 0, 0, 0);
+            indented->addWidget(optionsRow);
+            indented->addStretch();
+            activeLayout->addWidget(indentBox);
+        }
         if (open) {
             auto found = inlineOptions.find(id);
             if (found == inlineOptions.end()) {
@@ -990,12 +1198,9 @@ void MasterMapViewer::refreshActiveList() {
         }
     };
     int shown = 0;
-    for (const auto& layer : layers) {
-        if (!layer->enabled() || !homeOf(layer->id()).empty()) {
-            continue;
-        }
+    for (auto block = blocks.rbegin(); block != blocks.rend(); ++block) {   // the top of the list is drawn on top
         shown++;
-        addLayer(layer.get(), {});
+        addLayer(layerOf(block->front()), {});
     }
     if (shown == 0) {
         auto * none = new QLabel{"Nothing is on: choose a view above, or add layers.", activeBox};
@@ -1004,15 +1209,9 @@ void MasterMapViewer::refreshActiveList() {
         activeLayout->addWidget(none);
     }
     activeLayout->addStretch();
-    QTimer::singleShot(0, this, [this] {   // the area is as tall as its rows, up to what the window has: it scrolls only beyond that
-        activeLayout->activate();   // (the rows just made are counted: without it the list scrolled with room to spare)
-        activeBox->adjustSize();
-        const int wanted = activeBox->sizeHint().height() + 4, room = std::max(120, height() - 300);
-        activeScroll->setFixedHeight(std::min(wanted, room));
-    });
 }
 
-// The Analysis tab: one section open at a time. Its buttons switch layers and their choices and nothing else (the area and the time stay, and nothing is switched off that was not pressed).
+// The Analysis tab: sections that open and close each on its own. Its buttons switch layers and their choices and nothing else (the area and the time stay, and nothing is switched off that was not pressed).
 void MasterMapViewer::refreshAnalysis() {
     if (analysisBox == nullptr) {
         return;
@@ -1020,8 +1219,8 @@ void MasterMapViewer::refreshAnalysis() {
     auto * outlook = static_cast<SpcOutlookLayer *>(layerOf("severe/spc-outlook"));
     auto * goes = static_cast<GoesHistoryLayer *>(layerOf("satellite/goes-history"));
     auto * chart = static_cast<ModelChartLayer *>(layerOf("model/chart"));
-    const auto section = Utility::readPref("MASTERMAP_ANALYSIS_SECTION", "Outlook");
-    string signature = section;
+    const auto openSections = Utility::readPref("MASTERMAP_ANALYSIS_SECTION", "Outlook");   // comma list
+    string signature = openSections;
     for (const auto& layer : layers) {
         signature += layer->enabled() ? ";" + layer->id() : "";
     }
@@ -1081,19 +1280,64 @@ void MasterMapViewer::refreshAnalysis() {
     const auto toggle = [this, on] (const QString& label, const string& id) {
         return Choice{label, on(id), [this, on, id] { setLayerOn(id, !on(id)); }};
     };
-    const auto open = [&] (const string& name, const QString& title) {
+    const auto sections = QString::fromStdString(openSections).split(',', Qt::SkipEmptyParts);
+    // a section: its head with the checkbox for the whole group, and its body when open. Unchecked, every layer of the group that is on goes off and is remembered; checked, those come back
+    // (the first of the group when none is remembered)
+    const auto open = [&] (const string& name, const QString& title, const vector<string>& group) {
         auto * head = new QToolButton{analysisBox};
         head->setText(title);
         head->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        head->setArrowType(section == name ? Qt::DownArrow : Qt::RightArrow);
+        const bool isOpen = sections.contains(QString::fromStdString(name));
+        head->setArrowType(isOpen ? Qt::DownArrow : Qt::RightArrow);
         head->setAutoRaise(true);
-        head->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        QObject::connect(head, &QToolButton::clicked, this, [this, name, section] {
-            Utility::writePref("MASTERMAP_ANALYSIS_SECTION", section == name ? string{} : name);
+        QObject::connect(head, &QToolButton::clicked, this, [this, name, sections] {
+            auto next = sections;
+            const auto key = QString::fromStdString(name);
+            if (!next.removeOne(key)) {
+                next << key;
+            }
+            Utility::writePref("MASTERMAP_ANALYSIS_SECTION", next.join(',').toStdString());
             QTimer::singleShot(0, this, [this] { refreshAnalysis(); });
         });
-        column->addWidget(head);
-        if (section != name) {
+        auto * headRow = new QWidget{analysisBox};
+        auto * across = new QHBoxLayout{headRow};
+        across->setContentsMargins(0, 0, 0, 0);
+        across->addWidget(head);
+        across->addStretch();
+        auto * check = new QCheckBox{"on map", headRow};
+        check->setChecked(std::any_of(group.begin(), group.end(), on));
+        check->setEnabled(!group.empty());
+        QObject::connect(check, &QCheckBox::clicked, this, [this, name, group, on] (bool wanted) {
+            const auto pref = "MASTERMAP_GROUP_" + name;
+            if (wanted) {
+                vector<string> back;
+                for (const auto& id : QString::fromStdString(Utility::readPref(pref, "")).split(',', Qt::SkipEmptyParts)) {
+                    back.push_back(id.toStdString());
+                }
+                if (back.empty()) {
+                    back.push_back(group.front());
+                }
+                for (const auto& id : back) {
+                    setLayerOn(id, true);
+                }
+            } else {
+                QStringList were;
+                for (const auto& id : group) {
+                    if (on(id)) {
+                        were << QString::fromStdString(id);
+                        setLayerOn(id, false);
+                    }
+                }
+                Utility::writePref(pref, were.join(',').toStdString());
+            }
+            comboView.setIndex(0);
+            analysisSignature.clear();
+            redraw();
+            QTimer::singleShot(0, this, [this] { refreshActiveList(); });
+        });
+        across->addWidget(check);
+        column->addWidget(headRow);
+        if (!isOpen) {
             return false;
         }
         auto * holder = new QWidget{analysisBox};
@@ -1102,8 +1346,7 @@ void MasterMapViewer::refreshAnalysis() {
         column->addWidget(holder);
         return true;
     };
-    if (open("Outlook", "Outlook") && outlook != nullptr) {
-        buttons({toggle("SPC outlook on the map", outlook->id())}, 1);
+    if (open("Outlook", "Outlook", {"severe/spc-outlook"}) && outlook != nullptr) {
         const int day = outlook->chosenDay(), what = outlook->chosenProduct();
         const auto choose = [this, outlook] (int d, int p) {
             setLayerOn(outlook->id(), true);
@@ -1124,7 +1367,7 @@ void MasterMapViewer::refreshAnalysis() {
             buttons(kinds, 2);
         }
     }
-    if (open("Satellite", "Satellite") && goes != nullptr) {
+    if (open("Satellite", "Satellite", {"satellite/goes-history", "satellite/goes", "satellite/lightningcast"}) && goes != nullptr) {
         std::vector<Choice> channels;
         int c = 0;
         for (const auto * name : {"Infrared", "Visible", "Water vapor"}) {
@@ -1140,12 +1383,15 @@ void MasterMapViewer::refreshAnalysis() {
         buttons(channels, 3);
         buttons({toggle("Full disk", "satellite/goes"), toggle("LightningCast", "satellite/lightningcast")}, 2);
     }
-    if (open("MRMS", "MRMS")) {
-        buttons({toggle("MRMS on the map", "radar/mrms")}, 1);
+    if (open("MRMS", "MRMS", {"radar/mrms", "radar/mrms-lightning", "radar/mrms-chance", "satellite/lightningcast", "radar/mrms-rotation", "radar/mrms-hail", "radar/mrms-flash"})) {
         buttons({toggle("Lightning", "radar/mrms-lightning"), toggle("Ltg %", "radar/mrms-chance"), toggle("LightningCast", "satellite/lightningcast"),
                  toggle("Rotation", "radar/mrms-rotation"), toggle("Hail", "radar/mrms-hail"), toggle("FLASH", "radar/mrms-flash")}, 2);
     }
-    if (open("Current", "Current (SFCOA)") && chart != nullptr) {
+    vector<string> current{"obs/airports", "obs/mesonet", "severe/warnings"};
+    if (chart != nullptr && chart->modelName() == "SFCOA") {   // the model chart belongs here only while it is the analysis
+        current.push_back(chart->id());
+    }
+    if (open("Current", "Current", current) && chart != nullptr) {
         const auto analysis = [this, chart] (const QString& label, const string& id) {
             const bool down = chart->enabled() && chart->modelName() == "SFCOA" && chart->chartName() == id;
             return Choice{label, down, [this, chart, id, down] {
@@ -1160,14 +1406,20 @@ void MasterMapViewer::refreshAnalysis() {
                 setLayerOn(chart->id(), true);
             }};
         };
-        buttons({analysis("500 mb", "500_ht_temp_wnd"), analysis("Surface pressure and wind", "pmsl_wnd")}, 1);
-        auto * note = new QLabel{"850 mb: no chart for it yet.", analysisBox};
-        UiStandards::muted(note);
-        body->addWidget(note);
+        const auto caption = [&] (const QString& text) {
+            auto * label = new QLabel{text, analysisBox};
+            UiStandards::muted(label);
+            body->addWidget(label);
+        };
+        caption("Conditions");
+        buttons({toggle("Airport stations", "obs/airports"), toggle("Mesonet", "obs/mesonet")}, 2);
+        buttons({toggle("Warnings and watches", "severe/warnings")}, 1);
+        caption("Analysis (SFCOA)");
+        // (lines only, to lie over the satellite and the radar; the shaded charts are in the chart list)
+        buttons({analysis("500 mb", "500_ht_temp_wnd_spc"), analysis("850 mb", "850_ht_temp_wnd_spc"), analysis("Surface pressure and wind", "pmsl_wnd_spc")}, 1);
     }
-    if (open("Soundings", "Soundings")) {
-        buttons({toggle("Balloon launch sites", "obs/upper-air")}, 1);
-        auto * note = new QLabel{"Click a site on the map for its sounding (00 and 12 UTC).", analysisBox};
+    if (open("Soundings", "Soundings", {"obs/upper-air"})) {
+        auto * note = new QLabel{"Balloon launch sites: click one on the map for its sounding (00 and 12 UTC).", analysisBox};
         note->setWordWrap(true);
         UiStandards::muted(note);
         body->addWidget(note);
@@ -1298,6 +1550,15 @@ void MasterMapViewer::updateWorking() {
     workingLabel->adjustSize();
     workingLabel->show();
     workingLabel->raise();
+    placeHover();
+}
+
+// the pointer's card goes under the Working box while that is up, not over it
+void MasterMapViewer::placeHover() {
+    if (hoverLabel != nullptr) {
+        const bool below = workingLabel != nullptr && !workingLabel->isHidden();
+        hoverLabel->move(12, below ? workingLabel->geometry().bottom() + 6 : 12);
+    }
 }
 
 void MasterMapViewer::updateTimeline() {
@@ -2877,7 +3138,7 @@ void MasterMapViewer::exportWorldTo(const QString& path, GlobeMapView::Projectio
     }
     vector<MapLegendRow> rows;
     for (const auto& layer : layers) {
-        if (layer->enabled()) {
+        if (drawn(*layer)) {
             for (auto& row : layer->legend()) {
                 rows.push_back(std::move(row));
             }
@@ -3370,6 +3631,11 @@ void MasterMapViewer::applySaved(const SavedView& v) {
         setLayerOn(layer->id(), want);
     }
     building = false;
+    applyOrder(v.layers);   // (kept bottom first)
+    hidden.clear();
+    saveOrder();
+    redraw();
+    QTimer::singleShot(0, this, [this] { refreshActiveList(); });
     mapView->showRegion(v.minLat, v.maxLat, v.minLon, v.maxLon);
     updateStatus();
 }
@@ -3535,7 +3801,7 @@ void MasterMapViewer::setGlobe(bool on) {
         }
         vector<MapLegendRow> rows;
         for (const auto& layer : layers) {
-            if (layer->enabled()) {
+            if (drawn(*layer)) {
                 for (auto& row : layer->legend()) {
                     rows.push_back(std::move(row));
                 }
@@ -3857,7 +4123,7 @@ void MasterMapViewer::paintMapCopy(QPainter& painter) {
     }
     // the base layers first (a satellite picture), then the coastlines and borders over them
     for (auto& layer : layers) {
-        if (layer->enabled() && layer->underCoast()) {
+        if (drawn(*layer) && layer->underCoast()) {
             painter.save();
             painter.setOpacity(opacityOf(layer->id()));
             layer->paint(painter, *this);
@@ -3867,7 +4133,7 @@ void MasterMapViewer::paintMapCopy(QPainter& painter) {
     // the coastlines and borders of the world's tropics and mid-latitudes
     painter.setPen(QPen{QColor{110, 125, 145}, 1.0 * px});
     painter.setBrush(Qt::NoBrush);
-    const bool bordersThere = std::any_of(layers.begin(), layers.end(), [] (const auto& layer) { return layer->enabled() && layer->drawsBorders(); });
+    const bool bordersThere = std::any_of(layers.begin(), layers.end(), [this] (const auto& layer) { return drawn(*layer) && layer->drawsBorders(); });
     for (const auto& line : Coast::borders()) {
         if (bordersThere) {
             break;
@@ -3890,7 +4156,7 @@ void MasterMapViewer::paintMapCopy(QPainter& painter) {
         painter.drawPath(path);
     }
     for (auto& layer : layers) {
-        if (layer->enabled() && !layer->underCoast()) {
+        if (drawn(*layer) && !layer->underCoast()) {
             painter.save();
             painter.setOpacity(opacityOf(layer->id()));
             layer->paint(painter, *this);
@@ -3944,7 +4210,7 @@ void MasterMapViewer::paintLegend(QPainter& painter) {
     }
     vector<MapLegendRow> rows;
     for (const auto& layer : layers) {
-        if (layer->enabled()) {
+        if (drawn(*layer)) {
             for (auto& row : layer->legend()) {
                 rows.push_back(std::move(row));
             }
@@ -4041,7 +4307,7 @@ MapHit MasterMapViewer::bestHit(const QPointF& at) const {
     MapHit best;
     QStringList under;   // what the pictures under the marks (priority below 0: radar, a model chart ...) read at the point: shown with whatever mark wins
     for (const auto& layer : layers) {
-        if (!layer->enabled()) {
+        if (!drawn(*layer)) {
             continue;
         }
         const auto hit = layer->pick(pixels, const_cast<MasterMapViewer&>(*this));
@@ -4076,7 +4342,7 @@ void MasterMapViewer::showHover(const QPointF& pixels) {
         hoverLabel->setWordWrap(true);
         hoverLabel->resize(most, hoverLabel->heightForWidth(most));
     }
-    hoverLabel->move(12, 12);
+    placeHover();
     hoverLabel->show();
     hoverLabel->raise();
 }

@@ -91,6 +91,12 @@ private:
     void setLayerOn(const string& id, bool on);
     void applyPreset(size_t index);
     void saveState();
+    void applyOrder(const vector<string>& bottomToTop);
+    void placeByDefault(const string& id);
+    bool restoring{false};                         // the layers of last time are being switched on
+    void saveOrder();                              // the painting order and the hidden layers
+    bool drawn(const MapLayer&) const;             // on, and not hidden
+    void placeHover();
     void updateStatus();
     void paintMap(QPainter&);
     void paintMapCopy(QPainter&);
@@ -232,6 +238,8 @@ private:
     std::map<string, int> layerOpacity;   // how strongly each layer is painted over the ones under it, percent (kept as MASTERMAP_OPACITY; the model chart has its own)
     double opacityOf(const string& id) const;
     QWidget * optionsBox{};
+    QCheckBox * basemapCheck{nullptr};
+    QCheckBox * placesCheck{nullptr};
     QCheckBox * legendCheck{};
     QLabel * noticeLabel{};
     QWidget * timeRow{};
@@ -259,6 +267,8 @@ private:
     vector<long> ticks;             // the times the bar steps through: every frame of every layer that has them, ascending
     long wantedTime{0};             // the time last chosen on the bar: kept when a layer's frames are made again (another chart)
     std::set<string> expanded;      // the layers whose options are open in the manager
+    std::set<string> hidden;        // on, but not drawn
+    std::set<string> folded;        // the layers shown by their name only
     std::map<string, QWidget *> inlineOptions;   // their option panels (kept, not made again)
     std::map<string, QLabel *> summaryLabels;
     std::map<string, QLabel *> timeNotes;   // under each layer that is on: the time it is drawing, against the bar's

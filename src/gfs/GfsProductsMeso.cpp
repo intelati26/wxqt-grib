@@ -142,6 +142,69 @@ void mesoProducts(std::vector<Product>& p, const char * source) {
     };
     p.push_back(upper("500_ht_temp_wnd", "500mb Height, Temperature and Wind (analysis)", false));
     p.push_back(upper("500_ht_temp_wnd_spc", "500mb Height, Temperature and Wind (SPC style)", true));
+    // 850 mb, laid out as SPC's page has it: black heights every 30 m, the temperature every 2 C (red above freezing, blue at and below), the wind's barbs, and its speed from 25 kt every 5 kt
+    // (SPC hatches that area: here lines, and in the house look shading too)
+    const auto low = [source] (const char * id, const char * label, bool spc) {
+        Product x;
+        x.source = source;
+        x.id = id;
+        x.label = label;
+        x.wants = {want("z", "hght", "850 mb"), want("t", "tmpk", "850 mb"), want("u", "uwin", "850 mb"), want("v", "vwin", "850 mb")};
+        x.derive = [] (Grids& g, const Context&) {
+            if (g.count("t")) {
+                auto tc = g.at("t");
+                for (auto& v : tc.values) {
+                    v -= 273.15f;
+                }
+                g["tc"] = std::move(tc);
+            }
+            if (g.count("u") && g.count("v")) {
+                g["spd"] = speedOf("u", "v")(g);
+            }
+        };
+        ContourSet height;
+        height.key = "z";
+        height.interval = 30;
+        height.title = "Height (m)";
+        height.color = QColor{30, 30, 30};
+        height.width = 1.6;
+        height.uniform = true;
+        height.smoothKm = 30;
+        ContourSet temp;
+        temp.key = "tc";
+        temp.interval = 2;
+        temp.title = "Temperature (C)";
+        temp.color = QColor{209, 54, 54};
+        temp.colorBelow = QColor{48, 84, 214};
+        temp.split = 0.5;
+        temp.dashed = true;
+        temp.uniform = true;
+        temp.smoothKm = 40;
+        ContourSet isotach;
+        isotach.key = "spd";
+        isotach.interval = 5;
+        isotach.minimum = 25;
+        isotach.title = "Wind speed (kt)";
+        isotach.color = QColor{130, 50, 175};   // (not to be taken for a height line)
+        isotach.uniform = true;
+        isotach.smoothKm = 30;
+        x.contours = {isotach, temp, height};
+        x.barbU = "u";
+        x.barbV = "v";
+        x.fill = speedOf("u", "v");
+        if (spc) {
+            x.linesOnly = true;
+            x.fillTitle = "850 mb height (m MSL, black), temperature (C) and wind (kt, lines from 25)";
+        } else {
+            x.ramp = Ramp{{{0.0, QColor{236, 236, 230}}, {24.9, QColor{236, 236, 230}}, {25.0, QColor{150, 230, 235}}, {35.0, QColor{70, 160, 240}}, {45.0, QColor{60, 190, 200}},
+                           {55.0, QColor{130, 110, 200}}, {70.0, QColor{150, 60, 220}}, {85.0, QColor{130, 20, 130}}}};
+            x.fillTitle = "850 mb wind speed, 25 kt and over";
+            x.legendStep = 10;
+        }
+        return x;
+    };
+    p.push_back(low("850_ht_temp_wnd", "850mb Height, Temperature and Wind (analysis)", false));
+    p.push_back(low("850_ht_temp_wnd_spc", "850mb Height, Temperature and Wind (SPC style)", true));
     const auto surface = [source] (const char * id, const char * label, bool spc) {
         Product x;
         x.source = source;

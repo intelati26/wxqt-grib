@@ -726,6 +726,9 @@ void ModelChartLayer::paintContours(QPainter& painter, MapHost& host, const Rend
     painter.save();
     painter.setOpacity(opacity / 100.0);
     painter.setBrush(Qt::NoBrush);
+    // each line has a light edge on both sides, as the numbers have, so a dark line reads over a satellite picture or radar without a solid ground under the chart; all the edges first,
+    // so that none of them cuts another line
+    for (const bool edge : {true, false}) {
     for (const auto& line : shown.vectors.lines) {
         QPainterPath path;
         bool first = true;
@@ -734,12 +737,15 @@ void ModelChartLayer::paintContours(QPainter& painter, MapHost& host, const Rend
             first ? path.moveTo(at) : path.lineTo(at);
             first = false;
         }
-        QPen pen{line.color, line.width * px * widen};
+        const double width = line.width * px * widen, drawnWidth = edge ? width + 2.4 * px * widen : width;
+        QPen pen{edge ? QColor{255, 255, 255, 190} : line.color, drawnWidth};
         if (line.dashed) {
-            pen.setStyle(Qt::DashLine);
+            pen.setCapStyle(Qt::FlatCap);
+            pen.setDashPattern({5.0 * width / drawnWidth, 3.0 * width / drawnWidth});   // (the same dashes whatever the pen's width)
         }
         painter.setPen(pen);
         painter.drawPath(path);
+    }
     }
     painter.restore();
     QFont font{painter.font()};
