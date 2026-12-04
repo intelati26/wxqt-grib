@@ -231,6 +231,12 @@ void BasemapLayer::paint(QPainter& painter, MapHost& host) {
     }
 }
 
+void BasemapLayer::choose(int index, MapHost& host) {
+    sourceIndex = std::clamp(index, 0, static_cast<int>(sources().size()) - 1);
+    Utility::writePrefInt("MM_BASEMAP_SOURCE", sourceIndex);
+    host.redraw();
+}
+
 QWidget * BasemapLayer::options(QWidget * parent, const std::function<void()>& changed) {
     auto * widget = new QWidget{parent};
     auto * layout = new QVBoxLayout{widget};

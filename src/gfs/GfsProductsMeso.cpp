@@ -24,6 +24,46 @@ namespace {
         }
         g["tc"] = std::move(tc);
     }
+    // the winds averaged to cells of about `degrees` (and once more over their neighbors): the divergence of a 3 km analysis's own winds is all small cells, at this scale it is the jet's
+    GfsGrid::Grid broad(const GfsGrid::Grid& in, double degrees) {
+        const int n = std::max(1, static_cast<int>(std::lround(degrees / in.step)));
+        GfsGrid::Grid out;
+        out.columns = in.columns / n;
+        out.rows = in.rows / n;
+        out.step = in.step * n;
+        out.lon0 = in.lon0 + 0.5 * (n - 1) * in.step;
+        out.lat0 = in.lat0 - 0.5 * (n - 1) * in.step;
+        out.values.assign(static_cast<size_t>(out.columns) * static_cast<size_t>(out.rows), std::nanf(""));
+        for (int row = 0; row < out.rows; row++) {
+            for (int col = 0; col < out.columns; col++) {
+                double sum = 0.0;
+                int count = 0;
+                for (int r = row * n; r < (row + 1) * n; r++) {
+                    for (int c = col * n; c < (col + 1) * n; c++) {
+                        if (const float v = in.at(c, r); std::isfinite(v)) {
+                            sum += v;
+                            count++;
+                        }
+                    }
+                }
+                if (2 * count >= n * n) {
+                    out.values[static_cast<size_t>(row) * static_cast<size_t>(out.columns) + static_cast<size_t>(col)] = static_cast<float>(sum / count);
+                }
+            }
+        }
+        return GfsGrid::smoothed(out, 1);
+    }
+    // divergence of those, in 1e-5 per second, on the winds' own grid again
+    GfsGrid::Grid broadDivergence(const GfsGrid::Grid& u, const GfsGrid::Grid& v) {
+        const auto coarse = GfsGrid::scaled(GfsGrid::divergence(broad(u, 0.4), broad(v, 0.4)), 1e5);
+        auto out = u;
+        for (int row = 0; row < out.rows; row++) {
+            for (int col = 0; col < out.columns; col++) {
+                out.values[static_cast<size_t>(row) * static_cast<size_t>(out.columns) + static_cast<size_t>(col)] = coarse.sample(out.lon0 + col * out.step, out.lat0 - row * out.step);
+            }
+        }
+        return out;
+    }
 }
 
 void mesoProducts(std::vector<Product>& p, const char * source) {
@@ -81,7 +121,7 @@ void mesoProducts(std::vector<Product>& p, const char * source) {
         {{"fzl", "Freezing Level Height", "fzl_hght_agl", 1.0, 0.0, Quantity::Other, "Freezing level above ground (m)", 500}, height},
         {{"critical_angle", "Critical Angle", "critical_angle", 1.0, 0.0, Quantity::Other, "Critical angle (degrees; near 90 favors low level rotation)", 30}, angle},
     };
-    const bool hrrr = std::string{source} == "HRRR";   // (HRRR: only the two upper-air maps of the analysis)
+    const bool hrrr = std::string{source} == "HRRR";   // (HRRR: only the upper-air maps of the analysis)
     for (const auto& [spec, ramp] : specs) {
         if (hrrr) {
             break;
@@ -218,6 +258,51 @@ void mesoProducts(std::vector<Product>& p, const char * source) {
         p.push_back(low("850_ht_temp_wnd", "850mb Height, Temperature and Wind (analysis)", false));
     }
     p.push_back(low("850_ht_temp_wnd_spc", "850mb Height, Temperature and Wind (SPC style)", true));
+    if (hrrr) {   // the jet, laid out as SPC's page has it: black heights every 60 m, the wind's barbs, its speed from 60 kt every 10 (SPC hatches that area: here lines), and magenta divergence from 2 every 2 (1e-5 /s) (HRRR only: the mesoanalysis files have 250 mb, not 300)
+        Product x;
+        x.source = source;
+        x.id = "300_ht_temp_wnd_spc";   // (named as the other two, so the map treats it as one of the analysis maps)
+        x.label = "300mb Height, Divergence and Wind (SPC style)";
+        x.wants = {want("z", "HGT", "300 mb"), want("u", "UGRD", "300 mb"), want("v", "VGRD", "300 mb")};
+        x.derive = [] (Grids& g, const Context&) {
+            if (g.count("u") && g.count("v")) {
+                g["spd"] = speedOf("u", "v")(g);
+                g["div"] = broadDivergence(g.at("u"), g.at("v"));
+            }
+        };
+        ContourSet height;
+        height.key = "z";
+        height.interval = 60;
+        height.title = "Height (m)";
+        height.color = QColor{30, 30, 30};
+        height.width = 1.6;
+        height.uniform = true;
+        height.smoothKm = 40;
+        ContourSet isotach;
+        isotach.key = "spd";
+        isotach.interval = 10;
+        isotach.minimum = 60;
+        isotach.title = "Wind speed (kt)";
+        isotach.color = QColor{60, 120, 210};
+        isotach.uniform = true;
+        isotach.smoothKm = 40;
+        ContourSet spread;
+        spread.key = "div";
+        spread.interval = 2;
+        spread.minimum = 2;
+        spread.title = "Divergence (1e-5 /s)";
+        spread.color = QColor{225, 40, 215};
+        spread.width = 1.6;
+        spread.uniform = true;
+        spread.smoothKm = 40;
+        x.contours = {isotach, spread, height};
+        x.barbU = "u";
+        x.barbV = "v";
+        x.fill = speedOf("u", "v");
+        x.linesOnly = true;
+        x.fillTitle = "300 mb height (m MSL, black), divergence (1e-5 /s, magenta) and wind (kt, blue lines from 60)";
+        p.push_back(x);
+    }
     const auto surface = [source] (const char * id, const char * label, bool spc) {
         Product x;
         x.source = source;

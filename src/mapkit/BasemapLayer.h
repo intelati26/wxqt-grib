@@ -31,6 +31,11 @@ public:
     QWidget * options(QWidget * parent, const std::function<void()>& changed) override;
     string summary() const override;
 
+    // the Analysis tab's: which map (the order of the list in the options) and choosing one
+    int chosen() const { return sourceIndex; }
+    void choose(int index, MapHost& host);
+    static constexpr int topographic = 0, shadedRelief = 2;
+
 protected:
     void onEnable(MapHost& host) override { host.redraw(); }
 

@@ -325,7 +325,7 @@ QWidget * SpcOutlookLayer::options(QWidget * parent, const std::function<void()>
     }
     choice->setCurrentIndex(product);
     layout->addWidget(choice);
-    auto * note = new QLabel{"Day 3 has the categorical risk and the total severe probability; days 4 to 8 the 15% and 30% areas. The time bar steps through the days.", widget};
+    auto * note = new QLabel{"Day 3 has the categorical risk, or (with any of the hazards chosen) the total severe probability; days 4 to 8 the 15% and 30% areas. The time bar steps through the days.", widget};
     note->setWordWrap(true);
     UiStandards::muted(note);
     layout->addWidget(note);

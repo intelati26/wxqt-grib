@@ -56,6 +56,7 @@
 #include <QFormLayout>
 #include <QTimer>
 #include <QFrame>
+#include "mapkit/BasemapLayer.h"
 #include "mapkit/SpcOutlookLayer.h"
 #include "mapkit/GoesHistoryLayer.h"
 #include <QGridLayout>
@@ -1340,8 +1341,8 @@ void MasterMapViewer::refreshAnalysis() {
             outlook->choose(d, p, *this);
         };
         std::vector<Choice> days;
-        for (int d = 1; d <= 8; d++) {   // (day 3 has no hazard buttons: it shows its probability)
-            days.push_back({"Day " + QString::number(d), on(outlook->id()) && d == day, [choose, d, what] { choose(d, d == 3 ? 1 : what); }});
+        for (int d = 1; d <= 8; d++) {
+            days.push_back({"Day " + QString::number(d), on(outlook->id()) && d == day, [choose, d, what] { choose(d, what); }});
         }
         buttons(days, 4);
         if (day <= 2) {
@@ -1352,6 +1353,10 @@ void MasterMapViewer::refreshAnalysis() {
                 p++;
             }
             buttons(kinds, 2);
+        } else if (day == 3) {   // (no hazards apart: the categorical risk, or one chance of any severe weather; a hazard chosen on days 1-2 is kept for them)
+            const int chance = what == 0 ? 1 : what;
+            buttons({{"Categorical", on(outlook->id()) && what == 0, [choose] { choose(3, 0); }},
+                     {"Severe %", on(outlook->id()) && what != 0, [choose, chance] { choose(3, chance); }}}, 2);
         }
     }
     if (open("Satellite", "Satellite", {"satellite/goes-history", "satellite/goes", "satellite/lightningcast"}) && goes != nullptr) {
@@ -1374,19 +1379,35 @@ void MasterMapViewer::refreshAnalysis() {
         buttons({toggle("Lightning", "radar/mrms-lightning"), toggle("Ltg %", "radar/mrms-chance"), toggle("LightningCast", "satellite/lightningcast"),
                  toggle("Rotation", "radar/mrms-rotation"), toggle("Hail", "radar/mrms-hail"), toggle("FLASH", "radar/mrms-flash")}, 2);
     }
-    vector<string> current{"obs/airports", "obs/mesonet", "severe/warnings"};
+    vector<string> current{"obs/airports", "obs/mesonet", "severe/warnings", "severe/mcd"};
     // the chart is one of the analysis maps (SFCOA's, or HRRR's upper-air ones made like them)
     const bool analysisChart = chart != nullptr && (chart->modelName() == "SFCOA" || (chart->modelName() == "HRRR" && chart->chartName().find("_ht_temp_wnd") != string::npos));
     if (analysisChart) {   // the model chart belongs here only while it is the analysis
         current.push_back(chart->id());
     }
     if (open("Current", "Current", current) && chart != nullptr) {
-        const auto analysis = [this, chart] (const QString& label, const string& model, const string& id) {
+        // an analysis map is lines on a light ground, as the printed ones: shaded relief (or the topographic map, as last chosen here) goes under it, and when it is switched off with its
+        // button the background map is again as it was
+        auto * ground = static_cast<BasemapLayer *>(layerOf("background/tiles"));
+        const bool showing = analysisChart && chart->enabled();
+        const auto analysis = [this, chart, ground, showing] (const QString& label, const string& model, const string& id) {
             const bool down = chart->enabled() && chart->modelName() == model && chart->chartName() == id;
-            return Choice{label, down, [this, chart, model, id, down] {
+            return Choice{label, down, [this, chart, ground, showing, model, id, down] {
                 if (down) {
                     setLayerOn(chart->id(), false);
+                    const auto before = QString::fromStdString(Utility::readPref("MASTERMAP_ANALYSIS_GROUND_WAS", "")).split(',');
+                    if (ground != nullptr && before.size() == 2) {
+                        ground->choose(before[1].toInt(), *this);
+                        setLayerOn(ground->id(), before[0] == "1");
+                    }
                     return;
+                }
+                if (ground != nullptr) {
+                    if (!showing) {
+                        Utility::writePref("MASTERMAP_ANALYSIS_GROUND_WAS", string{ground->enabled() ? "1" : "0"} + "," + std::to_string(ground->chosen()));
+                    }
+                    ground->choose(Utility::readPrefInt("MASTERMAP_ANALYSIS_GROUND", BasemapLayer::shadedRelief), *this);
+                    setLayerOn(ground->id(), true);
                 }
                 ChartSelection chosen;
                 chosen.model = model;
@@ -1402,10 +1423,28 @@ void MasterMapViewer::refreshAnalysis() {
         };
         caption("Conditions");
         buttons({toggle("Airport stations", "obs/airports"), toggle("Mesonet", "obs/mesonet")}, 2);
-        buttons({toggle("Warnings and watches", "severe/warnings")}, 1);
+        const bool alerts = on("severe/warnings") && on("severe/mcd");   // (one switch: what is out now, and what SPC is watching)
+        buttons({{"Warnings, watches, discussions", alerts, [this, alerts] {
+            setLayerOn("severe/warnings", !alerts);
+            setLayerOn("severe/mcd", !alerts);
+        }}}, 1);
         caption("Analysis");
         // (lines only, to lie over the satellite and the radar; the shaded charts are in the chart list)
-        buttons({analysis("500 mb (HRRR)", "HRRR", "500_ht_temp_wnd_spc"), analysis("850 mb (HRRR)", "HRRR", "850_ht_temp_wnd_spc"), analysis("Surface (SFCOA wind)", "SFCOA", "pmsl_wnd_spc")}, 1);
+        buttons({analysis("300 mb (HRRR)", "HRRR", "300_ht_temp_wnd_spc"), analysis("500 mb (HRRR)", "HRRR", "500_ht_temp_wnd_spc"), analysis("850 mb (HRRR)", "HRRR", "850_ht_temp_wnd_spc"), analysis("Surface (SFCOA wind)", "SFCOA", "pmsl_wnd_spc")}, 1);
+        if (showing && ground != nullptr) {   // by hand: the other map, or (the one that is down, pressed again) none
+            const auto under = [this, ground] (const QString& label, int which) {
+                const bool down = ground->enabled() && ground->chosen() == which;
+                return Choice{label, down, [this, ground, which, down] {
+                    if (!down) {
+                        Utility::writePrefInt("MASTERMAP_ANALYSIS_GROUND", which);
+                        ground->choose(which, *this);
+                    }
+                    setLayerOn(ground->id(), !down);
+                }};
+            };
+            caption("Map under it");
+            buttons({under("Shaded relief", BasemapLayer::shadedRelief), under("Topographic", BasemapLayer::topographic)}, 2);
+        }
     }
     if (open("Soundings", "Soundings", {"obs/upper-air"})) {
         auto * note = new QLabel{"Balloon launch sites: click one on the map for its sounding (00 and 12 UTC).", analysisBox};
