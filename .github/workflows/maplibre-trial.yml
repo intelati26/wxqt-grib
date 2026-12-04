@@ -50,6 +50,7 @@ jobs:
       - name: Get MapLibre Native Qt
         shell: bash
         run: |
+          git config --global core.longpaths true   # a test-data submodule has names past 260 characters
           git init -q D:/mln && cd D:/mln
           git remote add origin https://github.com/maplibre/maplibre-native-qt.git
           git fetch -q --depth 1 origin 399311ee6389c32240cc8bcaae7ad751749de1bb
