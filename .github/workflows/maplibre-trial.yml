@@ -1,0 +1,116 @@
+# Trial, on the maplibre-trial branch only: does MapLibre Native Qt (4.0 development, needed for PMTiles) build on Windows with the Qt the packages use, and
+# can it draw a map from a local file? A hosted runner has no graphics card, so drawing may fail there even when the build is good; the built files are
+# uploaded to try on a real machine.
+name: MapLibre trial (Windows)
+
+on:
+  push:
+    branches: [maplibre-trial]
+
+concurrency:
+  group: maplibre-trial
+  cancel-in-progress: true
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      # the same key and folder as build.yml, so its cached Qt is used
+      - name: Qt cache key
+        id: qt-key
+        shell: pwsh
+        run: |
+          $manifest = (Get-FileHash .github/vcpkg-qt/vcpkg.json).Hash + (Get-FileHash .github/vcpkg/triplets/x64-windows-release.cmake).Hash.Substring(0, 8)
+          "key=qt-x64-windows-release-v2-$manifest" >> $env:GITHUB_OUTPUT
+
+      - name: Restore Qt build
+        uses: actions/cache/restore@v6
+        with:
+          path: D:/qt-vcpkg
+          key: ${{ steps.qt-key.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Put Qt on the PATH, set up MSVC
+        shell: pwsh
+        run: |
+          $root = "D:/qt-vcpkg/x64-windows-release"
+          "$root/tools/Qt6/bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "$root/bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "QT_PLUGIN_PATH=$root/Qt6/plugins" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { "$($Matches[1])=$($Matches[2])" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV }
+          }
+
+      - name: Get MapLibre Native Qt
+        shell: bash
+        run: |
+          git init -q D:/mln && cd D:/mln
+          git remote add origin https://github.com/maplibre/maplibre-native-qt.git
+          git fetch -q --depth 1 origin 399311ee6389c32240cc8bcaae7ad751749de1bb
+          git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1
+
+      - name: Build MapLibre
+        shell: pwsh
+        run: |
+          cmake -S D:/mln -B D:/mln-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl `
+            -DCMAKE_PREFIX_PATH=D:/qt-vcpkg/x64-windows-release -DCMAKE_INSTALL_PREFIX=D:/mln-install `
+            -DMLN_WITH_OPENGL=ON -DMLN_WITH_VULKAN=OFF -DMLN_QT_WITH_LOCATION=OFF
+          if ($LASTEXITCODE -ne 0) { throw "configure failed" }
+          cmake --build D:/mln-build
+          if ($LASTEXITCODE -ne 0) { throw "build failed" }
+          cmake --install D:/mln-build
+          if ($LASTEXITCODE -ne 0) { throw "install failed" }
+          Get-ChildItem D:/mln-install -Recurse -Filter *.dll | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+
+      - name: Build the drawing test
+        shell: pwsh
+        run: |
+          cmake -S tools/maplibre-trial -B D:/t-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl `
+            "-DCMAKE_PREFIX_PATH=D:/mln-install;D:/qt-vcpkg/x64-windows-release"
+          if ($LASTEXITCODE -ne 0) { throw "configure failed" }
+          cmake --build D:/t-build
+          if ($LASTEXITCODE -ne 0) { throw "build failed" }
+
+      # a small map area and the label letters, from Protomaps (map data (c) OpenStreetMap)
+      - name: Get test data
+        shell: bash
+        run: |
+          mkdir -p D:/data && cd D:/data
+          curl -sSfLo pmtiles.zip https://github.com/protomaps/go-pmtiles/releases/download/v1.31.2/go-pmtiles_1.31.2_Windows_x86_64.zip
+          unzip -q pmtiles.zip -d tool
+          day=$(date -u -d yesterday +%Y%m%d)
+          ./tool/pmtiles.exe extract "https://build.protomaps.com/$day.pmtiles" area.pmtiles --bbox=-105.6,39.4,-104.4,40.2
+          git clone -q --depth 1 https://github.com/protomaps/basemaps-assets.git assets
+
+      - name: Put the test together
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory D:/out | Out-Null
+          Copy-Item D:/t-build/t.exe, D:/mln-install/bin/*.dll D:/out
+          & D:/qt-vcpkg/x64-windows-release/tools/Qt6/bin/windeployqt.exe --release D:/out/t.exe
+          Copy-Item D:/data/area.pmtiles D:/out
+          Copy-Item -Recurse "D:/data/assets/fonts/Noto Sans Regular", "D:/data/assets/fonts/Noto Sans Italic" (New-Item -ItemType Directory D:/out/fonts)
+          Copy-Item tools/maplibre-trial/style.py D:/out
+          cd D:/out
+          python style.py fonts area.pmtiles
+
+      - name: Draw
+        continue-on-error: true
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          cd D:/out
+          ./t.exe 2>&1 | Tee-Object draw.log
+          "exit code $LASTEXITCODE" | Tee-Object -Append draw.log
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: maplibre-trial-windows
+          path: D:/out
