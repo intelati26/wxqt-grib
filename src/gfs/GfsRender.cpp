@@ -331,7 +331,51 @@ CatalogCheck::Report GfsRender::checkCatalog(Session& session, const std::string
     }
     bool had = false;
     const auto before = CatalogCheck::keptFound(model, had);
-    auto report = CatalogCheck::make(model, run.id(), gfs.inventory(run, needs), before, had);
+    auto inventory = gfs.inventory(run, needs);
+    // a field may be in only some hours' files (a 12 hour maximum is where a period ends), and which hours those are moves with the run: what the first two hours
+    // did not list is looked for at the hours of the next two days that are valid at 00, 06, 12 or 18Z, before it is called missing
+    std::set<std::string> missing;
+    for (const auto& field : inventory.gone) {
+        missing.insert(CatalogCheck::key(field));
+    }
+    if (!missing.empty()) {
+        const int cycle = std::atoi(run.cycle.c_str());
+        std::vector<int> others;
+        for (int hour = 1; hour <= 48; hour++) {
+            const bool offered = std::any_of(def->hours.begin(), def->hours.end(), [hour] (const auto& h) { return hour >= h.from && hour <= h.to && (hour - h.from) % std::max(h.step, 1) == 0; });
+            if ((cycle + hour) % 6 == 0 && offered && hour != first && hour != later) {
+                others.push_back(hour);
+            }
+        }
+        // the charts say what they ask for at each of those hours (a window's text moves with the hour)
+        std::vector<GfsData::Need> again;
+        std::set<std::string> taken;
+        for (const auto& product : GfsChart::products()) {
+            if (product.source != model) {
+                continue;
+            }
+            for (const int hour : others) {
+                for (auto& need : GfsChart::needs(product, hour)) {
+                    const auto key = CatalogCheck::key({need.want.variable, need.want.level, need.want.detail, gfs.fileOfWant(need.want)});
+                    if (missing.count(key) != 0 && taken.insert(key + "|" + std::to_string(need.hour) + "|" + need.want.forecast).second) {
+                        again.push_back(std::move(need));
+                    }
+                }
+            }
+        }
+        if (!again.empty()) {
+            std::set<std::string> there;
+            for (const auto& field : gfs.inventory(run, again).found) {
+                there.insert(CatalogCheck::key(field));
+            }
+            std::vector<CatalogCheck::Field> still;
+            for (auto& field : inventory.gone) {
+                (there.count(CatalogCheck::key(field)) ? inventory.found : still).push_back(field);
+            }
+            inventory.gone = std::move(still);
+        }
+    }
+    auto report = CatalogCheck::make(model, run.id(), inventory, before, had);
     report.label = def->label;
     for (const auto& product : GfsChart::products()) {   // which charts ask for each field (by the same key as the inventory's fields)
         if (product.source != model) {
