@@ -9,7 +9,9 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
-#include <QNetworkReply>
+#include <QCoreApplication>
+#include <thread>
+#include "objects/NetManager.h"
 #include <QRegularExpression>
 #include <QSysInfo>
 #include <QTimeZone>
@@ -77,35 +79,46 @@ void OfflineMapDownload::start() {
         finish("the folder cannot be made: " + folder);
         return;
     }
-    network = std::make_unique<QNetworkAccessManager>();
-    network->setRedirectPolicy(QNetworkRequest::NoLessSafeRedirectPolicy);
     getTool();
 }
 
-void OfflineMapDownload::get(const QString& url, const QString& what, std::function<void(const QByteArray&)> then) {
-    QNetworkRequest request{QUrl{url}};
-    request.setHeader(QNetworkRequest::UserAgentHeader, "wxqt");
-    request.setTransferTimeout(60000);
-    auto * reply = network->get(request);
-    QObject::connect(reply, &QNetworkReply::finished, reply, [this, reply, what, then] {
-        reply->deleteLater();
-        if (over) {
-            return;
-        }
-        if (reply->error() != QNetworkReply::NoError) {
-            finish(what + " could not be downloaded: " + reply->errorString());
-            return;
-        }
-        then(reply->readAll());
-    });
+// Every download goes through the program's network client (objects/NetManager), so the Network window lists it and can stop it. A request blocks, so it is made on a thread of its own and the
+// answer comes back on the interface thread (unless this object is gone or finished by then)
+void OfflineMapDownload::get(const QString& url, const QString& what, std::function<void(const QByteArray&)> then, const QByteArray& range) {
+    const auto flag = alive;
+    std::thread([self = this, flag, url = url.toStdString(), what, then, range] {
+        NetManager::Scope scope{NetManager::Priority::Background};
+        const auto result = NetManager::get(url, range);
+        QMetaObject::invokeMethod(qApp, [self, flag, what, then, result] {
+            if (!*flag || self->over) {
+                return;
+            }
+            if (result.status / 100 != 2) {
+                self->finish(what + " could not be downloaded (" + (result.status == 0 ? QString{"no answer"} : "HTTP status " + QString::number(result.status)) + ")");
+                return;
+            }
+            then(result.bytes);
+        }, Qt::QueuedConnection);
+    }).detach();
 }
 
-void OfflineMapDownload::run(const QString& program, const QStringList& arguments, const QString& what, std::function<void()> then) {
+void OfflineMapDownload::run(const QString& program, const QStringList& arguments, const QString& what, std::function<void()> then, const QString& transferUrl) {
     if (process) {
         process.release()->deleteLater();   // (this can be called from that process's own signal)
     }
     process = std::make_unique<QProcess>();
     auto * p = process.get();
+    transfer.reset();
+    if (!transferUrl.isEmpty()) {   // the tool reads the map from the server by itself: its progress is a row of the Network window, which can stop it
+        const auto flag = alive;
+        transfer = std::make_unique<NetManager::Transfer>(transferUrl.toStdString(), "cut out by go-pmtiles: " + bbox.toStdString() + ", zoom 0-" + std::to_string(maxZoom), [this, flag] {
+            QMetaObject::invokeMethod(qApp, [this, flag] {
+                if (*flag && !over) {
+                    finish("stopped in the Network window");
+                }
+            }, Qt::QueuedConnection);
+        });
+    }
     p->setWorkingDirectory(work());
     p->setProcessChannelMode(QProcess::MergedChannels);
     auto said = std::make_shared<QByteArray>();
@@ -120,6 +133,18 @@ void OfflineMapDownload::run(const QString& program, const QStringList& argument
         }
         if (!last.isEmpty() && !over) {
             report(what + "  " + last + "%");
+        }
+        if (transfer) {   // the tool's bar reads "( 6.6 kB/3.3 MB, 39 kB/s)": the bytes so far and in all
+            static const QRegularExpression bytes{R"(\(\s*([\d.]+)\s*([kMGT]?)B\s*/\s*([\d.]+)\s*([kMGT]?)B)"};
+            const auto unit = [] (const QString& u) { return u == "k" ? 1e3 : u == "M" ? 1e6 : u == "G" ? 1e9 : u == "T" ? 1e12 : 1.0; };
+            auto found = bytes.globalMatch(QString::fromUtf8(more));
+            QRegularExpressionMatch lastMatch;
+            while (found.hasNext()) {
+                lastMatch = found.next();
+            }
+            if (lastMatch.hasMatch()) {
+                transfer->progress(static_cast<long long>(lastMatch.captured(1).toDouble() * unit(lastMatch.captured(2))), static_cast<long long>(lastMatch.captured(3).toDouble() * unit(lastMatch.captured(4))));
+            }
         }
     });
     QObject::connect(p, &QProcess::finished, p, [this, what, said, then] (int code, QProcess::ExitStatus status) {
@@ -169,22 +194,22 @@ void OfflineMapDownload::findBuild(const QDate& day, int left) {
     }
     report("looking for the newest map...");
     const auto url = builds + day.toString("yyyyMMdd") + ".pmtiles";
-    QNetworkRequest request{QUrl{url}};
-    request.setHeader(QNetworkRequest::UserAgentHeader, "wxqt");
-    request.setTransferTimeout(30000);
-    auto * reply = network->head(request);
-    QObject::connect(reply, &QNetworkReply::finished, reply, [this, reply, url, day, left] {
-        reply->deleteLater();
-        if (over) {
-            return;
-        }
-        if (reply->error() != QNetworkReply::NoError) {
-            findBuild(day.addDays(-1), left - 1);
-            return;
-        }
-        build = url;
-        getLetters(0);
-    });
+    const auto flag = alive;
+    std::thread([self = this, flag, url = url.toStdString(), day, left] {   // (a read of the first byte: there, or not)
+        NetManager::Scope scope{NetManager::Priority::Background};
+        const auto result = NetManager::get(url, "bytes=0-0");
+        QMetaObject::invokeMethod(qApp, [self, flag, url, day, left, ok = result.status / 100 == 2] {
+            if (!*flag || self->over) {
+                return;
+            }
+            if (!ok) {
+                self->findBuild(day.addDays(-1), left - 1);
+                return;
+            }
+            self->build = QString::fromStdString(url);
+            self->getLetters(0);
+        }, Qt::QueuedConnection);
+    }).detach();
 }
 
 void OfflineMapDownload::getLetters(int at) {
@@ -225,7 +250,7 @@ bool OfflineMapDownload::fillLetters() const {
 }
 
 void OfflineMapDownload::extract() {
-    run(tool(), {"extract", build, work() + "/basemap.pmtiles", "--bbox=" + bbox, "--maxzoom=" + QString::number(maxZoom)}, "downloading the map", [this] { verify(); });
+    run(tool(), {"extract", build, work() + "/basemap.pmtiles", "--bbox=" + bbox, "--maxzoom=" + QString::number(maxZoom)}, "downloading the map", [this] { verify(); }, build);
 }
 
 void OfflineMapDownload::verify() {
@@ -258,6 +283,12 @@ void OfflineMapDownload::finish(const QString& problem) {
         return;
     }
     over = true;
+    *alive = false;
+    transfer.reset();
+    if (process && process->state() != QProcess::NotRunning) {   // (stopped from the Network window: the tool is still going)
+        process->kill();
+        process->waitForFinished(3000);
+    }
     QDir{work()}.removeRecursively();
     const auto tell = done;   // (it may delete this)
     tell(problem);
@@ -268,12 +299,13 @@ void OfflineMapDownload::cancel() {
         return;
     }
     over = true;
+    *alive = false;
+    transfer.reset();
     if (process && process->state() != QProcess::NotRunning) {
         process->kill();
         process->waitForFinished(3000);
     }
     process.reset();
-    network.reset();
     QDir{work()}.removeRecursively();
 }
 

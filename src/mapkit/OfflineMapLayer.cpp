@@ -195,8 +195,9 @@ void OfflineMapLayer::draw(MapHost& host) {
         map->createRenderer(nullptr);
         map->updateRenderer(size, v.ratio, engine->frame->handle());
         auto style = QString::fromUtf8(lightStyle);
-        style.replace("{{FONTS}}", QUrl::fromLocalFile(dir + "/fonts").toString());
-        style.replace("{{AREA}}", QUrl::fromLocalFile(file).toString());
+        // "file://C:/dir" and not file:///C:/dir: this MapLibre keeps the slash before a drive letter and Windows then cannot open the file (path not found: /C:/Users/...)
+        style.replace("{{FONTS}}", "file://" + dir + "/fonts");
+        style.replace("{{AREA}}", "file://" + file);
         map->setStyleJson(style);
     } else {
         engine->map->resize(size, v.ratio);

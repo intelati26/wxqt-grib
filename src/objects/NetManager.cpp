@@ -424,7 +424,59 @@ int NetManager::cancelOwner(const void * owner) {
     return static_cast<int>(dropped.size() + abort.size());
 }
 
+namespace {
+    struct ExternalEntry {
+        std::string url, label;
+        std::function<void()> stop;
+        long long received{0}, total{-1};
+        Clock::time_point asked{Clock::now()};
+    };
+    std::mutex externalMutex;
+    std::vector<std::shared_ptr<ExternalEntry>> externals;
+}
+
+struct NetManager::Transfer::Impl {
+    std::shared_ptr<ExternalEntry> entry;
+};
+
+NetManager::Transfer::Transfer(const std::string& url, const std::string& label, std::function<void()> stop) : impl(std::make_shared<Impl>()) {
+    impl->entry = std::make_shared<ExternalEntry>();
+    impl->entry->url = url;
+    impl->entry->label = label;
+    impl->entry->stop = std::move(stop);
+    const std::lock_guard lock{externalMutex};
+    externals.push_back(impl->entry);
+}
+
+NetManager::Transfer::~Transfer() {
+    const std::lock_guard lock{externalMutex};
+    externals.erase(std::remove(externals.begin(), externals.end(), impl->entry), externals.end());
+}
+
+void NetManager::Transfer::progress(long long received, long long total) {
+    const std::lock_guard lock{externalMutex};
+    impl->entry->received = received;
+    impl->entry->total = total;
+}
+
 int NetManager::cancelMatching(const std::function<bool(const std::string&, const std::string&, Priority)>& match) {
+    int externalStopped = 0;
+    {
+        std::vector<std::function<void()>> stops;
+        {
+            const std::lock_guard lock{externalMutex};
+            for (const auto& e : externals) {
+                if (e->stop && match(e->url, e->label, Priority::Background)) {
+                    stops.push_back(std::move(e->stop));
+                    e->stop = nullptr;   // (once)
+                }
+            }
+        }
+        for (const auto& stop : stops) {
+            stop();
+            externalStopped++;
+        }
+    }
     std::vector<std::shared_ptr<Entry>> dropped, abort;
     {
         const std::lock_guard lock{tableMutex};
@@ -453,7 +505,7 @@ int NetManager::cancelMatching(const std::function<bool(const std::string&, cons
             }
         }, Qt::QueuedConnection);
     }
-    return static_cast<int>(dropped.size() + abort.size());
+    return externalStopped + static_cast<int>(dropped.size() + abort.size());
 }
 
 void NetManager::trackOwner(QObject * owner) {
@@ -479,6 +531,12 @@ std::vector<NetManager::Row> NetManager::snapshot() {
     for (const auto& [key, entry] : table) {
         rows.push_back({entry->url, entry->range.toStdString(), entry->priority, entry->started, entry->received, entry->total,
                         std::chrono::duration<double>(now - entry->asked).count(), static_cast<int>(entry->waiters.size()), entry->attempts});
+    }
+    {
+        const std::lock_guard external{externalMutex};
+        for (const auto& e : externals) {
+            rows.push_back({e->url, e->label, Priority::Background, true, e->received, e->total, std::chrono::duration<double>(now - e->asked).count(), 1, 0});
+        }
     }
     return rows;
 }

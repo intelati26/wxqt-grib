@@ -7,6 +7,7 @@
 #define NETMANAGER_H
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 #include <QByteArray>
@@ -48,6 +49,20 @@ namespace NetManager {
     // What the person stops by hand in the Network window: every request (queued or downloading) the predicate accepts, whoever waits on it; the callers get an empty answer.
     int cancelMatching(const std::function<bool(const std::string& url, const std::string& range, Priority)>& match);
     void trackOwner(QObject * owner);
+
+    // A download that a program of ours makes outside this client (the offline map's extraction tool, which reads the map from Protomaps by itself): it takes a row in snapshot() like
+    // any request, with the bytes it reports, and what the person stops in the Network window calls `stop` (on the interface thread). Its row goes when the object does.
+    class Transfer {
+    public:
+        Transfer(const std::string& url, const std::string& label, std::function<void()> stop);
+        ~Transfer();
+        Transfer(const Transfer&) = delete;
+        Transfer& operator=(const Transfer&) = delete;
+        void progress(long long received, long long total);
+    private:
+        struct Impl;
+        std::shared_ptr<Impl> impl;
+    };
 
     struct Row {
         std::string url;

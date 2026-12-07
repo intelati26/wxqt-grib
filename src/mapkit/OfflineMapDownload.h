@@ -9,10 +9,10 @@
 #include <functional>
 #include <memory>
 #include <QDate>
-#include <QNetworkAccessManager>
 #include <QProcess>
 #include <QString>
 #include <QStringList>
+#include "objects/NetManager.h"
 
 // Gets the offline map into a folder: go-pmtiles (a fixed version, its SHA-256 checked before it is run) cuts the area out of the newest Protomaps daily
 // build, the label letters are fetched from protomaps/basemaps-assets at a fixed commit, the result is verified and only then takes the place of the file
@@ -36,8 +36,8 @@ private:
     void extract();
     void verify();
     void install();
-    void get(const QString& url, const QString& what, std::function<void(const QByteArray&)> then);
-    void run(const QString& program, const QStringList& arguments, const QString& what, std::function<void()> then);
+    void get(const QString& url, const QString& what, std::function<void(const QByteArray&)> then, const QByteArray& range = {});
+    void run(const QString& program, const QStringList& arguments, const QString& what, std::function<void()> then, const QString& transferUrl = {});
     void finish(const QString& problem);
     QString work() const { return folder + "/.download"; }
     QString tool() const;
@@ -46,7 +46,8 @@ private:
     const int maxZoom;
     std::function<void(const QString&)> report, done;
     QString build;                          // the daily build's address
-    std::unique_ptr<QNetworkAccessManager> network;
+    std::shared_ptr<bool> alive{std::make_shared<bool>(true)};   // false once this object is over: an answer that comes later is dropped
+    std::unique_ptr<NetManager::Transfer> transfer;               // the extraction as a row of the Network window
     std::unique_ptr<QProcess> process;
     bool over{false};
 };
