@@ -62,6 +62,10 @@ private:
     View namesDrawn;
     OfflineMapNamesLayer * names{nullptr};
     bool namesWanted() const;
+    bool blackIsOf(const View& v) const;
+    QImage black;                         // the letters on black, kept until the white one of the same view is done
+    View blackDrawn;
+    int lettersStep{0};                   // 0: the letters on black next, 1: on white
     string problem;                       // why there is no map: no OpenGL, no file ...
     bool queued{false};
     bool busy{false};

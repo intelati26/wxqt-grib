@@ -53,8 +53,8 @@ namespace {
         return QString::fromStdString(Utility::readPref("MM_OFFLINE_MAP_BBOX", "-125,24,-66.5,49.5"));
     }
 
-    // the style without its letters (the ground), or with nothing but its letters (on a clear background)
-    QString styleOf(const QString& whole, bool lettersOnly) {
+    // the style without its letters (the ground), or with nothing but its letters (on a black or a white background)
+    QString styleOf(const QString& whole, bool lettersOnly, bool white) {
         auto style = QJsonDocument::fromJson(whole.toUtf8()).object();
         QJsonArray kept;
         for (const auto& one : style["layers"].toArray()) {
@@ -62,8 +62,32 @@ namespace {
                 kept.append(one);
             }
         }
+        if (lettersOnly) {   // on a plain ground of its own, which is taken away again afterwards (by comparing the black one with the white one)
+            QJsonObject ground{{"id", "plain"}, {"type", "background"}, {"paint", QJsonObject{{"background-color", white ? "#ffffff" : "#000000"}}}};
+            kept.prepend(ground);
+        }
         style["layers"] = kept;
         return QString::fromUtf8(QJsonDocument{style}.toJson(QJsonDocument::Compact));
+    }
+
+    // the picture of the letters alone, from the same view drawn on black and on white: where a pixel is not clear, it is lighter on the white by the clear part
+    QImage lettersOver(const QImage& onBlack, const QImage& onWhite) {
+        QImage out{onBlack.size(), QImage::Format_ARGB32_Premultiplied};
+        if (onWhite.size() != onBlack.size()) {
+            out.fill(Qt::transparent);
+            return out;
+        }
+        for (int y = 0; y < out.height(); y++) {
+            const auto * b = reinterpret_cast<const QRgb *>(onBlack.constScanLine(y));
+            const auto * w = reinterpret_cast<const QRgb *>(onWhite.constScanLine(y));
+            auto * o = reinterpret_cast<QRgb *>(out.scanLine(y));
+            for (int x = 0; x < out.width(); x++) {
+                const int clear = ((qRed(w[x]) - qRed(b[x])) + (qGreen(w[x]) - qGreen(b[x])) + (qBlue(w[x]) - qBlue(b[x]))) / 3;   // 255 where nothing is drawn
+                const int alpha = std::clamp(255 - clear, 0, 255);
+                o[x] = qRgba(std::min(qRed(b[x]), alpha), std::min(qGreen(b[x]), alpha), std::min(qBlue(b[x]), alpha), alpha);   // (on black, the colour is already alpha times itself)
+            }
+        }
+        return out;
     }
 
     double latOfMercator(double y) {   // MapView::mercator() the other way
@@ -77,12 +101,13 @@ struct OfflineMapLayer::Engine {
     QOpenGLContext context;
     std::unique_ptr<QOpenGLFramebufferObject> frame;
     std::unique_ptr<QMapLibre::Map> map;     // the ground: no letters
-    std::unique_ptr<QMapLibre::Map> names;   // the letters alone, on nothing
+    std::unique_ptr<QMapLibre::Map> names[2];   // the letters alone, on black and on white (the two give where they are clear)
     double ratio{1.0};
     ~Engine() {
         if (context.isValid()) {
             context.makeCurrent(&surface);
-            names.reset();
+            names[0].reset();
+            names[1].reset();
             map.reset();
             frame.reset();
             context.doneCurrent();
@@ -138,6 +163,10 @@ void OfflineMapLayer::paint(QPainter& painter, MapHost& host) {
     }
 }
 
+bool OfflineMapLayer::blackIsOf(const View& v) const {
+    return !black.isNull() && v.sameAs(blackDrawn);
+}
+
 bool OfflineMapLayer::namesWanted() const {
     return names != nullptr && names->enabled();
 }
@@ -187,7 +216,8 @@ void OfflineMapLayer::draw(MapHost& host) {
     const QSize device = size * v.ratio;
     const bool fresh = !engine->map || engine->ratio != v.ratio;
     if (fresh) {
-        engine->names.reset();
+        engine->names[0].reset();
+        engine->names[1].reset();
         engine->map.reset();
         engine->frame.reset();
         engine->ratio = v.ratio;
@@ -196,7 +226,7 @@ void OfflineMapLayer::draw(MapHost& host) {
         engine->frame = std::make_unique<QOpenGLFramebufferObject>(device, QOpenGLFramebufferObject::CombinedDepthStencil);
     }
     // one MapLibre for the ground and one for the letters (made at the first need of the letters), each drawn to the same frame in turn
-    const auto make = [&] (bool letters) {
+    const auto make = [&] (bool letters, bool white) {
         QMapLibre::Settings settings;
         settings.setMapMode(QMapLibre::Settings::Static);
         settings.setCacheDatabasePath(":memory:");
@@ -207,7 +237,7 @@ void OfflineMapLayer::draw(MapHost& host) {
             e->context.makeCurrent(&e->surface);
             map->render();
         });
-        QObject::connect(map, &QMapLibre::Map::staticRenderFinished, map, [this, e, &host, letters, alive = alive] (const QString& error) {
+        QObject::connect(map, &QMapLibre::Map::staticRenderFinished, map, [this, e, &host, letters, white, alive = alive] (const QString& error) {
             if (!*alive) {
                 return;
             }
@@ -218,9 +248,20 @@ void OfflineMapLayer::draw(MapHost& host) {
                 return;
             }
             e->context.makeCurrent(&e->surface);
-            if (letters) {
-                namesPicture = e->frame->toImage();
-                namesDrawn = asked;
+            if (letters && !white) {   // on black: the white one of the same view next
+                black = e->frame->toImage().convertToFormat(QImage::Format_RGB32);
+                blackDrawn = asked;
+                busy = false;
+                lettersStep = 1;
+                draw(host);
+                return;
+            } else if (letters) {
+                if (blackIsOf(asked)) {
+                    namesPicture = lettersOver(black, e->frame->toImage().convertToFormat(QImage::Format_RGB32));
+                    namesDrawn = asked;
+                }
+                black = {};
+                lettersStep = 0;
                 busy = false;
             } else {
                 picture = e->frame->toImage();
@@ -245,7 +286,7 @@ void OfflineMapLayer::draw(MapHost& host) {
         // "file://C:/dir" and not file:///C:/dir: this MapLibre keeps the slash before a drive letter and Windows then cannot open the file (path not found: /C:/Users/...)
         style.replace("{{FONTS}}", "file://" + dir + "/fonts");
         style.replace("{{AREA}}", "file://" + file);
-        map->setStyleJson(styleOf(style, letters));
+        map->setStyleJson(styleOf(style, letters, white));
         return made;
     };
     // which one now: the ground when it is not up to date with the view, else the letters
@@ -254,9 +295,13 @@ void OfflineMapLayer::draw(MapHost& host) {
     if (!groundDue && !letters) {
         return;
     }
-    auto& map = letters ? engine->names : engine->map;
+    if (lettersStep == 1 && (!letters || black.isNull() || !v.sameAs(blackDrawn))) {   // (the view moved between the two: from the black one again)
+        lettersStep = 0;
+    }
+    const bool white = letters && lettersStep == 1;
+    auto& map = !letters ? engine->map : engine->names[white ? 1 : 0];
     if (!map) {
-        map = make(letters);
+        map = make(letters, white);
     } else {
         map->resize(size, v.ratio);
         map->updateRenderer(size, v.ratio, engine->frame->handle());
