@@ -18,6 +18,9 @@
 #include <QStorageInfo>
 #include <QVBoxLayout>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
@@ -50,6 +53,19 @@ namespace {
         return QString::fromStdString(Utility::readPref("MM_OFFLINE_MAP_BBOX", "-125,24,-66.5,49.5"));
     }
 
+    // the style without its letters (the ground), or with nothing but its letters (on a clear background)
+    QString styleOf(const QString& whole, bool lettersOnly) {
+        auto style = QJsonDocument::fromJson(whole.toUtf8()).object();
+        QJsonArray kept;
+        for (const auto& one : style["layers"].toArray()) {
+            if ((one.toObject()["type"].toString() == "symbol") == lettersOnly) {
+                kept.append(one);
+            }
+        }
+        style["layers"] = kept;
+        return QString::fromUtf8(QJsonDocument{style}.toJson(QJsonDocument::Compact));
+    }
+
     double latOfMercator(double y) {   // MapView::mercator() the other way
         return (std::atan(std::exp(y * std::numbers::pi / 180.0)) - std::numbers::pi / 4.0) * 360.0 / std::numbers::pi;
     }
@@ -60,11 +76,13 @@ struct OfflineMapLayer::Engine {
     QOffscreenSurface surface;
     QOpenGLContext context;
     std::unique_ptr<QOpenGLFramebufferObject> frame;
-    std::unique_ptr<QMapLibre::Map> map;
+    std::unique_ptr<QMapLibre::Map> map;     // the ground: no letters
+    std::unique_ptr<QMapLibre::Map> names;   // the letters alone, on nothing
     double ratio{1.0};
     ~Engine() {
         if (context.isValid()) {
             context.makeCurrent(&surface);
+            names.reset();
             map.reset();
             frame.reset();
             context.doneCurrent();
@@ -108,7 +126,8 @@ void OfflineMapLayer::paint(QPainter& painter, MapHost& host) {
         painter.restore();
     }
     wanted = now;
-    if (!busy && !queued && (picture.isNull() || !wanted.sameAs(drawn))) {   // OpenGL work is kept out of the paint event
+    const bool lettersMissing = namesWanted() && (namesPicture.isNull() || !wanted.sameAs(namesDrawn));
+    if (!busy && !queued && (picture.isNull() || !wanted.sameAs(drawn) || lettersMissing)) {   // OpenGL work is kept out of the paint event
         queued = true;
         QTimer::singleShot(0, [this, &host, alive = alive] {
             if (*alive) {
@@ -117,6 +136,21 @@ void OfflineMapLayer::paint(QPainter& painter, MapHost& host) {
             }
         });
     }
+}
+
+bool OfflineMapLayer::namesWanted() const {
+    return names != nullptr && names->enabled();
+}
+
+void OfflineMapLayer::paintNames(QPainter& painter, MapHost& host) {
+    if (!enabled() || namesPicture.isNull() || !host.viewIsShown()) {
+        return;
+    }
+    const auto t = host.view().transform();
+    painter.save();
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    painter.drawImage(QRectF{t(namesDrawn.north, namesDrawn.west), t(namesDrawn.south, namesDrawn.east)}.normalized(), namesPicture);
+    painter.restore();
 }
 
 void OfflineMapLayer::draw(MapHost& host) {
@@ -153,35 +187,48 @@ void OfflineMapLayer::draw(MapHost& host) {
     const QSize device = size * v.ratio;
     const bool fresh = !engine->map || engine->ratio != v.ratio;
     if (fresh) {
+        engine->names.reset();
         engine->map.reset();
         engine->frame.reset();
+        engine->ratio = v.ratio;
     }
     if (!engine->frame || engine->frame->size() != device) {
         engine->frame = std::make_unique<QOpenGLFramebufferObject>(device, QOpenGLFramebufferObject::CombinedDepthStencil);
     }
-    if (fresh) {
+    // one MapLibre for the ground and one for the letters (made at the first need of the letters), each drawn to the same frame in turn
+    const auto make = [&] (bool letters) {
         QMapLibre::Settings settings;
         settings.setMapMode(QMapLibre::Settings::Static);
         settings.setCacheDatabasePath(":memory:");
-        engine->ratio = v.ratio;
-        engine->map = std::make_unique<QMapLibre::Map>(nullptr, settings, size, v.ratio);
-        auto * map = engine->map.get();
+        auto made = std::make_unique<QMapLibre::Map>(nullptr, settings, size, v.ratio);
+        auto * map = made.get();
         auto * e = engine.get();
-        QObject::connect(map, &QMapLibre::Map::needsRendering, map, [e] {
+        QObject::connect(map, &QMapLibre::Map::needsRendering, map, [e, map] {
             e->context.makeCurrent(&e->surface);
-            e->map->render();
+            map->render();
         });
-        QObject::connect(map, &QMapLibre::Map::staticRenderFinished, map, [this, e, &host, alive = alive] (const QString& error) {
+        QObject::connect(map, &QMapLibre::Map::staticRenderFinished, map, [this, e, &host, letters, alive = alive] (const QString& error) {
             if (!*alive) {
                 return;
             }
-            busy = false;
             if (!error.isEmpty()) {
+                busy = false;
                 problem = "the offline map could not be drawn: " + error.toStdString();
+                host.redraw();
+                return;
+            }
+            e->context.makeCurrent(&e->surface);
+            if (letters) {
+                namesPicture = e->frame->toImage();
+                namesDrawn = asked;
+                busy = false;
             } else {
-                e->context.makeCurrent(&e->surface);
                 picture = e->frame->toImage();
                 drawn = asked;
+                busy = false;
+                if (namesWanted()) {   // the letters of the same view next
+                    draw(host);
+                }
             }
             host.redraw();   // (a view that has moved on meanwhile is asked for by the painting)
         });
@@ -198,15 +245,26 @@ void OfflineMapLayer::draw(MapHost& host) {
         // "file://C:/dir" and not file:///C:/dir: this MapLibre keeps the slash before a drive letter and Windows then cannot open the file (path not found: /C:/Users/...)
         style.replace("{{FONTS}}", "file://" + dir + "/fonts");
         style.replace("{{AREA}}", "file://" + file);
-        map->setStyleJson(style);
+        map->setStyleJson(styleOf(style, letters));
+        return made;
+    };
+    // which one now: the ground when it is not up to date with the view, else the letters
+    const bool groundDue = picture.isNull() || !v.sameAs(drawn);
+    const bool letters = !groundDue && namesWanted() && (namesPicture.isNull() || !v.sameAs(namesDrawn));
+    if (!groundDue && !letters) {
+        return;
+    }
+    auto& map = letters ? engine->names : engine->map;
+    if (!map) {
+        map = make(letters);
     } else {
-        engine->map->resize(size, v.ratio);
-        engine->map->updateRenderer(size, v.ratio, engine->frame->handle());
+        map->resize(size, v.ratio);
+        map->updateRenderer(size, v.ratio, engine->frame->handle());
     }
     asked = v;
     busy = true;
-    engine->map->setCoordinateZoom({latOfMercator((top + bottom) / 2.0), (v.west + v.east) / 2.0}, std::log2(perDegree * 360.0 / 512.0));
-    engine->map->startStaticRender();
+    map->setCoordinateZoom({latOfMercator((top + bottom) / 2.0), (v.west + v.east) / 2.0}, std::log2(perDegree * 360.0 / 512.0));
+    map->startStaticRender();
 }
 
 bool OfflineMapLayer::working() const {
@@ -323,6 +381,7 @@ void OfflineMapLayer::download() {
 void OfflineMapLayer::forget() {
     engine.reset();
     picture = {};
+    namesPicture = {};
     problem.clear();
     busy = false;
 }

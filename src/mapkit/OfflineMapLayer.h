@@ -11,6 +11,7 @@
 #include "mapkit/MapLayer.h"
 
 class OfflineMapDownload;
+class OfflineMapNamesLayer;
 
 // A background map drawn from a file on this computer (OpenStreetMap as a Protomaps PMTiles file), by MapLibre into a picture that is put under the other layers.
 // Built only with `qmake6 MAPLIBRE_DIR=<its install folder>` (docs/offline-basemap.md). The file and its label letters are looked for in the folder of the
@@ -28,6 +29,8 @@ public:
     bool underCoast() const override { return true; }
     int order() const override { return 2; }
     void paint(QPainter&, MapHost&) override;
+    void paintNames(QPainter&, MapHost&);     // the letters (a second picture of the same map, with the roads and water left out), for the layer that puts them over the weather
+    void namesLayer(OfflineMapNamesLayer * layer) { names = layer; }
     string summary() const override;
     bool working() const override;
     QWidget * options(QWidget * parent, const std::function<void()>& changed) override;
@@ -55,11 +58,31 @@ private:
     bool offered{false};
     std::unique_ptr<Engine> engine;
     View wanted, drawn, asked;
-    QImage picture;
+    QImage picture, namesPicture;
+    View namesDrawn;
+    OfflineMapNamesLayer * names{nullptr};
+    bool namesWanted() const;
     string problem;                       // why there is no map: no OpenGL, no file ...
     bool queued{false};
     bool busy{false};
     std::shared_ptr<bool> alive{std::make_shared<bool>(true)};
+};
+
+// The names of the offline map (towns, rivers) drawn over the weather: the picture of letters is made by the offline map layer, which this one asks to paint it
+class OfflineMapNamesLayer : public MapLayer {
+public:
+    explicit OfflineMapNamesLayer(OfflineMapLayer& owner) : map(owner) { owner.namesLayer(this); }
+    string id() const override { return "background/offline-names"; }
+    string path() const override { return "Background map/Offline map names, over the weather"; }
+    string tip() const override { return "The town and river names of the offline map, drawn above radar and the other pictures (needs the offline map switched on)"; }
+    int order() const override { return 39; }
+    void paint(QPainter& painter, MapHost& host) override { map.paintNames(painter, host); }
+
+protected:
+    void onEnable(MapHost& host) override { host.redraw(); }
+
+private:
+    OfflineMapLayer& map;
 };
 
 #endif  // OFFLINEMAPLAYER_H
