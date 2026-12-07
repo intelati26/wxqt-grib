@@ -1,6 +1,10 @@
 # usage: python style.py <fonts folder> <area.pmtiles>; writes light.json and dark.json here
 import json, pathlib, sys
-fonts, area = (pathlib.Path(a).resolve().as_uri() for a in sys.argv[1:3])
+def where(a):   # a place under the folder the test runs in is written as @HERE@/..., which the test fills in: the folder may be moved to another computer
+    p = pathlib.Path(a).resolve()
+    try: return "@HERE@/" + p.relative_to(pathlib.Path.cwd().resolve()).as_posix()
+    except ValueError: return p.as_uri()
+fonts, area = (where(a) for a in sys.argv[1:3])
 def style(c):
     L = [{"id": "bg", "type": "background", "paint": {"background-color": c['sea']}}]
     def add(i, t, src, paint, filt=None, layout=None, minz=None):
