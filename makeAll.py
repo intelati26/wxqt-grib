@@ -39,6 +39,7 @@ CONFIG(release, debug|release) {
 }
 
 # The offline background map (docs/offline-basemap.md), only when MapLibre Native Qt is installed somewhere: qmake6 MAPLIBRE_DIR=/where/it/is
+isEmpty(MAPLIBRE_DIR): MAPLIBRE_DIR = $$(MAPLIBRE_DIR)   # (or the environment variable of that name: CI sets it)
 !isEmpty(MAPLIBRE_DIR) {
     QT += opengl
     DEFINES += WXQT_MAPLIBRE MLN_RENDER_BACKEND_OPENGL=1
