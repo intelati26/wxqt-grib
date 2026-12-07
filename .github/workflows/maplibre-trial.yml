@@ -84,6 +84,21 @@ jobs:
           cmake --build D:/t-build
           if ($LASTEXITCODE -ne 0) { throw "build failed" }
 
+      # wxqt itself with the offline map layer: compiled and linked as the packages are (qmake, jom). Not run: no OpenGL here.
+      - name: Get jom
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://download.qt.io/official_releases/jom/jom.zip -OutFile jom.zip
+          Expand-Archive jom.zip -DestinationPath D:/jom
+
+      - name: Build wxqt with the offline map
+        shell: cmd
+        run: |
+          cd resourceCreation && python createResourcesImage.py && python createResourcesRes.py && cd ..
+          python makeAll.py --pro --qt5
+          qmake MAPLIBRE_DIR=D:/mln-install
+          D:\jom\jom.exe -j %NUMBER_OF_PROCESSORS%
+
       # a small map area and the label letters, from Protomaps (map data (c) OpenStreetMap)
       - name: Get test data
         shell: bash
@@ -144,7 +159,7 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends g++ ninja-build pkg-config zlib1g-dev libicu-dev libgl1-mesa-dev libgl1-mesa-dri libegl1 \
             libopengl-dev xvfb xauth libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
-            libxcb-xkb1 libfontconfig1 libdbus-1-3
+            libxcb-xkb1 libxkbcommon-dev libfontconfig1-dev libfreetype-dev libglu1-mesa-dev libdbus-1-3
 
       - name: Get MapLibre Native Qt
         run: |
@@ -179,6 +194,24 @@ jobs:
           mkdir ~/out && cd ~/out
           python3 "$GITHUB_WORKSPACE/tools/maplibre-trial/style.py" ~/data/assets/fonts ~/data/area.pmtiles
           LD_LIBRARY_PATH="$HOME/mln-install/lib:$LD_LIBRARY_PATH" QT_QPA_PLATFORM=xcb xvfb-run -a ~/t-build/t 2>&1 | tee draw.log
+
+      # the Master Map with only the offline map on, around the test area
+      - name: Build wxqt with the offline map
+        run: |
+          (cd resourceCreation && ./createResourcesImage.py && ./createResourcesRes.py)
+          ./makeAll.py --pro --qt5
+          qmake MAPLIBRE_DIR=$HOME/mln-install
+          make -j"$(nproc)" > ~/build.log 2>&1 || { grep -E -A3 'error|\*\*\*' ~/build.log | head -60; exit 1; }
+
+      - name: Draw it on the Master Map
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          mkdir -p ~/map ~/config/wxqt && cp ~/data/area.pmtiles ~/map/basemap.pmtiles && cp -r ~/data/assets/fonts ~/map/
+          printf '[General]\nMM_OFFLINE_MAP_DIR=%s\n' "$HOME/map" > ~/config/wxqt/Runnerwxqt.conf
+          XDG_CONFIG_HOME=~/config QT_QPA_PLATFORM=xcb WXQT_OPEN="mrmsat:$(date -u -d '-1 hour' +%Y%m%d%H00):39.74:-104.99:25:background/offline" \
+            WXQT_SIZE=1400x900 WXQT_GRAB=$HOME/out/master-map.png,20000 timeout 120 xvfb-run -a -s "-screen 0 1600x1000x24" ./build/release/wxqt
+          test -s ~/out/master-map.png
 
       - uses: actions/upload-artifact@v7
         if: always()

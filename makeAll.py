@@ -38,6 +38,15 @@ CONFIG(release, debug|release) {
     DESTDIR = build/release
 }
 
+# The offline background map (docs/offline-basemap.md), only when MapLibre Native Qt is installed somewhere: qmake6 MAPLIBRE_DIR=/where/it/is
+!isEmpty(MAPLIBRE_DIR) {
+    QT += opengl
+    DEFINES += WXQT_MAPLIBRE MLN_RENDER_BACKEND_OPENGL=1
+    INCLUDEPATH += $$MAPLIBRE_DIR/include
+    LIBS += -L$$MAPLIBRE_DIR/lib -lQMapLibre
+    unix: QMAKE_RPATHDIR += $$MAPLIBRE_DIR/lib
+}
+
 OBJECTS_DIR = $$DESTDIR/.obj
 MOC_DIR = $$DESTDIR/.moc
 RCC_DIR = $$DESTDIR/.qrc
