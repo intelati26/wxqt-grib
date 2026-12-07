@@ -10,7 +10,7 @@ fields=
 skip=
 plain=
 rename=
-source cycleHours=6 lagHours=3 probeHour=0 probeFile= cyclesToTry=5 maxParallel=8 wholeFile=0 netcdf=0 custom=0 indexSuffix=.idx indexReplaces= defaultDetail= extraMissing=nan warp=0:0.025,-127,22,-65,52 hasParse=0 hasSubset=1
+source cycleHours=6 lagHours=3 probeHour=120 probeFile= cyclesToTry=5 maxParallel=8 wholeFile=0 netcdf=0 custom=0 indexSuffix=.idx indexReplaces= defaultDetail= extraMissing=nan warp=0:0.025,-127,22,-65,52 hasParse=0 hasSubset=1
 subset=https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?dir=%2Fgfs.20261010%2F12%2Fatmos&file=gfs.t12z.pgrb2.0p25.f036&var_HGT=on&var_TMP=on&lev_500_mb=on&lev_2_m_above_ground=on&subregion=&leftlon=-130&rightlon=-60&toplat=55&bottomlat=20
 2026101000 f1 HGT|500 mb| file= url=https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261010/00/atmos/gfs.t00z.pgrb2.0p25.f001 candidates=https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261010/00/atmos/gfs.t00z.pgrb2.0p25.f001 https://noaa-gfs-bdp-pds.s3.us-east-1.amazonaws.com/gfs.20261010/00/atmos/gfs.t00z.pgrb2.0p25.f001 
 2026101000 f1 TMP|2 m above ground| file= url=https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261010/00/atmos/gfs.t00z.pgrb2.0p25.f001 candidates=https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261010/00/atmos/gfs.t00z.pgrb2.0p25.f001 https://noaa-gfs-bdp-pds.s3.us-east-1.amazonaws.com/gfs.20261010/00/atmos/gfs.t00z.pgrb2.0p25.f001 

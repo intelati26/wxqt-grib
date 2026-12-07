@@ -330,8 +330,7 @@ double ZoomImage::fitScale() const {
 namespace {
     // A picture with transparent areas (the SPC mesoanalysis, some NWS maps) is made for a white page: on a dark theme the black lines and the text would sit on the dark window. Flattened onto
     // white, a picture without transparency is as it was.
-    QPixmap pixmapOf(const QByteArray& bytes) {
-        auto image = QImage::fromData(bytes);
+    QPixmap pixmapOfImage(QImage image) {
         if (image.hasAlphaChannel()) {
             QImage flat{image.size(), QImage::Format_RGB32};
             flat.fill(Qt::white);
@@ -342,6 +341,9 @@ namespace {
         }
         return QPixmap::fromImage(image);
     }
+    QPixmap pixmapOf(const QByteArray& bytes) {
+        return pixmapOfImage(QImage::fromData(bytes));
+    }
 }
 
 void ZoomImage::setBytes(const QByteArray& bytes) {
@@ -349,6 +351,26 @@ void ZoomImage::setBytes(const QByteArray& bytes) {
     source = pixmapOf(bytes);
     userZoomed = false;
     fitToViewport();
+}
+
+void ZoomImage::setPicture(const QImage& picture, bool keepView) {
+    const auto previous = source;
+    source = pixmapOfImage(picture);
+    if (source.isNull()) {
+        source = previous;
+        return;
+    }
+    sourceBytes.clear();
+    if (!keepView || previous.isNull() || previous.size() != source.size()) {
+        userZoomed = false;
+        fitToViewport();
+        return;
+    }
+    const auto hValue = horizontalScrollBar()->value();
+    const auto vValue = verticalScrollBar()->value();
+    applyScale(scale, QPoint{});
+    horizontalScrollBar()->setValue(hValue);
+    verticalScrollBar()->setValue(vValue);
 }
 
 void ZoomImage::setBytesKeepView(const QByteArray& bytes) {

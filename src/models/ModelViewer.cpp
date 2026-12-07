@@ -1423,7 +1423,9 @@ void ModelViewer::showFrame(const Frame& frame) {
     for (const auto& id : picked.overlays) {
         chart += "|" + id;
     }
-    if (chart == lastChart && image.hasImage()) {   // another hour of the chart on view: the zoom and the place stay
+    if (!frame.picture.isNull() && frame.bytes.isEmpty()) {   // drawn a moment ago and not yet encoded: shown as it is
+        image.setPicture(frame.picture, chart == lastChart && image.hasImage());
+    } else if (chart == lastChart && image.hasImage()) {   // another hour of the chart on view: the zoom and the place stay
         image.setBytesKeepView(frame.bytes);
     } else {
         image.setBytes(frame.bytes);
@@ -2270,11 +2272,29 @@ void ModelViewer::reload() {
         const auto key = frameKey(hour);
         auto result = std::make_shared<std::pair<QByteArray, string>>();
         auto probe = std::make_shared<GfsChart::Probe>();
+        // the picture is shown as soon as it is drawn; the PNG made from it (the frame kept for play, saves and the other screens) follows on the same thread without holding it up
+        auto shownEarly = std::make_shared<bool>(false);
+        shownVariant.imageReady = [this, mine, probe, shownEarly] (const QImage& picture) {
+            QMetaObject::invokeMethod(this, [this, mine, probe, shownEarly, picture] {
+                if (mine == drawing) {
+                    *shownEarly = true;
+                    Frame early;
+                    early.probe = probe;
+                    early.picture = picture;
+                    showFrame(early);
+                }
+            }, Qt::QueuedConnection);
+        };
         new FutureVoid{this, [=, this] { result->first = GfsRender::png(*session, model, param, sector, run, hour, overlayIds, result->second, probe.get(), shownVariant); },
-                       [this, result, mine, probe, key] {
+                       [this, result, mine, probe, key, shownEarly] {
                            if (mine == drawing && !result->first.isEmpty()) {
-                               storeFrame(key, {result->first, probe});
-                               showFrame(frames[key]);
+                               storeFrame(key, {result->first, probe, {}});
+                               if (*shownEarly) {   // already on screen: it only gets its bytes (the save menu, the exports)
+                                   shownBytes = result->first;
+                                   image.setSourceBytes(result->first);
+                               } else {
+                                   showFrame(frames[key]);
+                               }
                                prefetch(prefetchGeneration);
                            } else if (mine == drawing) {
                                const auto text = result->second.empty() ? string{"The chart could not be drawn."} : result->second;

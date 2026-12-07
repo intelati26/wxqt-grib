@@ -90,7 +90,8 @@ url = {@gfs-aws}/gfs.{date}/{cycle}/atmos/gfs.t{cycle}z.pgrb2.0p25.f{hour3}
 subset_url = https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?dir=%2Fgfs.{date}%2F{cycle}%2Fatmos&file=gfs.t{cycle}z.pgrb2.0p25.f{hour3}{variables}{levels}&subregion=&leftlon={west}&rightlon={east}&toplat={north}&bottomlat={south}
 cycle_hours = 6
 lag_hours = 3
-probe_hour = 0
+# a run is there when its hour 120 is (the end of the hourly part: its first file is up about half an hour before, the 3 hourly rest follows)
+probe_hour = 120
 hours = 0-243/3, 252-396/12
 overlays = true
 )MODEL"},

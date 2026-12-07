@@ -109,6 +109,7 @@ private:
     struct Frame {
         QByteArray bytes;
         std::shared_ptr<GfsChart::Probe> probe;
+        QImage picture;   // a frame shown before its bytes were made: the picture itself (bytes empty until the PNG is done)
     };
     string frameKey(int hour) const;
     bool hourReady(int hour) const;   // the chart of every tile for that hour is drawn (a tile that cannot draw it does not hold the others back)

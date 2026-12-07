@@ -4,6 +4,7 @@
 // *****************************************************************************
 
 #include "gfs/GfsData.h"
+#include "gfs/RunSchedule.h"
 #include "util/Utility.h"
 #include <QCryptographicHash>
 #include "gfs/GdalRaster.h"
@@ -345,6 +346,23 @@ void GfsData::placesOf(const Run& run, std::string& server, std::string& movedTo
 
 // A run was not found: the server's first place may be the one that is down. The probe file of the recent cycles is asked for at each of the other places of the model's server (the first of them that
 // answers, at a host other than the first's) and, if one does, that place goes first for the rest of the run of the program (Servers::promote), and the look is made again.
+QDateTime GfsData::dueCycle(const QDateTime& now) const {
+    const auto step = static_cast<qint64>(std::max(1, source.cycleHours)) * 3600;
+    auto mark = now;
+    mark.setTime(QTime{mark.time().hour() / std::max(1, source.cycleHours) * std::max(1, source.cycleHours), 0});
+    for (int back = 0; back < 8; back++) {
+        const auto cycle = mark.addSecs(-static_cast<qint64>(back) * step);
+        const auto learned = RunSchedule::expected(source.id, cycle.time().hour());
+        const qint64 wait = learned.typical >= 0 ? std::max(0, learned.typical - 2) * 60 : static_cast<qint64>(source.lagHours) * 3600;   // (two minutes early: the first look is made a little before the usual time)
+        if (cycle.toSecsSinceEpoch() + wait <= now.toSecsSinceEpoch()) {
+            return cycle;
+        }
+    }
+    auto start = now.addSecs(-static_cast<qint64>(source.lagHours) * 3600);
+    start.setTime(QTime{start.time().hour() / std::max(1, source.cycleHours) * std::max(1, source.cycleHours), 0});
+    return start;
+}
+
 bool GfsData::latestRun(Run& run) const {
     if (latestRunAt(run)) {
         return true;
@@ -353,8 +371,7 @@ bool GfsData::latestRun(Run& run) const {
         return false;
     }
     const auto now = QDateTime::currentDateTimeUtc();
-    auto start = now.addSecs(-static_cast<qint64>(source.lagHours) * 3600);
-    start.setTime(QTime{start.time().hour() / source.cycleHours * source.cycleHours, 0});
+    const auto start = dueCycle(now);
     bool promoted = false;
     for (int back = 0; back < std::min(source.cyclesToTry, 3) && !promoted; back++) {
         const auto t = start.addSecs(-static_cast<qint64>(back) * source.cycleHours * 3600);
@@ -390,9 +407,8 @@ bool GfsData::latestRunAt(Run& run) const {
         return true;
     }
     const auto now = QDateTime::currentDateTimeUtc();
-    // a run appears some time after its own time: start from the last cycle mark that long ago and go back
-    auto start = now.addSecs(-static_cast<qint64>(source.lagHours) * 3600);
-    start.setTime(QTime{start.time().hour() / source.cycleHours * source.cycleHours, 0});
+    // a run appears some time after its own time: start from the newest cycle that is due and go back
+    const auto start = dueCycle(now);
     for (int back = 0; back < source.cyclesToTry; back++) {
         const auto t = start.addSecs(-static_cast<qint64>(back) * source.cycleHours * 3600);
         Run candidate{t.toString("yyyyMMdd").toStdString(), pad(t.time().hour(), 2)};
@@ -1961,7 +1977,11 @@ bool GfsData::loadBox(const Run& run, const std::vector<Need>& needs, std::map<s
             }
         }
         for (const auto * need : missing) {
-            const auto found = bandOf.find(need->want.variable + " " + bandLevel(need->want.level));
+            // (GDAL names a pressure level in hPa or in Pa, by its version: "500-ISBL" or "50000-ISBL")
+            auto found = bandOf.find(need->want.variable + " " + bandLevel(need->want.level));
+            if (found == bandOf.end() && bandLevel(need->want.level).size() > 5 && bandLevel(need->want.level).compare(bandLevel(need->want.level).size() - 5, 5, "-ISBL") == 0) {
+                found = bandOf.find(need->want.variable + " " + std::to_string(std::atoi(bandLevel(need->want.level).c_str()) * 100) + "-ISBL");
+            }
             if (found == bandOf.end()) {
                 ok[i] = false;
                 break;
