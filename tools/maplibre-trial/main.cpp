@@ -2,7 +2,6 @@
 #include <QElapsedTimer>
 #include <QDir>
 #include <QFile>
-#include <QUrl>
 #include <QImage>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
@@ -43,8 +42,8 @@ int main(int argc, char ** argv) {
         if (loaded != v.style) {
             QFile file{QString{v.style} + ".json"};
             if (!file.open(QIODevice::ReadOnly)) { return 1; }
-            // (@HERE@ in the style is the folder the test runs in, so the folder can be moved to another computer)
-            map.setStyleJson(QString::fromUtf8(file.readAll()).replace("@HERE@", QUrl::fromLocalFile(QDir::currentPath()).toString()));
+            // (@HERE@ in the style is the folder the test runs in, so the folder can be moved to another computer; "file://C:/dir" and not file:///C:/dir: this MapLibre's file reader leaves the slash before the drive letter and Windows rejects it)
+            map.setStyleJson(QString::fromUtf8(file.readAll()).replace("@HERE@", "file://" + QDir::currentPath()));
             loaded = v.style;
         }
         map.setCoordinateZoom({v.lat, v.lon}, v.zoom);
