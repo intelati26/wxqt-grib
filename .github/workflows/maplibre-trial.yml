@@ -101,6 +101,8 @@ jobs:
           New-Item -ItemType Directory D:/out | Out-Null
           Copy-Item D:/t-build/t.exe, D:/mln-install/bin/*.dll D:/out
           & D:/qt-vcpkg/x64-windows-release/tools/Qt6/bin/windeployqt.exe --release D:/out/t.exe
+          # windeployqt misses the libraries Qt itself needs (double-conversion, zlib, ...): bring those of the same folder it was built against
+          Get-ChildItem D:/qt-vcpkg/x64-windows-release/bin -Filter *.dll | Where-Object { -not (Test-Path "D:/out/$($_.Name)") } | Copy-Item -Destination D:/out
           Copy-Item D:/data/area.pmtiles D:/out
           Copy-Item -Recurse "D:/data/assets/fonts/Noto Sans Regular", "D:/data/assets/fonts/Noto Sans Italic" (New-Item -ItemType Directory D:/out/fonts)
           Copy-Item tools/maplibre-trial/style.py D:/out
