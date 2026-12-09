@@ -1958,7 +1958,8 @@ void DroughtViewer::updateHistory() {
         route = "WeatherForecastOfficeStatistics";
         aoi = id;
     }
-    new FutureVoid{this, [this, id, name, areas, box, mine, route, aoi] {
+    const QPointer<DroughtViewer> self{this};   // (the worker calls back through postToGui: this screen may be gone by then)
+    new FutureVoid{this, [self, id, name, areas, box, mine, route, aoi] {
                        const NetManager::Scope background{NetManager::Priority::Background};
                        UtilityDrought::Raster like;
                        like.west = box.west;
@@ -1980,12 +1981,12 @@ void DroughtViewer::updateHistory() {
                            std::sort(rows.begin(), rows.end(), [] (const auto& a, const auto& b) { return a.month < b.month; });
                            DroughtHistory::write(id, name, rows);
                            sinceSave = 0;
-                           QMetaObject::invokeMethod(this, [this, mine, id] {
-                               if (!closed && mine == historyGeneration) {
-                                   history = DroughtHistory::read(id);
-                                   showHistory();
+                           postToGui(self, [self, mine, id] {
+                               if (!self->closed && mine == self->historyGeneration) {
+                                   self->history = DroughtHistory::read(id);
+                                   self->showHistory();
                                }
-                           }, Qt::QueuedConnection);
+                           });
                        };
                        bool haveWeeks = false;
                        if (!route.empty()) {   // the weekly statistics since 2000: only what is newer than the file is asked for
@@ -2019,7 +2020,7 @@ void DroughtViewer::updateHistory() {
                            }
                        }
                        for (auto month = lastMonth; month >= QDate{2017, 1, 1}; month = month.addMonths(-1)) {   // the newest first, so the recent years show soonest
-                           if (closed || mine != historyGeneration) {
+                           if (!self || self->closed || mine != self->historyGeneration) {
                                return;
                            }
                            const auto key = month.toString("yyyyMM").toStdString();
@@ -2703,7 +2704,8 @@ void DroughtViewer::loadDaily() {
     dailyChart->setMessage("Loading the daily values (the first time of each month of the year takes a moment: its normal is made from the 30 files of 1991-2020 and kept for good)...");
     const bool fahrenheit = UIPreferences::unitsF;
     const bool several = parts.size() > 1;
-    new FutureVoid{this, [this, parts, several, maximum, from, to, smooth, mine, name, fahrenheit] {
+    const QPointer<DroughtViewer> self{this};   // (the worker calls back through postToGui: this screen may be gone by then)
+    new FutureVoid{this, [self, parts, several, maximum, from, to, smooth, mine, name, fahrenheit] {
         auto result = std::make_shared<std::vector<DroughtDaily::Point>>();
         auto error = std::make_shared<std::string>();
         bool ok = true;
@@ -2727,12 +2729,13 @@ void DroughtViewer::loadDaily() {
             ok = false;
             *error = "no daily values for this period yet";
         }
-        QMetaObject::invokeMethod(this, [this, ok, several, result, error, mine, name, maximum, smooth, fahrenheit] {
-            if (mine != dailyGeneration) {
+        postToGui(self, [self, ok, several, result, error, mine, name, maximum, smooth, fahrenheit] {
+            const auto that = self.data();   // (on the interface thread: the screen is there)
+            if (mine != that->dailyGeneration) {
                 return;
             }
             if (!ok) {
-                dailyChart->setMessage(QString::fromStdString(*error));
+                that->dailyChart->setMessage(QString::fromStdString(*error));
                 return;
             }
             const double unit = fahrenheit ? 1.8 : 1.0;
@@ -2741,9 +2744,9 @@ void DroughtViewer::loadDaily() {
                 days.push_back({p.date, p.departure * unit});
             }
             const QString what = smooth == 1 ? "daily" : QString::number(smooth) + "-day mean of";
-            dailyChart->setDays(days, QString::fromStdString(name) + ": " + what + " average " + (maximum ? "maximum" : "minimum") + " temperature, departure from the 1991-2020 normal", fahrenheit ? "\xC2\xB0" "F" : "\xC2\xB0" "C");
-            textDaily.setText(string{"NOAA nClimGrid-Daily area averages (NCEI); the normal of each day is the mean of that day over 1991-2020. The last day is the one before today, "
+            that->dailyChart->setDays(days, QString::fromStdString(name) + ": " + what + " average " + (maximum ? "maximum" : "minimum") + " temperature, departure from the 1991-2020 normal", fahrenheit ? "\xC2\xB0" "F" : "\xC2\xB0" "C");
+            that->textDaily.setText(string{"NOAA nClimGrid-Daily area averages (NCEI); the normal of each day is the mean of that day over 1991-2020. The last day is the one before today, "
                                      "as far as the files have it."} + (several ? "  Several states: each state's series, weighted by its size." : ""));
-        }, Qt::QueuedConnection);
+        });
     }, [] {}};
 }

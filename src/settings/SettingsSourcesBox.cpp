@@ -6,6 +6,7 @@
 #include "settings/SettingsSourcesBox.h"
 #include <functional>
 #include <future>
+#include "objects/FutureVoid.h"
 #include <set>
 #include <thread>
 #include <QBrush>
@@ -182,10 +183,10 @@ SettingsSourcesBox::SettingsSourcesBox(QWidget * parent)
         QObject::connect(fetchNow, &QPushButton::clicked, this, [this, fetchNow] {
             fetchNow->setEnabled(false);
             serversStatus->setText("Fetching...");
-            auto * guard = new QObject{this};
-            std::thread{[this, fetchNow, guard] {
+            const QPointer<SettingsSourcesBox> self{this};   // (the screen may be closed while the fetch is out: postToGui looks for it on its own thread)
+            std::thread{[self, fetchNow] {
                 Servers::refreshFromProject(nullptr);
-                QMetaObject::invokeMethod(guard, [this, fetchNow, guard] { fetchNow->setEnabled(true); refreshServers(); guard->deleteLater(); }, Qt::QueuedConnection);
+                postToGui(self, [self, fetchNow] { fetchNow->setEnabled(true); self->refreshServers(); });
             }}.detach();
         });
         auto * openFolder = UiStandards::button(this, "Your file...");
