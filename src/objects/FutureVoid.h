@@ -29,8 +29,12 @@ void postToGui(const QPointer<T>& who, F f) {
 
 class FutureVoid {
 public:
-    FutureVoid(Window *, const function<void()>&, const function<void()>&);
+    // `selfContained`: the background function works on copies only (it never reads or writes the screen's fields), so a screen that closes does not have to wait for it
+    FutureVoid(Window *, const function<void()>&, const function<void()>&, bool selfContained = false);
     bool isFinished() const;
+    // A screen that closes: its network requests are dropped and the jobs it started (those that are not selfContained) are waited for, up to `milliseconds`, before its fields go. A job works on the
+    // screen's own fields (html = ..., a getX() that fills them): a screen deleted under it is memory written after it was freed.
+    static void waitForJobsOf(const void * owner, int milliseconds);
 
 private:
     void update();

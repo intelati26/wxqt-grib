@@ -2303,7 +2303,7 @@ void ModelViewer::reload() {
                                setTitle(objectModel.model + " - " + text.substr(0, text.find('\n')));   // (the title has the first line: the card over the picture has the rest)
                                showNotice(text);
                            }
-                       }};
+                       }, true};
         return;
     }
     new FutureBytes{this, ObjectModelGet::imageUrl(objectModel), [this] (const auto& ba) {
@@ -3581,7 +3581,7 @@ void ModelViewer::renderTile(int index) {
                        storeFrame(job.key, {result->first, probe});
                        showTile(index, job, frames[job.key]);
                        prefetch(prefetchGeneration);
-                   }};
+                   }, true};
 }
 
 void ModelViewer::showTile(int index, const Job& job, const Frame& frame) {
