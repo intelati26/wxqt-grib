@@ -4,6 +4,7 @@
 // *****************************************************************************
 
 #include "gfs/GfsRender.h"
+#include "gfs/RunSchedule.h"
 #include "gfs/Servers.h"
 #include "gfs/ServerStatus.h"
 #include "gfs/NceiInventory.h"
@@ -125,20 +126,91 @@ namespace {
         return " Meanwhile choose " + other->id + " (" + name + ") in the model list" + (def->alternateNote.empty() ? std::string{} : ": " + def->alternateNote) + ".";
     }
 
-    // the newest published run of a model, looked up at most every ten minutes
+    // When a model's runs appear is learned from the servers' Last-Modified of the probe file of the runs it still holds (RunSchedule), once for each model in a run of the program, in the
+    // background: the lookups and the polling follow it. A model with nothing learned (a server that gives no time) goes by its model file's lag.
+    void learnSchedule(const GfsData& gfs) {
+        static std::mutex mutex;
+        static std::set<std::string> started;
+        const auto& source = gfs.model();
+        if (source.wrf.enabled || source.custom || source.cycleHours <= 0 || source.cycleHours > 24) {
+            return;
+        }
+        {
+            const std::lock_guard lock{mutex};
+            if (!started.insert(source.id).second) {
+                return;
+            }
+        }
+        std::thread{[gfs] {
+            const auto& source = gfs.model();
+            auto mark = QDateTime::currentDateTimeUtc().addSecs(-static_cast<qint64>(source.cycleHours) * 3600);   // (the newest run may not be up: from the one before)
+            mark.setTime(QTime{mark.time().hour() / source.cycleHours * source.cycleHours, 0});
+            const int wanted = source.cycleHours >= 6 ? 16 : 36;   // (four days of a 6 hourly model, a day and a half of an hourly one)
+            for (int back = 0, seen = 0; back < wanted * 2 && seen < wanted; back++) {
+                const auto t = mark.addSecs(-static_cast<qint64>(back) * source.cycleHours * 3600);
+                const GfsData::Run run{t.toString("yyyyMMdd").toStdString(), (t.time().hour() < 10 ? "0" : "") + std::to_string(t.time().hour())};
+                if (RunSchedule::known(source.id, run.id())) {
+                    seen++;
+                    continue;
+                }
+                const auto url = source.wholeFile ? gfs.fileUrl(run, source.probeHour, source.probeFile) : gfs.indexUrl(run, source.probeHour, source.probeFile);
+                if (url.empty() || url.find_first_of("?*") != std::string::npos) {
+                    return;
+                }
+                const auto head = URL::head(url);
+                if (head.status == 404 || head.status == 403) {   // (older than the server keeps)
+                    break;
+                }
+                if (head.status < 200 || head.status >= 300 || !head.lastModified.isValid()) {
+                    return;   // no time from this server
+                }
+                RunSchedule::record(source.id, run.id(), static_cast<int>(t.secsTo(head.lastModified.toUTC()) / 60));
+                seen++;
+            }
+        }}.detach();
+    }
+
+    // the newest published run of a model. A run is expected at its time plus what the model's runs have taken (RunSchedule; the model file's lag until there is a record): when the run found
+    // is the newest one that is due, nothing newer can be there before the next one is due, and the answer is kept until two minutes before that (no request at all); a run that is due and not
+    // up is asked for every minute until the late end of what is usual, and every three minutes after (a late run is still coming). A model with no schedule (made on this computer) keeps the ten minutes.
     bool newestRun(const GfsData& gfs, GfsData::Run& run, const std::string& storm = "") {
         static std::mutex mutex;
-        static std::map<std::string, std::pair<GfsData::Run, qint64>> known;
+        struct Known {
+            GfsData::Run run;
+            qint64 until{0};   // seconds since 1970: the answer stands until then
+        };
+        static std::map<std::string, Known> known;
         std::lock_guard lock{mutex};
         auto& entry = known[gfs.model().id + "/" + storm];   // (a hurricane model has a run for each storm)
         const auto now = QDateTime::currentSecsSinceEpoch();
-        if (entry.first.date.empty() || now - entry.second > 600) {
+        if (entry.run.date.empty() || now >= entry.until) {
             GfsData::Run found;
             if (gfs.latestRun(found)) {
-                entry = {found, now};
+                entry.run = found;
+                entry.until = now + 600;
+                const auto& source = gfs.model();
+                if (!source.wrf.enabled && source.cycleHours > 0 && source.cycleHours <= 24 && !(source.custom && source.probeFile == "none")) {
+                    learnSchedule(gfs);
+                    const auto wait = [&source] (const QDateTime& cycle) {   // minutes after a cycle's time that its run is expected, and the late end
+                        auto expected = RunSchedule::expected(source.id, cycle.time().hour());
+                        if (expected.typical < 0) {
+                            expected = {source.lagHours * 60, source.lagHours * 60 + 60};
+                        }
+                        return expected;
+                    };
+                    const auto dueAt = gfs.dueCycle(QDateTime::currentDateTimeUtc());   // the newest cycle whose run is expected by now
+                    const auto dueId = dueAt.toString("yyyyMMdd").toStdString() + (dueAt.time().hour() < 10 ? "0" : "") + std::to_string(dueAt.time().hour());
+                    if (found.id() == dueId) {   // up to date: look again shortly before the next one is expected
+                        const auto next = dueAt.addSecs(static_cast<qint64>(source.cycleHours) * 3600);
+                        entry.until = std::max(now + 60, next.toSecsSinceEpoch() + wait(next).typical * 60 - 120);
+                    } else if (auto at = QDateTime::fromString(QString::fromStdString(found.id()), "yyyyMMddHH"); at.setTimeZone(QTimeZone::utc()), at.isValid() && dueAt.toSecsSinceEpoch() - at.toSecsSinceEpoch() <= 2 * static_cast<qint64>(source.cycleHours) * 3600 + 3600) {
+                        const bool late = now > dueAt.toSecsSinceEpoch() + wait(dueAt).late * 60;
+                        entry.until = now + (late ? 180 : 60);   // (at most a cycle behind: the due run is being posted); a model far behind (an archive) keeps the ten minutes
+                    }
+                }
             }
         }
-        run = entry.first;
+        run = entry.run;
         return !run.date.empty();
     }
 }
@@ -331,7 +403,51 @@ CatalogCheck::Report GfsRender::checkCatalog(Session& session, const std::string
     }
     bool had = false;
     const auto before = CatalogCheck::keptFound(model, had);
-    auto report = CatalogCheck::make(model, run.id(), gfs.inventory(run, needs), before, had);
+    auto inventory = gfs.inventory(run, needs);
+    // a field may be in only some hours' files (a 12 hour maximum is where a period ends), and which hours those are moves with the run: what the first two hours
+    // did not list is looked for at the hours of the next two days that are valid at 00, 06, 12 or 18Z, before it is called missing
+    std::set<std::string> missing;
+    for (const auto& field : inventory.gone) {
+        missing.insert(CatalogCheck::key(field));
+    }
+    if (!missing.empty()) {
+        const int cycle = std::atoi(run.cycle.c_str());
+        std::vector<int> others;
+        for (int hour = 1; hour <= 48; hour++) {
+            const bool offered = std::any_of(def->hours.begin(), def->hours.end(), [hour] (const auto& h) { return hour >= h.from && hour <= h.to && (hour - h.from) % std::max(h.step, 1) == 0; });
+            if ((cycle + hour) % 6 == 0 && offered && hour != first && hour != later) {
+                others.push_back(hour);
+            }
+        }
+        // the charts say what they ask for at each of those hours (a window's text moves with the hour)
+        std::vector<GfsData::Need> again;
+        std::set<std::string> taken;
+        for (const auto& product : GfsChart::products()) {
+            if (product.source != model) {
+                continue;
+            }
+            for (const int hour : others) {
+                for (auto& need : GfsChart::needs(product, hour)) {
+                    const auto key = CatalogCheck::key({need.want.variable, need.want.level, need.want.detail, gfs.fileOfWant(need.want)});
+                    if (missing.count(key) != 0 && taken.insert(key + "|" + std::to_string(need.hour) + "|" + need.want.forecast).second) {
+                        again.push_back(std::move(need));
+                    }
+                }
+            }
+        }
+        if (!again.empty()) {
+            std::set<std::string> there;
+            for (const auto& field : gfs.inventory(run, again).found) {
+                there.insert(CatalogCheck::key(field));
+            }
+            std::vector<CatalogCheck::Field> still;
+            for (auto& field : inventory.gone) {
+                (there.count(CatalogCheck::key(field)) ? inventory.found : still).push_back(field);
+            }
+            inventory.gone = std::move(still);
+        }
+    }
+    auto report = CatalogCheck::make(model, run.id(), inventory, before, had);
     report.label = def->label;
     for (const auto& product : GfsChart::products()) {   // which charts ask for each field (by the same key as the inventory's fields)
         if (product.source != model) {
@@ -1796,8 +1912,14 @@ QByteArray GfsRender::png(Session& session, const std::string& model, const std:
         p->areaHeight = cut.height();
         p->imageWidth = cut.width();
         p->imageHeight = cut.height();
+        if (variant.imageReady) {
+            variant.imageReady(cut);
+        }
         cut.save(&buffer, "PNG");
         return bytes;
+    }
+    if (variant.imageReady) {
+        variant.imageReady(image);
     }
     image.save(&buffer, "PNG");
     return bytes;

@@ -25,6 +25,9 @@ class ZoomImage : public QScrollArea {
 public:
     explicit ZoomImage(Window * parent = nullptr);
     void setBytes(const QByteArray&);
+    // a picture that is already decoded (a chart just drawn: shown before its PNG is made); the bytes a save writes come with setSourceBytes
+    void setPicture(const QImage&, bool keepView);
+    void setSourceBytes(const QByteArray& bytes) { sourceBytes = bytes; }
     // a right-click "Save image..." for the picture shown, as every other screen's pictures have (on by default; a screen with its own save of the picture turns it off)
     void setSaveMenu(bool on) { saveMenu = on; }
     void setSaveLoopHandler(std::function<void()> handler) { saveLoopHandler = std::move(handler); }   // the screen's own save (its loop, its names and headers): the last item of the right-click menu

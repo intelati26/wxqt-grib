@@ -42,6 +42,11 @@ public:
     string timeText() const override;
     void setAsOf(const QDateTime& utc, MapHost& host) override { showTime(static_cast<long>(utc.toSecsSinceEpoch()), host); }   // (the history page and the map's "at this time": the day that holds it)
 
+    // the Analysis tab's buttons: a day (1-8) kept on view until the time bar moves, and what days 1-3 show (0 categorical, 1 tornado, 2 wind, 3 hail; day 3: anything but 0 is its probability)
+    void choose(int day, int what, MapHost& host);
+    int chosenDay() const { return std::max(0, shownDay()) + 1; }
+    int chosenProduct() const { return product; }
+
 protected:
     void onEnable(MapHost& host) override { refresh(host); }
 
@@ -64,6 +69,7 @@ private:
     vector<Day> days;
     long base{0};                                  // the start (12Z) of day 1, seconds since 1970
     long shown{0};                                 // the time the bar asked for; 0: live (day 1)
+    int pinned{0};                                 // a day (1-8) chosen by its button, over the time bar; 0: the bar's
     int product{0};                                // 0 categorical, 1 tornado, 2 wind, 3 hail
     bool loading{false};
     bool again{false};                             // a choice was made while the files were being read: read them again when done

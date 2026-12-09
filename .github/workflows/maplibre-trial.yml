@@ -1,0 +1,222 @@
+# Trial: does MapLibre Native Qt (4.0 development, needed for PMTiles) build with the Qt the packages use, and draw a map from a local file? wxqt does not use it
+# yet. The Linux job draws with Mesa's software OpenGL, so it fails when no map can be drawn. A hosted Windows runner has no OpenGL at all: there the build is
+# what is tested, and the built files are uploaded. Run by hand, or by a change to the trial's own files.
+name: MapLibre trial
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/maplibre-trial/**', '.github/workflows/maplibre-trial.yml']
+
+concurrency:
+  group: maplibre-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-x64:
+    # Not windows-latest: its Visual Studio 2026 compiler (14.52) stops with internal compiler errors (C1001) on many of MapLibre's files, and its clang
+    # (20) is too old for that library. Visual Studio 2022 here, linking the same cached Qt.
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      # the same key and folder as build.yml, so its cached Qt is used
+      - name: Qt cache key
+        id: qt-key
+        shell: pwsh
+        run: |
+          $manifest = (Get-FileHash .github/vcpkg-qt/vcpkg.json).Hash + (Get-FileHash .github/vcpkg/triplets/x64-windows-release.cmake).Hash.Substring(0, 8)
+          "key=qt-x64-windows-release-v2-$manifest" >> $env:GITHUB_OUTPUT
+
+      - name: Restore Qt build
+        uses: actions/cache/restore@v6
+        with:
+          path: D:/qt-vcpkg
+          key: ${{ steps.qt-key.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Put Qt on the PATH, set up MSVC
+        shell: pwsh
+        run: |
+          $root = "D:/qt-vcpkg/x64-windows-release"
+          "$root/tools/Qt6/bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "$root/bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "QT_PLUGIN_PATH=$root/Qt6/plugins" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { "$($Matches[1])=$($Matches[2])" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV }
+          }
+
+      - name: Get MapLibre Native Qt
+        shell: bash
+        run: |
+          git config --global core.longpaths true   # a test-data submodule has names past 260 characters
+          git init -q D:/mln && cd D:/mln
+          git remote add origin https://github.com/maplibre/maplibre-native-qt.git
+          git fetch -q --depth 1 origin 399311ee6389c32240cc8bcaae7ad751749de1bb
+          git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1
+
+      - name: Build MapLibre
+        shell: pwsh
+        run: |
+          cl 2>&1 | Select-Object -First 1
+          cmake -S tools/maplibre-trial/mln -B D:/mln-build -DMLN_SOURCE=D:/mln -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl `
+            -DCMAKE_PREFIX_PATH=D:/qt-vcpkg/x64-windows-release -DCMAKE_INSTALL_PREFIX=D:/mln-install `
+            -DMLN_WITH_OPENGL=ON -DMLN_WITH_VULKAN=OFF -DMLN_QT_WITH_LOCATION=OFF -DMLN_QT_WITH_INTERNAL_SQLITE=ON -DMLN_QT_WITH_QUICK_PLUGIN=OFF -DMLN_QT_WITH_WIDGETS=OFF
+          if ($LASTEXITCODE -ne 0) { throw "configure failed" }
+          cmake --build D:/mln-build -- -k 0      # carry on past a failed file, to see every one
+          if ($LASTEXITCODE -ne 0) { throw "build failed" }
+          cmake --install D:/mln-build
+          if ($LASTEXITCODE -ne 0) { throw "install failed" }
+          Get-ChildItem D:/mln-install -Recurse -Filter *.dll | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+
+      - name: Build the drawing test
+        shell: pwsh
+        run: |
+          cmake -S tools/maplibre-trial -B D:/t-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl `
+            "-DCMAKE_PREFIX_PATH=D:/mln-install;D:/qt-vcpkg/x64-windows-release"
+          if ($LASTEXITCODE -ne 0) { throw "configure failed" }
+          cmake --build D:/t-build
+          if ($LASTEXITCODE -ne 0) { throw "build failed" }
+
+      # wxqt itself with the offline map layer: compiled and linked as the packages are (qmake, jom). Not run: no OpenGL here.
+      - name: Get jom
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://download.qt.io/official_releases/jom/jom.zip -OutFile jom.zip
+          Expand-Archive jom.zip -DestinationPath D:/jom
+
+      - name: Build wxqt with the offline map
+        shell: cmd
+        run: |
+          cd resourceCreation && python createResourcesImage.py && python createResourcesRes.py && cd ..
+          python makeAll.py --pro --qt5
+          qmake MAPLIBRE_DIR=D:/mln-install
+          D:\jom\jom.exe -j %NUMBER_OF_PROCESSORS%
+
+      # a small map area and the label letters, from Protomaps (map data (c) OpenStreetMap)
+      - name: Get test data
+        shell: bash
+        run: |
+          mkdir -p D:/data && cd D:/data
+          curl -sSfLo pmtiles.zip https://github.com/protomaps/go-pmtiles/releases/download/v1.31.2/go-pmtiles_1.31.2_Windows_x86_64.zip
+          unzip -q pmtiles.zip -d tool
+          day=$(date -u -d yesterday +%Y%m%d)
+          ./tool/pmtiles.exe extract "https://build.protomaps.com/$day.pmtiles" area.pmtiles --bbox=-105.6,39.4,-104.4,40.2
+          git clone -q --depth 1 https://github.com/protomaps/basemaps-assets.git assets
+
+      - name: Put the test together
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory D:/out | Out-Null
+          Copy-Item D:/t-build/t.exe, D:/mln-install/bin/*.dll D:/out
+          & D:/qt-vcpkg/x64-windows-release/tools/Qt6/bin/windeployqt.exe --release D:/out/t.exe
+          # windeployqt misses the libraries Qt itself needs (double-conversion, zlib, ...): bring those of the same folder it was built against
+          Get-ChildItem D:/qt-vcpkg/x64-windows-release/bin -Filter *.dll | Where-Object { -not (Test-Path "D:/out/$($_.Name)") } | Copy-Item -Destination D:/out
+          Copy-Item D:/data/area.pmtiles D:/out
+          Copy-Item -Recurse "D:/data/assets/fonts/Noto Sans Regular", "D:/data/assets/fonts/Noto Sans Italic" (New-Item -ItemType Directory D:/out/fonts)
+          Copy-Item tools/maplibre-trial/style.py D:/out
+          cd D:/out
+          python style.py fonts area.pmtiles
+
+      - name: Draw
+        continue-on-error: true
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          cd D:/out
+          ./t.exe 2>&1 | Tee-Object draw.log
+          "exit code $LASTEXITCODE" | Tee-Object -Append draw.log
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: maplibre-trial-windows
+          path: D:/out
+
+  linux-x64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Qt (as the AppImage job does)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.11.3'
+          host: 'linux'
+          target: 'desktop'
+          arch: 'linux_gcc_64'
+          cache: true
+
+      - name: Install build and drawing dependencies
+        timeout-minutes: 15
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends g++ ninja-build pkg-config zlib1g-dev libicu-dev libgl1-mesa-dev libgl1-mesa-dri libegl1 \
+            libopengl-dev xvfb xauth libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libxcb-xkb1 libxkbcommon-dev libfontconfig1-dev libfreetype-dev libglu1-mesa-dev libdbus-1-3
+
+      - name: Get MapLibre Native Qt
+        run: |
+          git init -q ~/mln && cd ~/mln
+          git remote add origin https://github.com/maplibre/maplibre-native-qt.git
+          git fetch -q --depth 1 origin 399311ee6389c32240cc8bcaae7ad751749de1bb
+          git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1
+
+      - name: Build MapLibre and the drawing test
+        run: |
+          cmake -S tools/maplibre-trial/mln -B ~/mln-build -DMLN_SOURCE=$HOME/mln -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/mln-install \
+            -DMLN_WITH_OPENGL=ON -DMLN_WITH_VULKAN=OFF -DMLN_QT_WITH_LOCATION=OFF -DMLN_QT_WITH_QUICK_PLUGIN=OFF -DMLN_QT_WITH_WIDGETS=OFF
+          cmake --build ~/mln-build
+          cmake --install ~/mln-build
+          cmake -S tools/maplibre-trial -B ~/t-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/mln-install;$QT_ROOT_DIR"
+          cmake --build ~/t-build
+
+      - name: Get test data
+        run: |
+          mkdir -p ~/data && cd ~/data
+          curl -sSfLo pmtiles.tar.gz https://github.com/protomaps/go-pmtiles/releases/download/v1.31.2/go-pmtiles_1.31.2_Linux_x86_64.tar.gz
+          mkdir tool && tar -xzf pmtiles.tar.gz -C tool
+          day=$(date -u -d yesterday +%Y%m%d)
+          ./tool/pmtiles extract "https://build.protomaps.com/$day.pmtiles" area.pmtiles --bbox=-105.6,39.4,-104.4,40.2
+          git clone -q --depth 1 https://github.com/protomaps/basemaps-assets.git assets
+
+      - name: Draw
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          mkdir ~/out && cd ~/out
+          python3 "$GITHUB_WORKSPACE/tools/maplibre-trial/style.py" ~/data/assets/fonts ~/data/area.pmtiles
+          LD_LIBRARY_PATH="$HOME/mln-install/lib:$LD_LIBRARY_PATH" QT_QPA_PLATFORM=xcb xvfb-run -a ~/t-build/t 2>&1 | tee draw.log
+
+      # the Master Map with only the offline map on, around the test area
+      - name: Build wxqt with the offline map
+        run: |
+          (cd resourceCreation && ./createResourcesImage.py && ./createResourcesRes.py)
+          ./makeAll.py --pro --qt5
+          qmake MAPLIBRE_DIR=$HOME/mln-install
+          make -j"$(nproc)" > ~/build.log 2>&1 || { grep -E -A3 'error|\*\*\*' ~/build.log | head -60; exit 1; }
+
+      - name: Draw it on the Master Map
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          mkdir -p ~/map ~/config/wxqt && cp ~/data/area.pmtiles ~/map/basemap.pmtiles && cp -r ~/data/assets/fonts ~/map/
+          printf '[General]\nMM_OFFLINE_MAP_DIR=%s\n' "$HOME/map" > ~/config/wxqt/Runnerwxqt.conf
+          XDG_CONFIG_HOME=~/config QT_QPA_PLATFORM=xcb WXQT_OPEN="mrmsat:$(date -u -d '-1 hour' +%Y%m%d%H00):39.74:-104.99:25:background/offline" \
+            WXQT_SIZE=1400x900 WXQT_GRAB=$HOME/out/master-map.png,20000 timeout 120 xvfb-run -a -s "-screen 0 1600x1000x24" ./build/release/wxqt
+          test -s ~/out/master-map.png
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: maplibre-trial-linux
+          path: |
+            ~/out/*.png
+            ~/out/draw.log

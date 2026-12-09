@@ -22,10 +22,100 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # MapLibre Native Qt (the offline background map, docs/offline-basemap.md), built once and kept in the cache; the package jobs use it. Not on windows-latest: its Visual
+  # Studio 2026 compiler (14.52) stops with internal compiler errors on many of MapLibre's files, so Visual Studio 2022 here, linking the same cached Qt. The library is
+  # kept as it was built: the cache key has the pinned commit, the build files of tools/maplibre-trial/mln and the Qt build's key.
+  maplibre-windows:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    outputs:
+      key: ${{ steps.keys.outputs.mln }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache keys
+        id: keys
+        shell: pwsh
+        env:
+          MLN_FILES: ${{ hashFiles('tools/maplibre-trial/mln/**') }}
+        run: |
+          $manifest = (Get-FileHash .github/vcpkg-qt/vcpkg.json).Hash + (Get-FileHash .github/vcpkg/triplets/x64-windows-release.cmake).Hash.Substring(0, 8)
+          "qt=qt-x64-windows-release-v2-$manifest" >> $env:GITHUB_OUTPUT
+          "mln=mln-x64-windows-release-v1-399311ee-$($env:MLN_FILES.Substring(0, 12))-$($manifest.Substring(0, 12))" >> $env:GITHUB_OUTPUT
+
+      - name: Restore MapLibre
+        id: mln-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: D:/mln-install
+          key: ${{ steps.keys.outputs.mln }}
+
+      - name: Restore Qt build
+        if: steps.mln-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: D:/qt-vcpkg
+          key: ${{ steps.keys.outputs.qt }}
+          fail-on-cache-miss: true
+
+      - name: Put Qt on the PATH, set up MSVC
+        if: steps.mln-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $root = "D:/qt-vcpkg/x64-windows-release"
+          "$root/tools/Qt6/bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "$root/bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { "$($Matches[1])=$($Matches[2])" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV }
+          }
+
+      - name: Get MapLibre Native Qt
+        if: steps.mln-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          git config --global core.longpaths true   # a test-data submodule has names past 260 characters
+          git init -q D:/mln && cd D:/mln
+          git remote add origin https://github.com/maplibre/maplibre-native-qt.git
+          git fetch -q --depth 1 origin 399311ee6389c32240cc8bcaae7ad751749de1bb
+          git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1
+
+      - name: Build MapLibre
+        if: steps.mln-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          cmake -S tools/maplibre-trial/mln -B D:/mln-build -DMLN_SOURCE=D:/mln -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl `
+            -DCMAKE_PREFIX_PATH=D:/qt-vcpkg/x64-windows-release -DCMAKE_INSTALL_PREFIX=D:/mln-install `
+            -DMLN_WITH_OPENGL=ON -DMLN_WITH_VULKAN=OFF -DMLN_QT_WITH_LOCATION=OFF -DMLN_QT_WITH_INTERNAL_SQLITE=ON -DMLN_QT_WITH_QUICK_PLUGIN=OFF -DMLN_QT_WITH_WIDGETS=OFF
+          if ($LASTEXITCODE -ne 0) { throw "configure failed" }
+          cmake --build D:/mln-build
+          if ($LASTEXITCODE -ne 0) { throw "build failed" }
+          cmake --install D:/mln-build
+          if ($LASTEXITCODE -ne 0) { throw "install failed" }
+          Get-ChildItem D:/mln-install -Recurse -Filter *.dll | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+
+      - name: Keep MapLibre
+        if: steps.mln-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: D:/mln-install
+          key: ${{ steps.keys.outputs.mln }}
+
   windows-x64:
+    needs: maplibre-windows
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Restore MapLibre
+        uses: actions/cache/restore@v6
+        with:
+          path: D:/mln-install
+          key: ${{ needs.maplibre-windows.outputs.key }}
+          fail-on-cache-miss: true
 
       # Qt built by vcpkg (qtbase, .github/vcpkg-qt/vcpkg.json: only QtCore, QtGui, QtWidgets, QtNetwork with what they load), not the official binaries: aqtinstall 3.3 cannot read Qt 6.11
       # and later on Windows, and Qt 6.10 has had its last patch release; vcpkg's port is a patched series (6.11.3 today) and moves with the other libraries. Proved by
@@ -179,6 +269,7 @@ jobs:
       - name: Generate resources + .pro
         shell: pwsh
         env:
+          MAPLIBRE_DIR: D:/mln-install   # the offline map layer (the .pro reads it)
           WXQT_SCCACHE: '1'   # makeAll.py then has the Makefile run cl through sccache (jom does not pass a CXX on its command line down to the release makefile)
         run: |
           cd resourceCreation
@@ -221,6 +312,7 @@ jobs:
         env:
           GDAL_PREFIX: D:/gdal-vcpkg/x64-windows-release
           WEBP_PREFIX: D:/webp-vcpkg/x64-windows-release
+          MAPLIBRE_DIR: D:/mln-install
         run: .github/scripts/package-windows.ps1
 
       # The portable folder must start with only itself and Windows on the PATH: the Qt libraries of vcpkg's tree were on the build machine's PATH, which hid that the first
@@ -452,13 +544,50 @@ jobs:
                 g++ make \
                 libgl1-mesa-dev libglu1-mesa-dev libxkbcommon-x11-0 libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
                 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libfontconfig1-dev libfreetype-dev libdbus-1-3 \
-                webp; then
+                webp ninja-build pkg-config zlib1g-dev libicu-dev libopengl-dev; then
               exit 0
             fi
             echo "apt failed (attempt $attempt of 3); trying again in $((attempt * 20)) seconds"
             sleep $((attempt * 20))
           done
           exit 1
+
+      # MapLibre Native Qt for the offline background map (docs/offline-basemap.md), built against this Qt and kept in the cache: the key has the pinned commit, the
+      # build files of tools/maplibre-trial/mln and the Qt version. The package takes libQMapLibre along (the packaging script's library sweep finds it by the program's RPATH).
+      - name: MapLibre cache key
+        id: mln-key
+        run: echo "key=mln-linux-x64-v1-399311ee-${{ hashFiles('tools/maplibre-trial/mln/**') }}-qt6.11.3" >> "$GITHUB_OUTPUT"
+
+      - name: Restore MapLibre
+        id: mln-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/mln-install
+          key: ${{ steps.mln-key.outputs.key }}
+
+      - name: Get MapLibre Native Qt
+        if: steps.mln-cache.outputs.cache-hit != 'true'
+        run: |
+          git init -q ~/mln && cd ~/mln
+          git remote add origin https://github.com/maplibre/maplibre-native-qt.git
+          git fetch -q --depth 1 origin 399311ee6389c32240cc8bcaae7ad751749de1bb
+          git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1
+
+      - name: Build MapLibre
+        if: steps.mln-cache.outputs.cache-hit != 'true'
+        run: |
+          cmake -S tools/maplibre-trial/mln -B ~/mln-build -DMLN_SOURCE=$HOME/mln -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/mln-install \
+            -DMLN_WITH_OPENGL=ON -DMLN_WITH_VULKAN=OFF -DMLN_QT_WITH_LOCATION=OFF -DMLN_QT_WITH_QUICK_PLUGIN=OFF -DMLN_QT_WITH_WIDGETS=OFF
+          cmake --build ~/mln-build
+          cmake --install ~/mln-build
+
+      - name: Keep MapLibre
+        if: steps.mln-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/mln-install
+          key: ${{ steps.mln-key.outputs.key }}
 
       # GDAL runs as a separate subprocess (never linked into wxqt). Built by vcpkg
       # with only what wxqt uses - the same minimal manifest as the Windows job
@@ -506,6 +635,7 @@ jobs:
           ./createResourcesImage.py
           ./createResourcesRes.py
           cd ..
+          export MAPLIBRE_DIR="$HOME/mln-install"   # the offline map layer (the .pro reads it)
           ./makeAll.py --pro --qt5   # (--qt5: call the plain 'qmake' of the official Qt, which has no qmake6)
 
       - name: Set up sccache

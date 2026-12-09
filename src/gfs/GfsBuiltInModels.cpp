@@ -90,7 +90,8 @@ url = {@gfs-aws}/gfs.{date}/{cycle}/atmos/gfs.t{cycle}z.pgrb2.0p25.f{hour3}
 subset_url = https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?dir=%2Fgfs.{date}%2F{cycle}%2Fatmos&file=gfs.t{cycle}z.pgrb2.0p25.f{hour3}{variables}{levels}&subregion=&leftlon={west}&rightlon={east}&toplat={north}&bottomlat={south}
 cycle_hours = 6
 lag_hours = 3
-probe_hour = 0
+# a run is there when its hour 120 is (the end of the hourly part: its first file is up about half an hour before, the 3 hourly rest follows)
+probe_hour = 120
 hours = 0-243/3, 252-396/12
 overlays = true
 )MODEL"},
@@ -595,7 +596,9 @@ clone_pieces = false
 # of this model is only on its own triangular grid (not read here), so this has the surface: the 2 m temperature and dew point, the 10 m wind and gusts, the sea level pressure, the CAPE and
 # the cloud cover. Only the last day is kept.
 id = ICON-D2
-label = DWD ICON-D2 2.2 km (Germany and central Europe)
+source_check = off | source changed: DWD moved its open data and posts only the native triangular grid, which is not read
+label = DWD ICON-D2 2.2 km (Germany and central Europe), source changed Dec 2026
+group = Archive
 kind = whole
 url = {@dwd-opendata}/icon-d2/grib/{cycle}/{file}/icon-d2_germany_regular-lat-lon_single-level_{date}{cycle}_{hour3}_2d_{file}.grib2.bz2
 file = when variable=TMP level="2 m above ground" => t_2m
@@ -634,8 +637,9 @@ clone_pieces = false
 # hour that holds every variable, of which a chart reads the one it needs by byte ranges (a few megabytes). Hourly to 78 hours, then 3 hourly; the 00Z and 12Z runs go to 180 hours, the others to 120.
 # The names are Open-Meteo's; the units are already degrees C, hPa (the sea level pressure is scaled to Pa as the charts have it), percent and m/s.
 id = ICON
-group = Global
-label = DWD ICON global 13 km (via Open-Meteo)
+source_check = off | source changed: Open-Meteo's regular grid files stopped after 30 Nov 2026; only the native triangular grid since, which is not read
+label = DWD ICON global 13 km (via Open-Meteo), source changed Dec 2026
+group = Archive
 source_label = DWD ICON global 13 km, data by Open-Meteo.com
 kind = om
 om_grid = regular
@@ -1606,7 +1610,9 @@ clone_rename = PRMSL:MSLMA
 # DWD's ICON-EU: 6.5 km over Europe on a regular latitude / longitude grid, a run every 3 hours, hourly to 78 hours (opendata.dwd.de). A file for each field, hour and level, compressed with bzip2.
 # Heights come as geopotential (m2/s2), the temperatures in Kelvin (read as degrees C).
 id = ICON-EU
-label = DWD ICON-EU 6.5 km (Europe)
+source_check = off | source changed: DWD moved its open data and posts only the native triangular grid, which is not read
+label = DWD ICON-EU 6.5 km (Europe), source changed Dec 2026
+group = Archive
 kind = whole
 url = when file~"^[a-z]+/[0-9]+_" => {@dwd-opendata}/icon-eu/grib/{cycle}/{dir}/icon-eu_europe_regular-lat-lon_pressure-level_{date}{cycle}_{hour3}_{name}.grib2.bz2
 url = {@dwd-opendata}/icon-eu/grib/{cycle}/{dir}/icon-eu_europe_regular-lat-lon_single-level_{date}{cycle}_{hour3}_{name}.grib2.bz2

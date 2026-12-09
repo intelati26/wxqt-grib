@@ -1371,6 +1371,11 @@ for (auto& chart : p) {
     x.ramp = lowWind();
     p.push_back(x);
 }
+{
+    auto x = upper("700_wnd_ht", "700mb Height and Wind", "700 mb", 3);
+    x.ramp = lowWind();
+    p.push_back(x);
+}
 {   // rain, snow and mixed precipitation in their own colors (the type flags are at the forecast hour; the amount is the 3 or 6 hour total)
     Product x;
     x.id = "precip_type";

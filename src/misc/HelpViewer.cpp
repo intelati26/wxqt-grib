@@ -181,6 +181,8 @@ HelpViewer::HelpViewer(QWidget * parent, const std::string& topic)
     resolution->setData(0, Qt::UserRole, "guide:help-resolution");
     auto * cropsInDrought = new QTreeWidgetItem{background, {"Crops in drought (the drought window)"}};
     cropsInDrought->setData(0, Qt::UserRole, "guide:help-drought-crops");
+    auto * otherTools = new QTreeWidgetItem{background, {"Other tools (StormNet, non-free)"}};
+    otherTools->setData(0, Qt::UserRole, "guide:help-other-tools");
     tree->expandItem(background);
     auto * howTo = new QTreeWidgetItem{tree, {"Adding a model"}};
     howTo->setData(0, Qt::UserRole, "add");

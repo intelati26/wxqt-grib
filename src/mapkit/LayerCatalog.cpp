@@ -4,6 +4,9 @@
 // *****************************************************************************
 
 #include "mapkit/BasemapLayer.h"
+#ifdef WXQT_MAPLIBRE
+#include "mapkit/OfflineMapLayer.h"
+#endif
 #include "mapkit/MapLayer.h"
 #include "mapkit/BufkitStationsLayer.h"
 #include "mapkit/ComboChartLayer.h"
@@ -54,6 +57,14 @@ vector<std::unique_ptr<MapLayer>> MapCatalog::makeLayers() {
     layers.push_back(std::make_unique<Ec46Layer>());
     layers.push_back(std::make_unique<ModelChartLayer>());
     layers.push_back(std::make_unique<BasemapLayer>());
+#ifdef WXQT_MAPLIBRE
+    {
+        auto offline = std::make_unique<OfflineMapLayer>();
+        auto names = std::make_unique<OfflineMapNamesLayer>(*offline);
+        layers.push_back(std::move(offline));
+        layers.push_back(std::move(names));
+    }
+#endif
     layers.push_back(std::make_unique<PlaceNamesLayer>());
     layers.push_back(std::make_unique<ComboChartLayer>());
     layers.push_back(std::make_unique<ConeHistoryLayer>());

@@ -34,6 +34,9 @@
 #include "common/GlobalVariables.h"
 #include <QAction>
 #include <QDate>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QListWidget>
 #include <QLabel>
 #include <map>
 #include <set>
@@ -1156,10 +1159,50 @@ void DroughtViewer::loadAreas() {
                    }};
 }
 
+// the name of what is chosen: one area's own, or the several states together
+static std::string nameOf(const std::vector<UtilityDrought::Area>& areas) {
+    if (areas.size() > 4) {
+        return std::to_string(areas.size()) + " states";
+    }
+    std::string out;
+    for (size_t i = 0; i < areas.size(); i++) {
+        out += (i == 0 ? "" : i + 1 == areas.size() ? " and " : ", ") + areas[i].name;
+    }
+    return out;
+}
+
+// a state's size, for the share it has in a figure of several: the cells of a 0.05 degree grid inside it (the mask the drought shares use), narrower to the north
+static double sizeOf(const UtilityDrought::Area& area) {
+    UtilityDrought::Raster like;
+    like.west = area.west;
+    like.north = area.north;
+    like.step = 0.05;
+    like.columns = std::max(1, static_cast<int>(std::ceil((area.east - area.west) / like.step)));
+    like.rows = std::max(1, static_cast<int>(std::ceil((area.north - area.south) / like.step)));
+    const auto inside = UtilityDrought::mask(like, {area});
+    double total = 0.0;
+    for (int y = 0; y < like.rows; y++) {
+        const double width = std::cos((like.north - (y + 0.5) * like.step) * 3.14159265358979 / 180.0);
+        for (int x = 0; x < like.columns; x++) {
+            total += inside[static_cast<size_t>(y) * static_cast<size_t>(like.columns) + static_cast<size_t>(x)] != 0 ? width : 0.0;
+        }
+    }
+    return total;
+}
+
 std::vector<UtilityDrought::Area> DroughtViewer::selectedAreas() const {
     std::vector<UtilityDrought::Area> out;
     if (areaId == "US") {
         return *states;   // every contiguous state
+    }
+    if (areaId.compare(0, 2, "S:") == 0) {   // several states: "S:05+22+28"
+        const auto ids = QString::fromStdString(areaId.substr(2)).split('+');
+        for (const auto& a : *states) {
+            if (ids.contains(QString::fromStdString(a.id))) {
+                out.push_back(a);
+            }
+        }
+        return out.empty() ? *states : out;
     }
     for (const auto& list : {states.get(), counties.get(), offices.get(), spc.get(), meso.get()}) {
         for (const auto& a : *list) {
@@ -1179,7 +1222,7 @@ void DroughtViewer::chooseArea() {
         return;
     }
     loadSpc();   // fresh for the next time the picker opens (the discussions and watches change through the day)
-    std::vector<ProductPicker::Entry> entries{{"US", "Contiguous United States", "Nation"}};
+    std::vector<ProductPicker::Entry> entries{{"US", "Contiguous United States", "Nation"}, {"SEVERAL", "Several states together...", "Nation"}};
     for (const auto& s : *states) {
         entries.push_back({s.id, s.name, "States"});
     }
@@ -1198,8 +1241,53 @@ void DroughtViewer::chooseArea() {
     picker = new ProductPicker{this, "Drought", entries, areaId, {}, {}, {}};
     picker->setWording("areas", "Show this area");
     picker->resize(380, 600);
-    picker->onPick = [this] (const std::string& id) { selectArea(id); };
+    picker->onPick = [this] (const std::string& id) {
+        if (id == "SEVERAL") {
+            QTimer::singleShot(0, this, [this] { chooseStates(); });   // (after the picker has closed)
+        } else {
+            selectArea(id);
+        }
+    };
     picker->show();
+}
+
+// several states ticked from a list: the map outlines them together and the numbers are for all of them
+void DroughtViewer::chooseStates() {
+    QDialog dialog{this};
+    dialog.setWindowTitle("Several states");
+    auto * column = new QVBoxLayout{&dialog};
+    auto * list = new QListWidget{&dialog};
+    const auto now = areaId == "US" ? std::vector<UtilityDrought::Area>{} : selectedAreas();   // (what is chosen starts ticked)
+    auto sorted = *states;
+    std::sort(sorted.begin(), sorted.end(), [] (const auto& a, const auto& b) { return a.name < b.name; });
+    for (const auto& s : sorted) {
+        auto * item = new QListWidgetItem{QString::fromStdString(s.name), list};
+        item->setData(Qt::UserRole, QString::fromStdString(s.id));
+        const bool on = std::any_of(now.begin(), now.end(), [&s] (const auto& a) { return a.id == s.id; });
+        item->setFlags(Qt::ItemIsEnabled);
+        item->setCheckState(on ? Qt::Checked : Qt::Unchecked);
+    }
+    QObject::connect(list, &QListWidget::itemClicked, &dialog, [] (QListWidgetItem * item) {   // a click anywhere on the line ticks it
+        item->setCheckState(item->checkState() == Qt::Checked ? Qt::Unchecked : Qt::Checked);
+    });
+    column->addWidget(list);
+    auto * buttons = new QDialogButtonBox{QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog};
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    column->addWidget(buttons);
+    dialog.resize(320, 600);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    QStringList ids;
+    for (int i = 0; i < list->count(); i++) {
+        if (list->item(i)->checkState() == Qt::Checked) {
+            ids << list->item(i)->data(Qt::UserRole).toString();
+        }
+    }
+    if (!ids.empty()) {
+        selectArea(ids.size() == 1 ? ids.front().toStdString() : "S:" + ids.join('+').toStdString());
+    }
 }
 
 void DroughtViewer::selectArea(const std::string& id) {
@@ -1207,7 +1295,7 @@ void DroughtViewer::selectArea(const std::string& id) {
     const auto areas = selectedAreas();
     std::string label = "Contiguous United States";
     if (id != "US" && !areas.empty()) {
-        label = areas.front().name;
+        label = nameOf(areas);
     }
     buttonArea->setText(QString::fromStdString("Area: " + label) + "  \xE2\x96\xBE");
     map->setArea(id == "US" ? std::vector<UtilityDrought::Area>{} : areas, true);
@@ -1315,7 +1403,7 @@ void DroughtViewer::refreshMonitor() {
                            what += " (the earlier map could not be had: " + QString::fromStdString(result->error) + ")";
                        }
                        textMonitor.setText((what + ".  " + credit).toStdString());
-                       map->setPictureCaption("U.S. Drought Monitor: " + (areaId == "US" || selectedAreas().empty() ? QString{"the contiguous United States"} : QString::fromStdString(selectedAreas().front().name)) + "\n" + what);
+                       map->setPictureCaption("U.S. Drought Monitor: " + (areaId == "US" || selectedAreas().empty() ? QString{"the contiguous United States"} : QString::fromStdString(nameOf(selectedAreas()))) + "\n" + what);
                        // the table: the share of the area in each category, then and now
                        const int rows = 7;
                        table->setRowCount(rows);
@@ -1349,7 +1437,7 @@ void DroughtViewer::refreshMonitor() {
 // (the maps are kept for good once had, so the chart fills in faster each time).
 void DroughtViewer::loadSeries() {
     const int mine = ++seriesGeneration;
-    const QString label = areaId == "US" ? "The contiguous U.S." : QString::fromStdString(selectedAreas().empty() ? areaId : selectedAreas().front().name);
+    const QString label = areaId == "US" ? "The contiguous U.S." : QString::fromStdString(selectedAreas().empty() ? areaId : nameOf(selectedAreas()));
     const QString title = label + " in drought, by week (% of area)";
     {
         const std::lock_guard lock{seriesMutex};
@@ -1485,7 +1573,7 @@ void DroughtViewer::loadPrecipArea() {
     const auto areas = selectedAreas();
     const bool country = areaId == "US";
     const auto box = boxFor(areas, country, 0.04, 260);
-    const QString label = country ? "the contiguous U.S." : QString::fromStdString(areas.empty() ? areaId : areas.front().name);
+    const QString label = country ? "the contiguous U.S." : QString::fromStdString(areas.empty() ? areaId : nameOf(areas));
     const bool temperature = comboMetric.getIndex() == 1;
     auto rows = std::make_shared<std::vector<PrecipBars::Month>>();
     new FutureVoid{this, [rows, areas, box, temperature] {
@@ -1601,7 +1689,7 @@ void DroughtViewer::loadCropsSeries() {
         std::swap(first, last);
     }
     const auto areas = areaId == "US" ? std::vector<UtilityDrought::Area>{} : selectedAreas();
-    const QString place = areaId == "US" ? QString{"the contiguous U.S."} : QString::fromStdString(areas.empty() ? areaId : areas.front().name);
+    const QString place = areaId == "US" ? QString{"the contiguous U.S."} : QString::fromStdString(areas.empty() ? areaId : nameOf(areas));
     const QString title = QString::fromStdString(commodity.name) + " in drought, " + place + " (% of production)";
     {
         const std::lock_guard lock{cropsMutex};
@@ -1697,7 +1785,7 @@ void DroughtViewer::loadOutlookHistory() {
     static const int rangeDays[8] = {30, 60, 90, 120, 180, 365, 730, 1825};
     const int span = rangeDays[std::clamp(comboOutlookRange.getIndex(), 0, 7)];
     const auto areas = selectedAreas();
-    const QString place = areaId == "US" ? QString{"the contiguous U.S."} : QString::fromStdString(areas.empty() ? areaId : areas.front().name);
+    const QString place = areaId == "US" ? QString{"the contiguous U.S."} : QString::fromStdString(areas.empty() ? areaId : nameOf(areas));
     const QDate last = QDate::currentDate().addDays(-1);   // (today's outlook is out in the afternoon: asked for when it is there)
     const QDate first = last.addDays(1 - span);
     const QString title = "Percent of " + place + " in CPC " + QString::fromStdString(kind.name) + " categories, " + first.toString("yyyy-MM-dd") + " to " + last.toString("yyyy-MM-dd");
@@ -1834,7 +1922,7 @@ void DroughtViewer::loadCrops() {
                                               " Census of Agriculture. Calculated by wxqt. " + nassNotice();
                        cropsTable->setProperty("credit", credit);
                        textCrops.setText("Share of the production in drought on the map of " + date.toString("MMMM d, yyyy").toStdString() + " (" +
-                                         (areaId == "US" ? std::string{"the contiguous United States"} : "the counties of " + (selectedAreas().empty() ? areaId : selectedAreas().front().name)) +
+                                         (areaId == "US" ? std::string{"the contiguous United States"} : "the counties of " + (selectedAreas().empty() ? areaId : nameOf(selectedAreas()))) +
                                          "). How it is made: Help > Crops in drought.");
                    }};
 }
@@ -1850,7 +1938,7 @@ void DroughtViewer::updateHistory() {
     const auto areas = selectedAreas();
     const bool country = areaId == "US";
     const std::string id = areaId;
-    const std::string name = country ? "Contiguous United States" : (areas.empty() ? id : areas.front().name);
+    const std::string name = country ? "Contiguous United States" : (areas.empty() ? id : nameOf(areas));
     const auto box = boxFor(areas, country, 0.04, 260);
     history = DroughtHistory::read(id);
     showHistory();
@@ -2023,7 +2111,7 @@ void DroughtViewer::showHistory() {
     const QString units[] = {inches ? "in" : "mm", "%", "rank", inches ? "F" : "C", "rank", "%", "index"};
     const bool bars = column == 0 || column == 3;
     const double reference = column == 1 ? 100.0 : (column == 2 || column == 4) ? 50.0 : std::nan("");
-    const QString label = areaId == "US" ? "the contiguous U.S." : QString::fromStdString(selectedAreas().empty() ? areaId : selectedAreas().front().name);
+    const QString label = areaId == "US" ? "the contiguous U.S." : QString::fromStdString(selectedAreas().empty() ? areaId : nameOf(selectedAreas()));
     historyChart->setSeries(points, comboHistory.getValue().c_str() + QString{" - "} + label, units[column], bars, reference, column == 3, (column == 2 || column == 4) ? 0.0 : 0.0, (column == 2 || column == 4) ? 100.0 : 0.0);
     int weather = 0, drought = 0;
     for (const auto& r : history) {
@@ -2576,7 +2664,7 @@ void DroughtViewer::loadDaily() {
     const int mine = ++dailyGeneration;
     const auto areas = selectedAreas();
     const std::string id = areaId;
-    const std::string name = id == "US" ? "Contiguous United States" : (areas.empty() ? id : areas.front().name);
+    const std::string name = id == "US" ? "Contiguous United States" : (areas.empty() ? id : nameOf(areas));
     std::string stateName;
     if (id.size() == 5) {   // a county: the state it is in
         for (const auto& s : *states) {
@@ -2585,8 +2673,19 @@ void DroughtViewer::loadDaily() {
             }
         }
     }
+    // one series, or for several states one each, put together by their sizes
+    std::vector<std::pair<DroughtDaily::Key, double>> parts;
     DroughtDaily::Key key;
-    if (!DroughtDaily::keyFor(id, name, stateName, key)) {
+    if (id.compare(0, 2, "S:") == 0) {
+        for (const auto& a : areas) {
+            if (DroughtDaily::keyFor(a.id, a.name, {}, key)) {
+                parts.emplace_back(key, sizeOf(a));
+            }
+        }
+    } else if (DroughtDaily::keyFor(id, name, stateName, key)) {
+        parts.emplace_back(key, 1.0);
+    }
+    if (parts.empty()) {
         dailyChart->setMessage("NOAA's daily area averages are kept for the country, the states and the forecast offices; choose one of those.");
         textDaily.setText(string{});
         return;
@@ -2603,11 +2702,32 @@ void DroughtViewer::loadDaily() {
     }
     dailyChart->setMessage("Loading the daily values (the first time of each month of the year takes a moment: its normal is made from the 30 files of 1991-2020 and kept for good)...");
     const bool fahrenheit = UIPreferences::unitsF;
-    new FutureVoid{this, [this, key, maximum, from, to, smooth, mine, name, fahrenheit] {
+    const bool several = parts.size() > 1;
+    new FutureVoid{this, [this, parts, several, maximum, from, to, smooth, mine, name, fahrenheit] {
         auto result = std::make_shared<std::vector<DroughtDaily::Point>>();
         auto error = std::make_shared<std::string>();
-        const bool ok = DroughtDaily::departures(key, maximum, from, to, smooth, *result, *error);
-        QMetaObject::invokeMethod(this, [this, ok, result, error, mine, name, maximum, smooth, fahrenheit] {
+        bool ok = true;
+        std::map<QDate, std::pair<double, double>> sum;   // day -> the departures by size, and the size that had a value
+        double whole = 0.0;
+        for (const auto& [part, size] : parts) {
+            std::vector<DroughtDaily::Point> points;
+            ok = ok && DroughtDaily::departures(part, maximum, from, to, smooth, points, *error);
+            whole += size;
+            for (const auto& p : points) {
+                sum[p.date].first += p.departure * size;
+                sum[p.date].second += size;
+            }
+        }
+        for (const auto& [date, total] : sum) {
+            if (total.second > 0.999 * whole) {   // only the days every one of them has
+                result->push_back({date, total.first / total.second});
+            }
+        }
+        if (ok && result->empty()) {
+            ok = false;
+            *error = "no daily values for this period yet";
+        }
+        QMetaObject::invokeMethod(this, [this, ok, several, result, error, mine, name, maximum, smooth, fahrenheit] {
             if (mine != dailyGeneration) {
                 return;
             }
@@ -2623,7 +2743,7 @@ void DroughtViewer::loadDaily() {
             const QString what = smooth == 1 ? "daily" : QString::number(smooth) + "-day mean of";
             dailyChart->setDays(days, QString::fromStdString(name) + ": " + what + " average " + (maximum ? "maximum" : "minimum") + " temperature, departure from the 1991-2020 normal", fahrenheit ? "\xC2\xB0" "F" : "\xC2\xB0" "C");
             textDaily.setText(string{"NOAA nClimGrid-Daily area averages (NCEI); the normal of each day is the mean of that day over 1991-2020. The last day is the one before today, "
-                                     "as far as the files have it."});
+                                     "as far as the files have it."} + (several ? "  Several states: each state's series, weighted by its size." : ""));
         }, Qt::QueuedConnection);
     }, [] {}};
 }

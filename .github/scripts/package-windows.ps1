@@ -76,6 +76,15 @@ if ($windeploy) {
         if (Test-Path (Join-Path $candidate "Qt6Core.dll")) { $qtBin = (Resolve-Path $candidate).Path; break }
     }
 }
+# MapLibre Native Qt (the offline background map): its DLLs are in the folder before the sweep below, which then finds what they need
+if ($env:MAPLIBRE_DIR) {
+    if (-not (Test-Path "$env:MAPLIBRE_DIR/bin/QMapLibre.dll")) {
+        Write-Error "MAPLIBRE_DIR is set but $env:MAPLIBRE_DIR/bin/QMapLibre.dll does not exist - refusing to ship a package whose offline map cannot load"
+        exit 1
+    }
+    Copy-Item "$env:MAPLIBRE_DIR/bin/*.dll" $distDir
+    Write-Host "==> MapLibre DLLs copied from $env:MAPLIBRE_DIR/bin"
+}
 $haveDumpbin = [bool](Get-Command dumpbin -ErrorAction SilentlyContinue)
 if (-not $haveDumpbin) {
     Write-Error "dumpbin (the MSVC tools) is not on the PATH: cannot check what the folder's DLLs need"

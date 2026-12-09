@@ -6,6 +6,7 @@
 #ifndef GFSDATA_H
 #define GFSDATA_H
 
+#include <QDateTime>
 #include <functional>
 #include <limits>
 #include <map>
@@ -168,6 +169,8 @@ public:
     // whether this run is read from the legacy files because the new ones are not there yet (the run's own date before the change of files is not "falling back": that is how it always was)
     bool fellBack(const Run& run) const;
     static bool fellBack(const std::string& sourceId, const std::string& runId);   // what was last found for that run (false when nothing was asked)
+    // the newest cycle whose run is due at `now`: its time plus what this model's runs have taken to appear (RunSchedule, learned from the server's times; the model file's lag_hours before there is any)
+    QDateTime dueCycle(const QDateTime& now) const;
     std::string indexUrl(const Run& run, int forecastHour, const std::string& file = "") const {
         auto url = fileUrl(run, forecastHour, file);
         if (source.indexOf) {
@@ -205,6 +208,8 @@ public:
     std::string fileOfWant(const Want& want) const { return fileFor(want); }   // the file kind a want is read from (for the catalogue check's lists)
 
 private:
+    // the fields as the files have them; load() then turns the winds to east and north
+    bool loadFields(const Run& run, const std::vector<Need>& needs, std::map<std::string, GfsGrid::Grid>& out, std::string& error) const;
     bool one(const Run& run, int forecastHour, const std::string& file, const std::vector<GfsGrid::IdxRecord>& index, const Want& want, GfsGrid::Grid& out, std::string& error) const;
     bool oneWhole(const Run& run, int forecastHour, const std::string& file, const Want& want, GfsGrid::Grid& out, std::string& error) const;
     std::vector<std::string> urlsFor(const Run& run, int forecastHour, const std::string& file) const;

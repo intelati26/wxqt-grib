@@ -9,6 +9,63 @@
 namespace GfsChart {
 namespace detail {
 
+namespace {
+    std::vector<GfsData::Want> upperWants(bool hrrr, const char * level) {
+        return {want("z", hrrr ? "HGT" : "hght", level), want("t", hrrr ? "TMP" : "tmpk", level), want("u", hrrr ? "UGRD" : "uwin", level), want("v", hrrr ? "VGRD" : "vwin", level)};
+    }
+    void celsius(Grids& g) {   // the temperature in degrees C for its lines (whichever the file gave)
+        if (!g.count("t")) {
+            return;
+        }
+        auto tc = g.at("t");
+        const bool kelvin = std::any_of(tc.values.begin(), tc.values.end(), [] (float v) { return v > 150.0f && v < 400.0f; });
+        for (auto& v : tc.values) {
+            v -= kelvin ? 273.15f : 0.0f;
+        }
+        g["tc"] = std::move(tc);
+    }
+    // the winds averaged to cells of about `degrees` (and once more over their neighbors): the divergence of a 3 km analysis's own winds is all small cells, at this scale it is the jet's
+    GfsGrid::Grid broad(const GfsGrid::Grid& in, double degrees) {
+        const int n = std::max(1, static_cast<int>(std::lround(degrees / in.step)));
+        GfsGrid::Grid out;
+        out.columns = in.columns / n;
+        out.rows = in.rows / n;
+        out.step = in.step * n;
+        out.lon0 = in.lon0 + 0.5 * (n - 1) * in.step;
+        out.lat0 = in.lat0 - 0.5 * (n - 1) * in.step;
+        out.values.assign(static_cast<size_t>(out.columns) * static_cast<size_t>(out.rows), std::nanf(""));
+        for (int row = 0; row < out.rows; row++) {
+            for (int col = 0; col < out.columns; col++) {
+                double sum = 0.0;
+                int count = 0;
+                for (int r = row * n; r < (row + 1) * n; r++) {
+                    for (int c = col * n; c < (col + 1) * n; c++) {
+                        if (const float v = in.at(c, r); std::isfinite(v)) {
+                            sum += v;
+                            count++;
+                        }
+                    }
+                }
+                if (2 * count >= n * n) {
+                    out.values[static_cast<size_t>(row) * static_cast<size_t>(out.columns) + static_cast<size_t>(col)] = static_cast<float>(sum / count);
+                }
+            }
+        }
+        return GfsGrid::smoothed(out, 1);
+    }
+    // divergence of those, in 1e-5 per second, on the winds' own grid again
+    GfsGrid::Grid broadDivergence(const GfsGrid::Grid& u, const GfsGrid::Grid& v) {
+        const auto coarse = GfsGrid::scaled(GfsGrid::divergence(broad(u, 0.4), broad(v, 0.4)), 1e5);
+        auto out = u;
+        for (int row = 0; row < out.rows; row++) {
+            for (int col = 0; col < out.columns; col++) {
+                out.values[static_cast<size_t>(row) * static_cast<size_t>(out.columns) + static_cast<size_t>(col)] = coarse.sample(out.lon0 + col * out.step, out.lat0 - row * out.step);
+            }
+        }
+        return out;
+    }
+}
+
 void mesoProducts(std::vector<Product>& p, const char * source) {
     struct Spec {
         const char * id;
@@ -64,7 +121,11 @@ void mesoProducts(std::vector<Product>& p, const char * source) {
         {{"fzl", "Freezing Level Height", "fzl_hght_agl", 1.0, 0.0, Quantity::Other, "Freezing level above ground (m)", 500}, height},
         {{"critical_angle", "Critical Angle", "critical_angle", 1.0, 0.0, Quantity::Other, "Critical angle (degrees; near 90 favors low level rotation)", 30}, angle},
     };
+    const bool hrrr = std::string{source} == "HRRR";   // (HRRR: only the upper-air maps of the analysis)
     for (const auto& [spec, ramp] : specs) {
+        if (hrrr) {
+            break;
+        }
         Product x;
         x.source = source;
         x.id = spec.id;
@@ -95,20 +156,14 @@ void mesoProducts(std::vector<Product>& p, const char * source) {
     // ---- the analysis's own maps, the pair SPC's mesoanalysis page leads with: the 500 mb height / temperature / wind and the sea level pressure / surface wind. Each in two looks: the chart
     // house style (shaded by the wind speed or the pressure, with a color bar), and SPC's own (lines only: black heights and pressure lines, red dashed temperature, barbs; the file's variables
     // `hght`, `tmpk`, `uwin` and `vwin` hold the levels as bands: the model's nc_levels / nc_variable rules)
-    const auto upper = [source] (const char * id, const char * label, bool spc) {
+    const auto upper = [source, hrrr] (const char * id, const char * label, bool spc) {
         Product x;
         x.source = source;
         x.id = id;
         x.label = label;
-        x.wants = {want("z", "hght", "500 mb"), want("t", "tmpk", "500 mb"), want("u", "uwin", "500 mb"), want("v", "vwin", "500 mb")};
-        x.derive = [] (Grids& g, const Context&) {   // the temperature in degrees C for its lines
-            if (g.count("t")) {
-                auto tc = g.at("t");
-                for (auto& v : tc.values) {
-                    v -= 273.15f;
-                }
-                g["tc"] = std::move(tc);
-            }
+        x.wants = upperWants(hrrr, "500 mb");
+        x.derive = [] (Grids& g, const Context&) {
+            celsius(g);
         };
         ContourSet height;
         height.key = "z";
@@ -140,14 +195,126 @@ void mesoProducts(std::vector<Product>& p, const char * source) {
         }
         return x;
     };
-    p.push_back(upper("500_ht_temp_wnd", "500mb Height, Temperature and Wind (analysis)", false));
+    if (!hrrr) {
+        p.push_back(upper("500_ht_temp_wnd", "500mb Height, Temperature and Wind (analysis)", false));
+    }
     p.push_back(upper("500_ht_temp_wnd_spc", "500mb Height, Temperature and Wind (SPC style)", true));
+    // 850 mb, laid out as SPC's page has it: black heights every 30 m, the temperature every 2 C (red above freezing, blue at and below), the wind's barbs, and its speed from 25 kt every 5 kt
+    // (SPC hatches that area: here lines, and in the house look shading too)
+    const auto low = [source, hrrr] (const char * id, const char * label, bool spc) {
+        Product x;
+        x.source = source;
+        x.id = id;
+        x.label = label;
+        x.wants = upperWants(hrrr, "850 mb");
+        x.derive = [] (Grids& g, const Context&) {
+            celsius(g);
+            if (g.count("u") && g.count("v")) {
+                g["spd"] = speedOf("u", "v")(g);
+            }
+        };
+        ContourSet height;
+        height.key = "z";
+        height.interval = 30;
+        height.title = "Height (m)";
+        height.color = QColor{30, 30, 30};
+        height.width = 1.6;
+        height.uniform = true;
+        height.smoothKm = 30;
+        ContourSet temp;
+        temp.key = "tc";
+        temp.interval = 2;
+        temp.title = "Temperature (C)";
+        temp.color = QColor{209, 54, 54};
+        temp.colorBelow = QColor{48, 84, 214};
+        temp.split = 0.5;
+        temp.dashed = true;
+        temp.uniform = true;
+        temp.smoothKm = 40;
+        ContourSet isotach;
+        isotach.key = "spd";
+        isotach.interval = 5;
+        isotach.minimum = 25;
+        isotach.title = "Wind speed (kt)";
+        isotach.color = QColor{130, 50, 175};   // (not to be taken for a height line)
+        isotach.uniform = true;
+        isotach.smoothKm = 30;
+        x.contours = {isotach, temp, height};
+        x.barbU = "u";
+        x.barbV = "v";
+        x.fill = speedOf("u", "v");
+        if (spc) {
+            x.linesOnly = true;
+            x.fillTitle = "850 mb height (m MSL, black), temperature (C) and wind (kt, lines from 25)";
+        } else {
+            x.ramp = Ramp{{{0.0, QColor{236, 236, 230}}, {24.9, QColor{236, 236, 230}}, {25.0, QColor{150, 230, 235}}, {35.0, QColor{70, 160, 240}}, {45.0, QColor{60, 190, 200}},
+                           {55.0, QColor{130, 110, 200}}, {70.0, QColor{150, 60, 220}}, {85.0, QColor{130, 20, 130}}}};
+            x.fillTitle = "850 mb wind speed, 25 kt and over";
+            x.legendStep = 10;
+        }
+        return x;
+    };
+    if (!hrrr) {
+        p.push_back(low("850_ht_temp_wnd", "850mb Height, Temperature and Wind (analysis)", false));
+    }
+    p.push_back(low("850_ht_temp_wnd_spc", "850mb Height, Temperature and Wind (SPC style)", true));
+    if (hrrr) {   // the jet, laid out as SPC's page has it: black heights every 60 m, the wind's barbs, its speed from 60 kt every 10 (SPC hatches that area: here lines), and magenta divergence from 2 every 2 (1e-5 /s) (HRRR only: the mesoanalysis files have 250 mb, not 300)
+        Product x;
+        x.source = source;
+        x.id = "300_ht_temp_wnd_spc";   // (named as the other two, so the map treats it as one of the analysis maps)
+        x.label = "300mb Height, Divergence and Wind (SPC style)";
+        x.wants = {want("z", "HGT", "300 mb"), want("u", "UGRD", "300 mb"), want("v", "VGRD", "300 mb")};
+        x.derive = [] (Grids& g, const Context&) {
+            if (g.count("u") && g.count("v")) {
+                g["spd"] = speedOf("u", "v")(g);
+                g["div"] = broadDivergence(g.at("u"), g.at("v"));
+            }
+        };
+        ContourSet height;
+        height.key = "z";
+        height.interval = 60;
+        height.title = "Height (m)";
+        height.color = QColor{30, 30, 30};
+        height.width = 1.6;
+        height.uniform = true;
+        height.smoothKm = 40;
+        ContourSet isotach;
+        isotach.key = "spd";
+        isotach.interval = 10;
+        isotach.minimum = 60;
+        isotach.title = "Wind speed (kt)";
+        isotach.color = QColor{60, 120, 210};
+        isotach.uniform = true;
+        isotach.smoothKm = 40;
+        ContourSet spread;
+        spread.key = "div";
+        spread.interval = 2;
+        spread.minimum = 2;
+        spread.title = "Divergence (1e-5 /s)";
+        spread.color = QColor{225, 40, 215};
+        spread.width = 1.6;
+        spread.uniform = true;
+        spread.smoothKm = 40;
+        x.contours = {isotach, spread, height};
+        x.barbU = "u";
+        x.barbV = "v";
+        x.fill = speedOf("u", "v");
+        x.linesOnly = true;
+        x.fillTitle = "300 mb height (m MSL, black), divergence (1e-5 /s, magenta) and wind (kt, blue lines from 60)";
+        p.push_back(x);
+    }
     const auto surface = [source] (const char * id, const char * label, bool spc) {
         Product x;
         x.source = source;
         x.id = id;
         x.label = label;
-        x.wants = {want("p", "pres_msl", ""), want("u", "uwin_10m", ""), want("v", "vwin_10m", "")};
+        const bool mixed = spc && std::string{source} == "SFCOA";
+        x.wants = {want("u", "uwin_10m", ""), want("v", "vwin_10m", "")};
+        if (mixed) {
+            x.extras = {{"HRRR", GfsData::Want{"p", "MSLMA", "mean sea level", "", "", ""}, "HRRR sea level pressure"}};
+        } else {
+            x.wants.push_back(want("p", "pres_msl", ""));
+        }
         auto isobars = pressure();
         isobars.smoothKm = 20;
         x.contours = {isobars};
@@ -165,8 +332,11 @@ void mesoProducts(std::vector<Product>& p, const char * source) {
         }
         return x;
     };
+    if (hrrr) {
+        return;
+    }
     p.push_back(surface("pmsl_wnd", "Sea Level Pressure and Surface Wind (analysis)", false));
-    p.push_back(surface("pmsl_wnd_spc", "Sea Level Pressure and Surface Wind (SPC style)", true));
+    p.push_back(surface("pmsl_wnd_spc", std::string{source} == "SFCOA" ? "Surface Wind (SFCOA) and Sea Level Pressure (HRRR), SPC style" : "Sea Level Pressure and Surface Wind (SPC style)", true));
 }
 
 }  // namespace detail

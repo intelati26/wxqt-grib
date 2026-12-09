@@ -143,7 +143,7 @@ public:
     string path() const override { return "Tropical/Ensemble tracks: GEFS, ECMWF and DeepMind, every member (spaghetti)"; }
     string source() const override { return "NOAA / NHC ATCF (GEFS), ECMWF open data (CC BY 4.0), Google DeepMind Weather Lab. " + EnsembleStyle::deepMindCredit(); }
     string tip() const override { return "All the members of GEFS, the ECMWF IFS and AIFS ensembles and DeepMind's FNV3 / WeatherNext 3, for every system they track (named or not), colored by model, forecast hour or wind. Hover a line for the member and hour; click a storm of the Atlantic or Pacific for its screen"; }
-    int order() const override { return 73; }
+    int order() const override { return 48; }   // over areas, lines and warnings; under the storm reports and the station marks
     int refreshSeconds() const override { return 3600; }
     void refresh(MapHost&) override;
     void paint(QPainter&, MapHost&) override;

@@ -167,7 +167,7 @@ void refsProducts(std::vector<Product>& p) {
         };
         x.fill = [] (const Grids& g) { return pick(g, "base"); };
         x.ramp = above(names[0]);
-        const char * layerNames[5] = {"REFS member 1 (control)", "REFS member 2", "REFS member 3", "REFS member 4", "REFS member 5"};
+        const char * layerNames[5] = {"REFS member 1", "REFS member 2", "REFS member 3", "REFS member 4", "REFS member 5"};
         for (int m = 1; m <= 5; m++) {
             x.layers.push_back({"r" + std::to_string(m), layerNames[m - 1]});
             x.overlays.push_back({"r" + std::to_string(m), above(names[m - 1])});
@@ -199,7 +199,7 @@ void refsProducts(std::vector<Product>& p) {
         };
         x.fill = [] (const Grids& g) { return pick(g, "base"); };
         x.ramp = above(names[0]);
-        const char * layerNames[7] = {"REFS member 1 (control)", "REFS member 2", "REFS member 3", "REFS member 4", "REFS member 5", "MPAS-HT (NSSL)", "MPAS-RN (NSSL)"};
+        const char * layerNames[7] = {"REFS member 1", "REFS member 2", "REFS member 3", "REFS member 4", "REFS member 5", "MPAS-HT (NSSL)", "MPAS-RN (NSSL)"};
         for (int m = 1; m <= 7; m++) {
             x.layers.push_back({"r" + std::to_string(m), layerNames[m - 1]});
             x.overlays.push_back({"r" + std::to_string(m), above(names[m - 1])});
@@ -270,7 +270,7 @@ void refsProducts(std::vector<Product>& p) {
         x.extras = {{"HRRR", GfsData::Want{"r6", "REFC", "entire atmosphere", "", "", ""}, "HRRR", 0}, {"HRRR", GfsData::Want{"r7", "REFC", "entire atmosphere", "", "", ""}, "", 6},
                     {"HRRR", GfsData::Want{"r8", "REFC", "entire atmosphere", "", "", ""}, "", 12}, {"MPAS-HT", GfsData::Want{"r9", "REFC", "entire atmosphere", "", "", ""}, "MPAS-HT", 0},
                     {"MPAS-RN", GfsData::Want{"r10", "REFC", "entire atmosphere", "", "", ""}, "MPAS-RN", 0},
-                    {"REFS", GfsData::Want{"r11", "REFC", "entire atmosphere (considered as a single layer)", "", "", "m001"}, "", 1},   // the control (member 1) of the REFS runs 6 and 12 hours older
+                    {"REFS", GfsData::Want{"r11", "REFC", "entire atmosphere (considered as a single layer)", "", "", "m001"}, "", 1},   // member 1 of the REFS runs 6 and 12 hours older (a perturbed member: the control is the deterministic RRFS)
                     {"REFS", GfsData::Want{"r12", "REFC", "entire atmosphere (considered as a single layer)", "", "", "m001"}, "", 2}};
         const char * names[12] = {"#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#4c4c4c", "#7f7f7f", "#b3b3b3", "#e377c2", "#17becf", "#4cd3ff", "#b3ecff"};
         const auto above = [] (const char * color) {
@@ -281,7 +281,7 @@ void refsProducts(std::vector<Product>& p) {
         x.derive = paintballChance;
         x.fill = [] (const Grids& g) { return pick(g, "base"); };
         x.ramp = above(names[0]);
-        const char * layerNames[12] = {"REFS member 1 (control)", "REFS member 2", "REFS member 3", "REFS member 4", "REFS member 5", "HRRR", "HRRR -6h", "HRRR -12h", "MPAS-HT (NSSL)", "MPAS-RN (NSSL)", "REFS control -6h", "REFS control -12h"};
+        const char * layerNames[12] = {"REFS member 1", "REFS member 2", "REFS member 3", "REFS member 4", "REFS member 5", "HRRR", "HRRR -6h", "HRRR -12h", "MPAS-HT (NSSL)", "MPAS-RN (NSSL)", "REFS member 1 -6h", "REFS member 1 -12h"};
         for (int m = 1; m <= 12; m++) {
             x.layers.push_back({"r" + std::to_string(m), layerNames[m - 1]});
         }

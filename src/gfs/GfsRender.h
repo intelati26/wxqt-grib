@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include <QByteArray>
+#include <QImage>
 #include <QString>
 #include <QtGlobal>
 #include "gfs/CatalogCheck.h"
@@ -75,6 +76,8 @@ namespace GfsRender {
         Kind kind{Kind::None};
         std::vector<int> hours;
         int hoursBack{0};
+        // called on the drawing thread with the finished picture, before it is made into PNG bytes: the screen can show it at once (the encode is the slowest step after the drawing)
+        std::function<void(const QImage&)> imageReady;
         std::string otherRun;     // Difference: that model's run ("yyyyMMddHH") when it is a particular one; "" the run of the nearest time at or before this chart's
         std::string otherModel;   // Difference: this chart (the model drawn) minus the same chart of this model at the same valid time
         bool standardDeviations{false};   // an anomaly chart in standard deviations (GfsChart::withStandardDeviations)

@@ -85,6 +85,7 @@ public:
     void chooseChart(const string& id);   // as the chart picker does: this chart on the main tile
     string tileCaptions() const;           // what the other tiles say they show (a development aid)
     void saveHighRes();   // the chart on view (or the part in view) drawn again at a larger size, then the usual save dialog
+    void saveHighResTiles(int totalWidth, const string& box, const QString& devOut);
     string chartListing() const;   // every chart of the model, one line each: id, group, label (for checking how the picker is organized)
     void showModelPicker();    // the models in groups (global, regional, convection allowing, ensembles, waves ...)
     void showSectorPicker();   // the same, for the areas   // the grouped chart picker (the models drawn from GRIB)
@@ -108,6 +109,7 @@ private:
     struct Frame {
         QByteArray bytes;
         std::shared_ptr<GfsChart::Probe> probe;
+        QImage picture;   // a frame shown before its bytes were made: the picture itself (bytes empty until the PNG is done)
     };
     string frameKey(int hour) const;
     bool hourReady(int hour) const;   // the chart of every tile for that hour is drawn (a tile that cannot draw it does not hold the others back)
@@ -129,10 +131,12 @@ private:
         GfsRender::Variant variant;
         bool ok{true};
         string why;
+        bool latestIfMissing{false};   // a deterministic model beside the main one: without a run of that time, its newest run at the same valid time
     };
     enum class TilesShow { Charts, Models, Runs, Members, ModelsByTime, Parts, Deterministic, Seasonal, Difference };
     int tileCount() const;                       // the tiles besides the first: 0, 1, 2 or 3
     TilesShow tilesShow() const;
+    std::set<string> fromLatestRun;   // the tile frames (job keys) drawn from a model's newest run instead
     string domainOfferedFor;   // the local model whose own area was chosen for the person (once)
     static const std::vector<string>& partsOfPool();
     static string partnerChart(const string& pooled, const string& model);   // the chart of a deterministic model that goes with a pooled ENS-ALL chart ("" when there is none)
@@ -156,7 +160,7 @@ private:
     void changeTile(int index);
     void chooseTileBarbs(int index);   // the pane's own Barbs button: the main chart's, none, or a set
     void pickFromTiles(int source, double fx, double fy);
-    QByteArray compositePicture(const std::vector<QByteArray>& drawnAgain = {}) const;
+    QByteArray compositePicture(const std::vector<QByteArray>& drawnAgain = {}, int cellWidth = 900) const;
     QDateTime runTime(const string& run) const;
     ComboBox comboTiles, comboTilesShow;
     std::vector<string> memberLabels;     // what comboMember lists, by memberValues

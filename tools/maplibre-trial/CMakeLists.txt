@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.19)
+project(t CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(Qt6 REQUIRED COMPONENTS Gui OpenGL)
+find_package(QMapLibre REQUIRED COMPONENTS Core)
+add_executable(t main.cpp)
+target_link_libraries(t Qt6::Gui Qt6::OpenGL QMapLibre::Core)
