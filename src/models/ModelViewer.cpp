@@ -2274,14 +2274,17 @@ void ModelViewer::reload() {
         auto probe = std::make_shared<GfsChart::Probe>();
         // the picture is shown as soon as it is drawn; the PNG made from it (the frame kept for play, saves and the other screens) follows on the same thread without holding it up
         auto shownEarly = std::make_shared<bool>(false);
-        shownVariant.imageReady = [this, mine, probe, shownEarly] (const QImage& picture) {
-            QMetaObject::invokeMethod(this, [this, mine, probe, shownEarly, picture] {
-                if (mine == drawing) {
+        // (this runs on the drawing thread, which a closed screen does not wait for: the screen may be gone by now, so the call goes to the application, and the screen is looked for there, on its own
+        // thread, through a QPointer; invokeMethod(this, ...) from here read a screen that had been deleted: the crash of 9 Dec 2026 on closing the screen with a chart being drawn)
+        QPointer<ModelViewer> self{this};
+        shownVariant.imageReady = [self, mine, probe, shownEarly] (const QImage& picture) {
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [self, mine, probe, shownEarly, picture] {
+                if (self && mine == self->drawing) {
                     *shownEarly = true;
                     Frame early;
                     early.probe = probe;
                     early.picture = picture;
-                    showFrame(early);
+                    self->showFrame(early);
                 }
             }, Qt::QueuedConnection);
         };
