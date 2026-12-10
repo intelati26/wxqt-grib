@@ -6,6 +6,7 @@
 // The GFS charts: the upper air, the surface, the tropical set, the anomalies, the precipitation (by period, by type, by rate) and the quick one-record ones. Other models that read like the GFS are
 // cloned from these (GfsProductsClones.cpp).
 #include "gfs/GfsChartInternal.h"
+#include "gfs/ChartHours.h"
 #include <QTimeZone>
 #include "cfs/UtilityCfs.h"
 #include "gfs/GfsClimate.h"
@@ -684,6 +685,64 @@ for (const auto& [id, period] : {std::pair{"precip_p01", 1}, {"precip_p03", 3}, 
     x.fillTitle = "Snow depth change";
     x.quantity = Quantity::Centimeters;
     x.legendStep = 0.0;
+    p.push_back(x);
+}
+// Snowfall as the snow depth's increases: over each step of the model in the period, the depth's rise added up and its fall left out (melting and settling do not take away snow that fell),
+// for periods of 3, 6, 12 and 24 hours ending at the hour, and since the start of the run. Made of the depth alone, so every model with a snow depth has it (the copies to the ensembles are
+// of their mean depth).
+for (const auto& [id, period] : {std::pair{"snowdepth_pos_p03", 3}, {"snowdepth_pos_p06", 6}, {"snowdepth_pos_p12", 12}, {"snowdepth_pos_p24", 24}, {"snowdepth_pos_ptot", 0}}) {
+    Product x;
+    x.id = id;
+    x.label = period == 0 ? "Snowfall, Snow Depth Rises since the Start" : "Snowfall every " + std::to_string(period) + " hour" + (period == 1 ? "" : "s") + ", Snow Depth Rises";
+    // the model's hours from the start of the period to the hour; none when the period does not start on one of them (a 3 hour period where the model is 6 hourly: it would be 6 hours)
+    const auto steps = [period] (const std::string& model, int hour) {
+        auto hours = ChartHours::modelHours(model, 0);
+        const int from = period == 0 ? 0 : hour - period;
+        std::vector<int> out;
+        for (const int h : hours) {
+            if (h >= from && h <= hour) {
+                out.push_back(h);
+            }
+        }
+        if (out.size() < 2 || out.front() != from || out.back() != hour) {
+            return std::vector<int>{};
+        }
+        return out;
+    };
+    x.needsOfModel = [steps] (const std::string& model, int hour) {
+        std::vector<GfsData::Need> needs;
+        const auto at = steps(model, hour);
+        for (size_t i = 0; i < at.size(); i++) {
+            needs.push_back({at[i], {"sd" + std::to_string(i), "SNOD", "surface", ""}});
+        }
+        return needs;
+    };
+    x.derive = [] (Grids& g, const Context&) {
+        if (!g.count("sd0") || !g.count("sd1")) {
+            return;
+        }
+        auto fallen = g["sd0"];
+        std::fill(fallen.values.begin(), fallen.values.end(), 0.0f);
+        for (int i = 1; g.count("sd" + std::to_string(i)); i++) {
+            const auto& before = g["sd" + std::to_string(i - 1)];
+            const auto& after = g["sd" + std::to_string(i)];
+            if (after.values.size() != fallen.values.size() || before.values.size() != fallen.values.size()) {
+                continue;
+            }
+            for (size_t k = 0; k < fallen.values.size(); k++) {
+                fallen.values[k] += std::max(0.0f, after.values[k] - before.values[k]);   // (a missing value on either side stays missing)
+            }
+        }
+        g["snowfall"] = GfsGrid::scaled(fallen, 100.0);   // meters -> centimeters
+    };
+    x.fill = [] (const Grids& g) { return pick(g, "snowfall"); };
+    x.ramp = snowfall();
+    x.quantity = Quantity::Centimeters;
+    x.legendStep = 0.0;
+    x.periodHours = period;
+    x.fillTitleFor = [period] (int hour) {
+        return period == 0 ? "Snowfall (the snow depth's rises), hours 0-" + std::to_string(hour) : "Snowfall (the snow depth's rises), the " + std::to_string(period) + " hours to hour " + std::to_string(hour);
+    };
     p.push_back(x);
 }
 // sea level pressure with thickness lines (the rain / snow edge) over a precipitation fill

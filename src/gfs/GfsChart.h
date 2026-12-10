@@ -136,6 +136,8 @@ namespace GfsChart {
         // the records to fetch, by forecast hour (default: wants, at the hour shown)
         std::vector<GfsData::Want> wants;
         std::function<std::vector<GfsData::Need>(int hour)> needs;
+        // the same, for a chart that needs the model's own forecast hours (each step of a period): given the model (the chart's source, or the model it is copied to). `needs` wins when both are set
+        std::function<std::vector<GfsData::Need>(const std::string& model, int hour)> needsOfModel;
         // what to ask for when the run does not have `needs` (a 6 hour amount that ends between the hours the blend makes them: the 1 hour amounts, added up); empty: nothing else to try
         std::function<std::vector<GfsData::Need>(int hour)> fallbackNeeds;
         std::function<void(Grids&, const Context&)> derive;   // adds grids made from the fetched ones

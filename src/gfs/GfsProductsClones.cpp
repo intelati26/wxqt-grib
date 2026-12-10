@@ -34,10 +34,12 @@ const auto adapt = [] (const Product& gfs, const char * model, bool specific, bo
             x.fillTitle.replace(at, was.size(), "from the CFS normal (1999-2010)");
         }
     }
-    x.needs = [gfs, specific, pieces] (int hour) {
+    const std::string modelId = model;
+    x.needsOfModel = nullptr;   // (the wrapper below asks the GFS chart's own for this model's hours)
+    x.needs = [gfs, specific, pieces, modelId] (int hour) {
         std::vector<GfsData::Need> out;
         int end = -1, start = 0;
-        for (auto need : GfsChart::needs(gfs, hour)) {
+        for (auto need : gfs.needs || !gfs.needsOfModel ? GfsChart::needs(gfs, hour) : gfs.needsOfModel(modelId, hour)) {
             if (pieces && need.want.variable == "APCP") {   // the running total is not in the file: its pieces are taken below
                 (need.want.key == "a0" ? start : end) = need.hour;
                 continue;

@@ -732,6 +732,9 @@ std::vector<GfsData::Need> needs(const Product& product, int hour) {
     if (product.needs) {
         return product.needs(hour);
     }
+    if (product.needsOfModel) {
+        return product.needsOfModel(product.source, hour);
+    }
     std::vector<GfsData::Need> list;
     for (const auto& w : product.wants) {
         list.push_back({hour, w});
@@ -1516,8 +1519,8 @@ std::vector<OverlayChoice> overlayChoices(const std::string& source) {
 
 std::vector<MemberChoice> memberChoices(const Product& product, const std::string& runId) {
     std::vector<GfsData::Want> wanted = product.wants;
-    if (product.needs) {
-        for (const auto& need : product.needs(12)) {
+    if (product.needs || product.needsOfModel) {
+        for (const auto& need : needs(product, 12)) {
             wanted.push_back(need.want);
         }
     }
