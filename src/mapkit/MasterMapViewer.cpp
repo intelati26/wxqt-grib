@@ -754,8 +754,12 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
             std::fprintf(stderr, "maptimes: dragging\n");
             send(QEvent::MouseButtonPress, middle, Qt::LeftButton, Qt::LeftButton);
             for (int i = 1; i <= 20; i++) {
+                QElapsedTimer step;
+                step.start();
                 send(QEvent::MouseMove, middle + QPointF{i * 8.0, i * 3.0}, Qt::NoButton, Qt::LeftButton);
+                const auto moved = step.elapsed();
                 widget->repaint();
+                std::fprintf(stderr, "maptimes: drag step %lld ms (the move %lld ms)\n", step.elapsed(), moved);
             }
             send(QEvent::MouseButtonRelease, middle + QPointF{160.0, 60.0}, Qt::LeftButton, Qt::NoButton);
             std::fprintf(stderr, "maptimes: wheel\n");
@@ -4425,30 +4429,60 @@ void MasterMapViewer::paintMapCopy(QPainter& painter) {
             painter.restore();
         }
     }
-    // the coastlines and borders of the world's tropics and mid-latitudes
-    painter.setPen(QPen{QColor{110, 125, 145}, 1.0 * px});
-    painter.setBrush(Qt::NoBrush);
+    // the coastlines and borders of the world's tropics and mid-latitudes: made once as lines of longitude and Mercator latitude, which the view's pan and zoom put on the screen
+    // (making the lines from the points again for each painting took 35-40 ms of it)
     const bool bordersThere = std::any_of(layers.begin(), layers.end(), [this] (const auto& layer) { return drawn(*layer) && layer->drawsBorders(); });
-    for (const auto& line : Coast::borders()) {
-        if (bordersThere) {
-            break;
-        }
-        QPainterPath path;
-        bool started = false;
-        double lastLon = 0.0;
-        for (const auto& [lon, lat] : line) {
-            const auto p = t(lat, lon);
-            if (p.x() < -1500.0 || p.x() > 1500.0 || p.y() < -1250.0 || p.y() > 1750.0) {
-                started = false;
-                continue;
+    if (!bordersThere) {
+        struct Piece {
+            QPainterPath path;
+            QRectF bounds;
+        };
+        static const std::vector<Piece> pieces = [] {
+            std::vector<Piece> made;
+            for (const auto& line : Coast::borders()) {
+                QPainterPath path;
+                bool started = false;
+                double lastLon = 0.0;
+                const auto keep = [&] {
+                    if (path.elementCount() > 1) {
+                        made.push_back({path, path.boundingRect()});
+                    }
+                    path = QPainterPath{};
+                };
+                for (const auto& [lon, lat] : line) {
+                    // a ring that is closed along the date line (Antarctica, Russia's Arctic coast) is not a coast: that edge shows as a spoke to the pole on a polar map
+                    const bool dateLine = (std::abs(lon) >= 179.99 && std::abs(lastLon) >= 179.99 && (lon * lastLon > 0.0)) || std::abs(lon - lastLon) > 180.0;   // (or a coast that crosses it)
+                    const QPointF p{lon, MapView::mercator(std::clamp(static_cast<double>(lat), -85.0, 85.0))};
+                    if (started && !dateLine) {
+                        path.lineTo(p);
+                    } else {
+                        keep();
+                        path.moveTo(p);
+                    }
+                    started = true;
+                    lastLon = lon;
+                }
+                keep();
             }
-            // a ring that is closed along the date line (Antarctica, Russia's Arctic coast) is not a coast: that edge shows as a spoke to the pole on a polar map
-            const bool dateLine = (std::abs(lon) >= 179.99 && std::abs(lastLon) >= 179.99 && (lon * lastLon > 0.0)) || std::abs(lon - lastLon) > 180.0;   // (or a coast that crosses it)
-            started && !dateLine ? path.lineTo(p) : path.moveTo(p);
-            started = true;
-            lastLon = lon;
+            return made;
+        }();
+        const QTransform onScreen{t.ax * t.zoom, 0.0, 0.0, t.ay * t.zoom, t.bx * t.zoom + t.xPos, t.by * t.zoom + t.yPos};
+        const QRectF window{-500.0, -250.0, 1000.0, 1000.0 * mapView->pixelHeight() / std::max(1, mapView->pixelWidth())};
+        const QRectF seen = onScreen.inverted().mapRect(window).adjusted(-0.5, -0.5, 0.5, 0.5);
+        // a cosmetic pen (its width in the device's own pixels, whatever the transform) is drawn far faster than a pen of a width in map units; it is given the width
+        // the line had, one screen pixel, in the device's pixels (two on a doubled screen, more in a large export)
+        QPen pen{QColor{110, 125, 145}, 1.0 * px * std::sqrt(std::abs(painter.deviceTransform().determinant()))};
+        pen.setCosmetic(true);
+        painter.save();
+        painter.setTransform(onScreen, true);
+        painter.setPen(pen);
+        painter.setBrush(Qt::NoBrush);
+        for (const auto& piece : pieces) {
+            if (piece.bounds.adjusted(-0.01, -0.01, 0.01, 0.01).intersects(seen)) {   // (widened: a line along a parallel or meridian has no height or width)
+                painter.drawPath(piece.path);
+            }
         }
-        painter.drawPath(path);
+        painter.restore();
     }
     for (auto& layer : layers) {
         if (drawn(*layer) && !layer->underCoast()) {

@@ -842,40 +842,120 @@ std::vector<Extreme> extremes(const Grid& g, double radius, double west, double 
     const int reach = std::max(1, static_cast<int>(std::lround(radius / g.step)));
     const int firstRow = std::max(reach, static_cast<int>(std::ceil((g.lat0 - north) / g.step)));
     const int lastRow = std::min(g.rows - 1 - reach, static_cast<int>(std::floor((g.lat0 - south) / g.step)));
-    for (int row = firstRow; row <= lastRow; row++) {
-        const double lat = g.lat0 - row * g.step;
-        for (int col = 0; col < g.columns; col++) {
-            const double lon = wrap(g.lon0 + col * g.step, west);
-            if (lon > east) {
-                continue;
-            }
-            const float value = g.at(col, row);
-            if (std::isnan(value)) {
-                continue;
-            }
-            bool high = true, low = true;
-            for (int dr = -reach; dr <= reach && (high || low); dr++) {
-                for (int dc = -reach; dc <= reach; dc++) {
-                    int c = col + dc;
-                    if (c < 0 || c >= g.columns) {
-                        if (!g.global()) {
-                            continue;
-                        }
-                        c = (c + g.columns) % g.columns;
-                    }
-                    if (dr == 0 && dc == 0) {
+    if (firstRow > lastRow || g.columns < 1) {
+        return found;
+    }
+    // a place is a high when it is above everything within `reach` cells (a missing value counts as above it), a low when below everything
+    const auto exact = [&g, reach] (int col, int row, float value, bool& high, bool& low) {
+        high = true;
+        low = true;
+        for (int dr = -reach; dr <= reach && (high || low); dr++) {
+            for (int dc = -reach; dc <= reach && (high || low); dc++) {
+                int c = col + dc;
+                if (c < 0 || c >= g.columns) {
+                    if (!g.global()) {
                         continue;
                     }
-                    const float other = g.at(c, row + dr);
-                    high = high && value > other;
-                    low = low && value < other;
+                    c = (c + g.columns) % g.columns;
+                }
+                if (dr == 0 && dc == 0) {
+                    continue;
+                }
+                const float other = g.at(c, row + dr);
+                high = high && value > other;
+                low = low && value < other;
+            }
+        }
+    };
+    // Looking at the whole square round every place took seconds (a square 267 cells wide on a 3 km chart): the largest and the smallest value of each square are found first, by a sliding
+    // window along the rows and then down the columns, and only a place that is its square's largest or smallest is looked at closely (the same answer, a few places looked at)
+    const bool wraps = g.global() && 2 * reach + 1 < g.columns;
+    if (g.global() && !wraps) {   // (a square wider than the world: the close look at every place)
+        for (int row = firstRow; row <= lastRow; row++) {
+            for (int col = 0; col < g.columns; col++) {
+                const double lon = wrap(g.lon0 + col * g.step, west);
+                const float value = g.at(col, row);
+                bool high = false, low = false;
+                if (lon <= east && !std::isnan(value)) {
+                    exact(col, row, value, high, low);
+                }
+                if (high || low) {
+                    found.push_back({lon, g.lat0 - row * g.step, value, high});
                 }
             }
+        }
+        return found;
+    }
+    constexpr float above = std::numeric_limits<float>::infinity();
+    const int top = firstRow - reach, bottom = lastRow + reach, rows = bottom - top + 1, columns = g.columns;
+    // the largest and smallest along each row, within reach of each column (a missing value: above for the largest, below for the smallest, so that no place next to one is taken)
+    std::vector<float> rowMax(static_cast<size_t>(rows) * columns), rowMin(rowMax.size());
+    std::vector<int> queue(static_cast<size_t>(std::max(columns, rows) + 2 * reach + 2));
+    const auto slide = [&queue] (int count, int width, const auto& valueAt, bool largest, const auto& put) {
+        // the extreme of each window of `width` (centred) over positions 0 .. count-1 of valueAt(-half .. count-1+half), by a queue of the positions still able to be an extreme
+        const int half = width / 2;
+        int head = 0, tail = 0;
+        for (int i = -half; i < count + half; i++) {
+            const float v = valueAt(i);
+            while (tail > head && (largest ? valueAt(queue[static_cast<size_t>(tail - 1)]) <= v : valueAt(queue[static_cast<size_t>(tail - 1)]) >= v)) {
+                tail--;
+            }
+            queue[static_cast<size_t>(tail++)] = i;
+            const int centre = i - half;
+            if (centre >= 0) {
+                while (queue[static_cast<size_t>(head)] < centre - half) {
+                    head++;
+                }
+                put(centre, valueAt(queue[static_cast<size_t>(head)]));
+            }
+        }
+    };
+    for (int r = 0; r < rows; r++) {
+        const int row = top + r;
+        for (const bool largest : {true, false}) {
+            const float outside = largest ? -above : above;   // (beyond the edge of a regional grid: nothing, as the close look skips it)
+            const auto valueAt = [&] (int c) {
+                if (c < 0 || c >= columns) {
+                    if (!wraps) {
+                        return outside;
+                    }
+                    c = (c + columns) % columns;
+                }
+                const float v = g.at(c, row);
+                return std::isnan(v) ? (largest ? above : -above) : v;
+            };
+            auto& out = largest ? rowMax : rowMin;
+            slide(columns, 2 * reach + 1, valueAt, largest, [&] (int c, float v) { out[static_cast<size_t>(r) * columns + c] = v; });
+        }
+    }
+    std::vector<float> squareMax(static_cast<size_t>(lastRow - firstRow + 1)), squareMin(squareMax.size());
+    for (int col = 0; col < columns; col++) {
+        const double lon = wrap(g.lon0 + col * g.step, west);
+        if (lon > east) {
+            continue;
+        }
+        for (const bool largest : {true, false}) {
+            const auto& in = largest ? rowMax : rowMin;
+            // rows firstRow .. lastRow are the windows' centres: r = reach .. rows - 1 - reach of the band read
+            const auto valueAt = [&] (int i) { return in[static_cast<size_t>(i + reach) * columns + col]; };
+            auto& out = largest ? squareMax : squareMin;
+            slide(lastRow - firstRow + 1, 2 * reach + 1, valueAt, largest, [&] (int i, float v) { out[static_cast<size_t>(i)] = v; });
+        }
+        for (int row = firstRow; row <= lastRow; row++) {
+            const float value = g.at(col, row);
+            const size_t i = static_cast<size_t>(row - firstRow);
+            if (std::isnan(value) || (value < squareMax[i] && value > squareMin[i])) {
+                continue;
+            }
+            bool high = false, low = false;
+            exact(col, row, value, high, low);
             if (high || low) {
-                found.push_back({lon, lat, value, high});
+                found.push_back({lon, g.lat0 - row * g.step, value, high});
             }
         }
     }
+    // in the order the close look over every place gave (row by row, west to east)
+    std::stable_sort(found.begin(), found.end(), [] (const Extreme& a, const Extreme& b) { return a.lat > b.lat; });
     return found;
 }
 }
