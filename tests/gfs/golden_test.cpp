@@ -240,7 +240,7 @@ std::vector<Case> cases() {
     }
     {   // the sets of a paintball, each in its color, the key of their names where the color bar would be; r4 is not in the grids, as when its layer is taken out
         auto p = basic("paintball_sets", above40(QColor{20, 20, 20}), "base");
-        p.layers = {{"r1", "REFS member 1 (control)"}, {"r2", "REFS member 2"}, {"r3", "REFS member 3"}, {"r4", "REFS member 4"}};
+        p.layers = {{"r1", "REFS member 1"}, {"r2", "REFS member 2"}, {"r3", "REFS member 3"}, {"r4", "REFS member 4"}};
         p.overlays.push_back({"r1", above40(QColor{31, 119, 180})});
         p.overlays.push_back({"r2", above40(QColor{214, 39, 40})});
         p.overlays.push_back({"r3", above40(QColor{44, 160, 44})});
