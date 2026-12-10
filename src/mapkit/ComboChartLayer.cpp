@@ -208,14 +208,23 @@ vector<long> ComboChartLayer::times() const {
     return {all.begin(), all.end()};
 }
 
-vector<long> ComboChartLayer::readyTimes() const {
-    std::set<long> all;
+vector<long> ComboChartLayer::readyTimes() const {   // a time is ready when every part that has it has drawn it (one part's frames do not make the picture)
+    std::map<long, std::pair<int, int>> count;   // time -> parts that have it, parts that have drawn it
     for (const auto& part : parts) {
+        for (const long t : part->times()) {
+            count[t].first++;
+        }
         for (const long t : part->readyTimes()) {
-            all.insert(t);
+            count[t].second++;
         }
     }
-    return {all.begin(), all.end()};
+    vector<long> out;
+    for (const auto& [t, c] : count) {
+        if (c.first > 0 && c.second >= c.first) {
+            out.push_back(t);
+        }
+    }
+    return out;
 }
 
 void ComboChartLayer::showTime(long seconds, MapHost& host) {

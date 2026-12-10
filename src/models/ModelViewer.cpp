@@ -808,16 +808,18 @@ void ModelViewer::moveForward() {
 }
 
 bool ModelViewer::hourReady(int hour) const {
+    int drawn = 0;
     for (int spec = 0; spec <= tileCount(); spec++) {
         const auto job = makeJob(spec, hour, false);
-        if (!job.ok || failedAhead.count(job.key)) {
+        if (!job.ok || failedAhead.count(job.key)) {   // (a tile that cannot draw the hour does not hold the others back)
             continue;
         }
         if (!frames.count(job.key)) {
             return false;
         }
+        drawn++;
     }
-    return true;
+    return drawn > 0;   // (an hour no tile could draw is not ready: the bar does not mark it, and play goes past it)
 }
 
 string ModelViewer::frameKey(int hour) const {
@@ -2234,6 +2236,7 @@ void ModelViewer::reload() {
         strip->setCurrent(static_cast<int>(comboboxTime.getIndex()));
     }
     objectModel.writePrefs();
+    refreshLoaded();   // the bar of drawn hours is of what is asked for now (another chart, run or area has its own frames: until this, it showed the last one's)
     const auto shownIndex = comboboxTime.getIndex();
     setTitle(objectModel.model + " - " + sectorLabel(objectModel.sector) + (shownIndex >= 0 && static_cast<size_t>(shownIndex) < objectModel.times.size() ? " " + objectModel.times[static_cast<size_t>(shownIndex)] : string{}) +
              (runSwappedFrom.empty() ? string{} : "  (shown from the " + objectModel.run + " run: the " + runSwappedFrom + " run does not have this chart)"));

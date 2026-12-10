@@ -1859,12 +1859,31 @@ void MasterMapViewer::updateTimeline() {
         return;
     }
     const bool forecasts = forecastsOnly() || modelOwnsTime();
+    // a time is ready when every layer that draws frames (a model chart) and has that time has drawn it: one layer's frames do not make the picture (a chart just changed has none yet)
+    std::map<long, std::pair<int, int>> count;   // time -> such layers that have it, those that have drawn it
     std::set<long> ready;
     for (const auto& layer : layers) {
         if (layer->enabled() && layer->timeAware()) {
-            for (const long t : layer->readyTimes()) {
-                ready.insert(t);
+            if (layer->tracksReady()) {
+                for (const long t : layer->times()) {
+                    count[t].first++;
+                }
+                for (const long t : layer->readyTimes()) {
+                    count[t].second++;
+                }
+            } else {
+                for (const long t : layer->readyTimes()) {   // (a layer of read frames: its own say)
+                    ready.insert(t);
+                }
             }
+        }
+    }
+    for (const auto& [t, c] : count) {
+        if (c.second >= c.first) {
+            ready.insert(t);
+        }
+        if (c.second < c.first) {
+            ready.erase(t);
         }
     }
     strip->names.clear();

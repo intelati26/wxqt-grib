@@ -37,6 +37,7 @@ public:
     bool forecast() const override { return true; }
     vector<long> times() const override;
     vector<long> readyTimes() const override;
+    bool tracksReady() const override { return true; }
     void showTime(long seconds, MapHost&) override;
     string timeText() const override;
     void setAsOf(const QDateTime& utc, MapHost&) override;
