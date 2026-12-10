@@ -70,6 +70,7 @@
 #include <QDir>
 #include <QStandardPaths>
 #include "gfs/GfsRender.h"
+#include "gfs/ChartBench.h"
 #include "gfs/Hdf5Range.h"
 #include "tropical/PhaseViewer.h"
 #include "misc/AhdViewer.h"
@@ -374,6 +375,21 @@ int main(int argc, char * argv[]) {
                 }
                 fprintf(stderr, "MAGCHART %s %s F%d %s %s\n", parts.value(1).toUtf8().constData(), parts.value(2).toUtf8().constData(), parts.value(3).toInt(), saved ? "ok" : "FAILED", error.c_str());
                 QTimer::singleShot(100, [saved] { QApplication::exit(saved ? 0 : 1); });
+            } else if (route.startsWith("chartbench:")) {   // WXQT_OPEN=chartbench:<out.csv>[:<models, comma separated, or *>[:<charts per group>[:<hour>]]]: the chart benchmark (ChartBench.h), then the program quits
+                const auto parts = route.split(':');
+                ChartBench::Plan plan;
+                plan.out = parts.value(1).toStdString();
+                for (const auto& model : parts.value(2, "*").split(',', Qt::SkipEmptyParts)) {
+                    if (model != "*") {
+                        plan.models.push_back(model.toStdString());
+                    }
+                }
+                plan.perGroup = std::max(1, parts.value(3, "1").toInt());
+                plan.hour = parts.value(4, "24").toInt();
+                std::thread{[plan] {
+                    ChartBench::run(plan);
+                    QMetaObject::invokeMethod(qApp, [] { QApplication::exit(0); }, Qt::QueuedConnection);
+                }}.detach();
             } else if (route == "solarfleet") {   // WXQT_OPEN=solarfleet: the plan view of the spacecraft that watch the Sun
                 new SolarFleetViewer{&w};
             } else if (route == "sunviewer" || route.startsWith("sunviewer:")) {   // WXQT_OPEN=sunviewer[:<picture number>]: the Sun window with the hover on its regions, on that picture of its list

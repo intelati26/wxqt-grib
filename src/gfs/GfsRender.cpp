@@ -1432,6 +1432,7 @@ GfsChart::Options GfsRender::chartOptions(const OptionPrefs& prefs, const std::s
     options.contoursOut = variant.contoursOut;
     options.noBarbs = variant.noBarbs;
     options.vectorOut = variant.vectorOut;
+    options.timesOut = variant.timesOut;
     if (variant.bare) {
         options.hasMarker = false;
         options.ticks = false;
@@ -1623,6 +1624,14 @@ QByteArray GfsRender::png(Session& session, const std::string& model, const std:
     if ((sectorId == "NPOLE" || sectorId == "SPOLE") && variant.fillOut == nullptr) {   // the polar views: the pole's own projection (polarPng above)
         return polarPng(session, model, param, sectorId == "NPOLE", cycle, hour, error, probe, variant);
     }
+    auto stageAt = std::chrono::steady_clock::now();
+    const auto stage = [&variant, &stageAt] (const char * what) {   // (the chart benchmark: Variant::timesOut)
+        if (variant.timesOut != nullptr) {
+            const auto now = std::chrono::steady_clock::now();
+            (*variant.timesOut)[what] += std::chrono::duration<double, std::milli>(now - stageAt).count();
+            stageAt = now;
+        }
+    };
     try {   // a chart that cannot be made yet (the standard deviations still being worked out) says why
     const auto * base = GfsChart::product(param, model);
     auto sector = GfsChart::sector(sectorId);
@@ -1728,7 +1737,9 @@ QByteArray GfsRender::png(Session& session, const std::string& model, const std:
     const auto needsAt = [&] (std::vector<GfsData::Need> needs) {
         return quarter ? analysisNeeds(std::move(needs), variant.minutes) : variant.minutes > 0 ? subhourlyNeeds(std::move(needs), variant.minutes) : needs;
     };
+    stage("find run");
     bool loaded = product->pool.active() ? pooledGrids(session, *product, run, hour, grids, error) : gfs.load(run, needsAt(GfsChart::needs(*product, hour)), grids, error);
+    stage("read data");
     if (!loaded) {   // the same run's 1 hour pieces, if the product has them (the first 36 hours)
         const auto pieces = needsAt(GfsChart::fallbackNeeds(*product, hour));
         std::string again;
@@ -1821,9 +1832,11 @@ QByteArray GfsRender::png(Session& session, const std::string& model, const std:
             }
         }
     }
+    stage("other runs");   // (a field missing from the run read from its pieces or an earlier run)
     if (!product->extras.empty()) {
         addExtras(session, *product, run, hour, grids);
     }
+    stage("extras");
     for (const auto& key : variant.hideKeys) {   // the layers the person took out
         if (std::any_of(product->layers.begin(), product->layers.end(), [&key] (const auto& layer) { return layer.first == key; })) {
             grids.erase(key);
@@ -1837,6 +1850,7 @@ QByteArray GfsRender::png(Session& session, const std::string& model, const std:
     if (!variant.crossModel.empty() && !variant.crossChart.empty() && variant.kind == Variant::Kind::None && !isHafs(model)) {   // another model's fill over this one's (a time it lacks is said in the title)
         addCrossFill(session, composed, grids, run, hour, model, variant.crossModel, variant.crossChart);
     }
+    stage("overlays read");
     const auto prefs = OptionPrefs::read();
     GfsChart::Probe bareProbe;   // (a bare chart needs the place of its map to cut it out)
     auto options = chartOptions(prefs, sectorId, localLat, localLon, localName, variant, probe, &bareProbe);
@@ -1872,10 +1886,13 @@ QByteArray GfsRender::png(Session& session, const std::string& model, const std:
             storm = GfsChart::cropToTrack(storm, options.track, hour, 4.0);
         }
     }
+    stage("options");
     if (variant.kind != Variant::Kind::None && !isHafs(model) && !applyVariant(session, gfs, model, product, grids, run, hour, variant, climate, options, error)) {
         return {};
     }
+    stage("after read");
     const auto image = GfsChart::render(*product, *sector, grids, run, hour, options);
+    stageAt = std::chrono::steady_clock::now();   // (render() timed its own stages)
     if (image.isNull()) {
         error = product->derive ? "the chart could not be drawn (some charts need a connection the first time, for the climatology, or the record is not in this run at this hour)" : "the " + model + " chart could not be drawn";
         return {};
@@ -1922,7 +1939,9 @@ QByteArray GfsRender::png(Session& session, const std::string& model, const std:
                 return QByteArray{"drawn"};
             }
         }
+        stage("cut");
         cut.save(&buffer, "PNG");
+        stage("png");
         return bytes;
     }
     if (variant.imageReady) {
@@ -1932,6 +1951,7 @@ QByteArray GfsRender::png(Session& session, const std::string& model, const std:
         }
     }
     image.save(&buffer, "PNG");
+    stage("png");
     return bytes;
     } catch (const std::runtime_error& problem) {
         error = problem.what();

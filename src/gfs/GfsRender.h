@@ -80,6 +80,8 @@ namespace GfsRender {
         std::function<void(const QImage&)> imageReady;
         // with imageReady: no PNG is made (the caller keeps the picture imageReady was given); png() then returns a few bytes that only say it was drawn
         bool imageOnly{false};
+        // when set, the milliseconds of each stage are added to it: finding the run, reading the data, render()'s own stages, the PNG (the chart benchmark, WXQT_OPEN=chartbench)
+        std::map<std::string, double> * timesOut{nullptr};
         std::string otherRun;     // Difference: that model's run ("yyyyMMddHH") when it is a particular one; "" the run of the nearest time at or before this chart's
         std::string otherModel;   // Difference: this chart (the model drawn) minus the same chart of this model at the same valid time
         bool standardDeviations{false};   // an anomaly chart in standard deviations (GfsChart::withStandardDeviations)

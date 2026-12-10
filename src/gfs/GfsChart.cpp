@@ -3587,9 +3587,15 @@ QImage render(const Product& drawn, const Sector& sector, const Grids& fetched, 
     const bool timing = std::getenv("WXQT_TIMING") != nullptr;   // WXQT_TIMING=1: the seconds each stage of the drawing takes, to stderr
     auto lapAt = std::chrono::steady_clock::now();
     const auto lap = [&] (const char * what) {
-        if (timing) {
+        if (timing || options.timesOut != nullptr) {
             const auto now = std::chrono::steady_clock::now();
-            std::fprintf(stderr, "render %-14s %.2f s\n", what, std::chrono::duration<double>(now - lapAt).count());
+            const double seconds = std::chrono::duration<double>(now - lapAt).count();
+            if (timing) {
+                std::fprintf(stderr, "render %-14s %.2f s\n", what, seconds);
+            }
+            if (options.timesOut != nullptr) {
+                (*options.timesOut)[what] += seconds * 1000.0;
+            }
             lapAt = now;
         }
     };
@@ -3705,6 +3711,7 @@ QImage render(const Product& drawn, const Sector& sector, const Grids& fetched, 
         BarbsState barbs{product, grids, options, sector, area, view, span, p};
         drawBarbs(barbs);
     }
+    lap("barbs");
     auto contourText = drawContours(frame, halo, map);
     lap("contours");
     for (const auto& [at, text, color] : contourText.numbers) {   // (over the barbs, with their halo: a number is read before a barb is)
@@ -3736,6 +3743,7 @@ QImage render(const Product& drawn, const Sector& sector, const Grids& fetched, 
         LegendState legend{product, grids, options, run, p, image, S, area, margin, *ramp, layerKey, deviationLow, deviationHigh, fillMin, fillMax, font, metrics, us};
         drawLegend(legend, drawLabel);
     }
+    lap("text");   // (the numbers, point values, header and legend)
     return image;
 }
 }

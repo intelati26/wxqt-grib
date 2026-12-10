@@ -365,6 +365,7 @@ namespace GfsChart {
         std::string overrideNote;              // "Change since the run 12 h earlier (F)": goes before the title
         Quantity overrideQuantity{Quantity::Other};
         Probe * probe{nullptr};                // when set, filled in by render() for the hover read-out
+        std::map<std::string, double> * timesOut{nullptr};   // when set, the milliseconds each stage of render() took are added to it (the chart benchmark)
         GfsGrid::Grid * fillOut{nullptr};      // when set: render() makes no picture, it hands over the fill's grid (and the scale in rampOut) for something that draws it another way (the globe)
         Ramp * rampOut{nullptr};
         GfsGrid::Grid * windUOut{nullptr}, * windVOut{nullptr};   // with fillOut: the chart's wind (m/s) too, for barbs drawn by whoever draws the fill
