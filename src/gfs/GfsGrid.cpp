@@ -5,6 +5,7 @@
 
 #include "gfs/GfsGrid.h"
 #include <algorithm>
+#include <thread>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
@@ -282,6 +283,44 @@ float Grid::sample(double lon, double lat) const {
         return nan;
     }
     return static_cast<float>((a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty);
+}
+
+Grid sampledOnto(const Grid& in, const Grid& shape) {
+    Grid out;
+    out.columns = shape.columns;
+    out.rows = shape.rows;
+    out.lon0 = shape.lon0;
+    out.lat0 = shape.lat0;
+    out.step = shape.step;
+    out.values.assign(static_cast<size_t>(std::max(0, out.columns)) * static_cast<size_t>(std::max(0, out.rows)), nan);
+    const auto band = [&in, &out] (int from, int to) {
+        for (int r = from; r < to; r++) {
+            for (int c = 0; c < out.columns; c++) {
+                out.values[static_cast<size_t>(r) * static_cast<size_t>(out.columns) + static_cast<size_t>(c)] = in.sample(out.lon0 + c * out.step, out.lat0 - r * out.step);
+            }
+        }
+    };
+    forRows(out.rows, out.values.size(), band);
+    return out;
+}
+
+void forRows(int rows, size_t cells, const std::function<void(int from, int to)>& band) {
+    const int threads = cells < 200000 ? 1 : std::clamp(static_cast<int>(std::thread::hardware_concurrency()), 1, 8);
+    if (threads <= 1 || rows < threads * 4) {
+        band(0, rows);
+        return;
+    }
+    std::vector<std::thread> running;
+    const int per = (rows + threads - 1) / threads;
+    for (int t = 0; t < threads; t++) {
+        const int from = t * per, to = std::min(rows, from + per);
+        if (from < to) {
+            running.emplace_back(band, from, to);
+        }
+    }
+    for (auto& thread : running) {
+        thread.join();
+    }
 }
 
 float Grid::sampleCubic(double lon, double lat) const {
@@ -638,13 +677,7 @@ Grid cropped(const Grid& in, double west, double south, double east, double nort
     }
     out.lat0 = top;
     out.lon0 = west - in.step;
-    out.values.resize(static_cast<size_t>(out.rows) * static_cast<size_t>(out.columns));
-    for (int r = 0; r < out.rows; r++) {
-        for (int c = 0; c < out.columns; c++) {
-            out.values[static_cast<size_t>(r) * static_cast<size_t>(out.columns) + static_cast<size_t>(c)] = in.sample(out.lon0 + c * out.step, out.lat0 - r * out.step);
-        }
-    }
-    return out;
+    return sampledOnto(in, out);
 }
 
 namespace {
@@ -698,7 +731,8 @@ Grid smoothed(const Grid& in, int passes) {
     Grid out = in;
     for (int pass = 0; pass < passes; pass++) {
         Grid next = out;
-        for (int row = 0; row < out.rows; row++) {
+        forRows(out.rows, out.values.size(), [&out, &next] (int from, int to) {   // (each pass reads the one before: the rows are independent)
+        for (int row = from; row < to; row++) {
             for (int col = 0; col < out.columns; col++) {
                 double sum = 0.0;
                 int count = 0;
@@ -725,6 +759,7 @@ Grid smoothed(const Grid& in, int passes) {
                 next.values[static_cast<size_t>(row) * static_cast<size_t>(out.columns) + static_cast<size_t>(col)] = count ? static_cast<float>(sum / count) : nan;
             }
         }
+        });
         out = std::move(next);
     }
     return out;

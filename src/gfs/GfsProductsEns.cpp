@@ -5,6 +5,7 @@
 
 // The ECMWF ensemble (IFS-ENS).
 #include "gfs/GfsChartInternal.h"
+#include "gfs/GfsMembers.h"
 
 namespace GfsChart {
 namespace detail {
@@ -34,28 +35,16 @@ void ensProducts(std::vector<Product>& p) {
     };
     // the mean and the spread (standard deviation) of the members' field: "<prefix>m" and "<prefix>s", in `scale` of the file's unit; the members are kept when `keep`
     const auto statistics = [] (Grids& g, const std::string& prefix, double scale, bool keep) {
-        auto mean = g.at(prefix + names.front());
-        auto spread = mean;
-        for (size_t i = 0; i < mean.values.size(); i++) {
-            double sum = 0.0, square = 0.0;
-            int n = 0;
-            for (const auto& name : names) {
-                const float v = g.at(prefix + name).values[i];
-                if (std::isfinite(v)) {
-                    sum += v;
-                    square += static_cast<double>(v) * v;
-                    n++;
-                }
-            }
-            mean.values[i] = n > 0 ? static_cast<float>(sum / n * scale) : std::nanf("");
-            spread.values[i] = n > 1 ? static_cast<float>(std::sqrt(std::max(0.0, square / n - (sum / n) * (sum / n))) * scale) : std::nanf("");
+        GfsGrid::Grid shape, mean, spread;
+        const auto members = GfsMembers::one(g, prefix, names, &shape);
+        if (shape.values.empty()) {
+            throw std::runtime_error{"no member could be read"};
         }
+        GfsMembers::meanSpread(members, shape, scale, true, &mean, &spread);
         g[prefix + "m"] = std::move(mean);
         g[prefix + "s"] = std::move(spread);
         if (!keep) {
-            for (const auto& name : names) {
-                g.erase(prefix + name);
-            }
+            GfsMembers::drop(g, {prefix}, names);
         }
     };
     // spread as the fill, the mean as lines

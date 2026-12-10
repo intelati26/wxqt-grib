@@ -5,6 +5,7 @@
 
 // The chance of an amount of precipitation, for every ensemble: the share of the members whose total (or amount in a period) is at or over it.
 #include "gfs/GfsChartInternal.h"
+#include "gfs/GfsMembers.h"
 
 namespace GfsChart {
 namespace detail {
@@ -38,27 +39,19 @@ Product exceedProduct(const CumulativeEnsemble& ensemble, const std::string& id,
         return out;
     };
     x.derive = [ensemble, mm, period] (Grids& g, const Context& context) {
-        auto out = g.at("q" + ensemble.members.front());
-        const bool difference = period > 0 && context.hour - period > 0;
-        for (size_t i = 0; i < out.values.size(); i++) {
-            int n = 0, hits = 0;
-            for (const auto& name : ensemble.members) {
-                float v = g.at("q" + name).values[i];
-                if (difference) {
-                    v -= g.at("r" + name).values[i];
-                }
-                if (std::isfinite(v)) {
-                    n++;
-                    hits += v >= mm ? 1 : 0;
-                }
+        const bool difference = period > 0 && context.hour - period > 0;   // (the period's amount: the total at the hour less the one at its start)
+        auto out = GfsMembers::share(GfsMembers::layers(g, difference ? std::vector<std::string>{"q", "r"} : std::vector<std::string>{"q"}, ensemble.members), [mm, difference] (const std::vector<const float *>& member, size_t i) {
+            float v = member[0][i];
+            if (difference) {
+                v -= member[1][i];
             }
-            out.values[i] = n > 0 ? static_cast<float>(100.0 * hits / n) : std::nanf("");
+            return std::isfinite(v) ? (v >= mm ? 1 : 0) : -1;
+        });
+        if (out.values.empty()) {
+            throw std::runtime_error{"no member could be read"};
         }
         g["qp"] = std::move(out);
-        for (const auto& name : ensemble.members) {
-            g.erase("q" + name);
-            g.erase("r" + name);
-        }
+        GfsMembers::drop(g, {"q", "r"}, ensemble.members);
     };
     x.fill = [] (const Grids& g) { return pick(g, "qp"); };
     x.ramp = exceedRamp();
@@ -76,32 +69,19 @@ Product exceedPooledProduct(const std::string& id, const std::string& label, dou
     x.pool = {"APCP", "surface", "q"};
     x.pool.periodHours = period;
     x.derive = [mm] (Grids& g, const Context&) {
-        std::vector<const GfsGrid::Grid *> members;
+        std::vector<std::string> tags;
         for (const auto& member : poolMembers()) {
-            const auto found = g.find("q" + member.tag);
-            if (found != g.end() && !found->second.values.empty()) {
-                members.push_back(&found->second);
-            }
+            tags.push_back(member.tag);
         }
-        if (members.empty()) {
+        auto out = GfsMembers::share(GfsMembers::layers(g, {"q"}, tags), [mm] (const std::vector<const float *>& member, size_t i) {
+            const float v = member[0][i];
+            return std::isfinite(v) ? (v >= mm ? 1 : 0) : -1;
+        });
+        if (out.values.empty()) {
             throw std::runtime_error{"no member could be read"};
         }
-        auto out = *members.front();
-        for (size_t i = 0; i < out.values.size(); i++) {
-            int n = 0, hits = 0;
-            for (const auto * m : members) {
-                const float v = m->values[i];
-                if (std::isfinite(v)) {
-                    n++;
-                    hits += v >= mm ? 1 : 0;
-                }
-            }
-            out.values[i] = n > 0 ? static_cast<float>(100.0 * hits / n) : std::nanf("");
-        }
         g["qp"] = std::move(out);
-        for (const auto& member : poolMembers()) {
-            g.erase("q" + member.tag);
-        }
+        GfsMembers::drop(g, {"q"}, tags);
     };
     x.fill = [] (const Grids& g) { return pick(g, "qp"); };
     x.ramp = exceedRamp();

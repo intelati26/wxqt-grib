@@ -5,6 +5,7 @@
 
 // The GEFS: the mean and the spread of its members, the chances and the members' own charts.
 #include "gfs/GfsChartInternal.h"
+#include "gfs/GfsMembers.h"
 #include <QTimeZone>
 
 namespace GfsChart {
@@ -96,25 +97,15 @@ void gefsProducts(std::vector<Product>& p) {
         return out;
     };
     // The percentage of the members that pass a test at each point (1 passes, 0 does not, -1 no data), into `out`; the members' grids are dropped then, 31 of them are a lot to carry.
-    const auto share = [] (Grids& g, const std::function<int(const Grids&, const std::string&, size_t)>& test, const char * out, std::initializer_list<const char *> prefixes) {
-        auto result = g.at(std::string{*prefixes.begin()} + memberNames.front());
-        for (size_t i = 0; i < result.values.size(); i++) {
-            int n = 0, passed = 0;
-            for (const auto& name : memberNames) {
-                const int r = test(g, name, i);
-                if (r >= 0) {
-                    n++;
-                    passed += r;
-                }
-            }
-            result.values[i] = n > 0 ? 100.0f * static_cast<float>(passed) / static_cast<float>(n) : std::nanf("");
+    // (the test has the member's grids in the order of `prefixes`: member[0][i] is the first one's value at point i)
+    const auto share = [] (Grids& g, const std::function<int(const std::vector<const float *>&, size_t)>& test, const char * out, std::initializer_list<const char *> prefixes) {
+        const std::vector<std::string> keys{prefixes.begin(), prefixes.end()};
+        auto result = GfsMembers::share(GfsMembers::layers(g, keys, memberNames), test);
+        if (result.values.empty()) {
+            throw std::runtime_error{"no member could be read"};
         }
         g[out] = std::move(result);
-        for (const auto * prefix : prefixes) {
-            for (const auto& name : memberNames) {
-                g.erase(std::string{prefix} + name);
-            }
-        }
+        GfsMembers::drop(g, keys, memberNames);
     };
     const auto shareChart = [&] (const char * id, const std::string& label, const std::string& title, std::function<std::vector<GfsData::Need>(int)> needs, std::function<void(Grids&)> derive) {
         Product x;
@@ -171,8 +162,8 @@ void gefsProducts(std::vector<Product>& p) {
                     it = it->first.size() > 1 && it->first[0] == 'a' && std::isdigit(static_cast<unsigned char>(it->first[1])) ? g.erase(it) : std::next(it);
                 }
                 const double mm = inches * 25.4;
-                share(g, [mm, over] (const Grids& grids, const std::string& name, size_t i) {
-                    const float a = grids.at("t" + name).values[i];
+                share(g, [mm, over] (const std::vector<const float *>& member, size_t i) {
+                    const float a = member[0][i];
                     return std::isnan(a) ? -1 : (over ? a > mm : a < mm) ? 1 : 0;
                 }, "share", {"t"});
             };
@@ -214,8 +205,8 @@ void gefsProducts(std::vector<Product>& p) {
             };
             x.derive = [share, inches] (Grids& g, const Context&) {
                 const float mm = static_cast<float>(inches * 25.4);
-                share(g, [mm] (const Grids& grids, const std::string& name, size_t i) {
-                    const float a = grids.at("a" + name).values[i], k = grids.at("k" + name).values[i];
+                share(g, [mm] (const std::vector<const float *>& member, size_t i) {
+                    const float a = member[0][i], k = member[1][i];
                     return std::isnan(a) || std::isnan(k) ? -1 : (a >= mm && k >= 0.5f) ? 1 : 0;   // the type held most of the 6 hours
                 }, "share", {"a", "k"});
             };
@@ -282,8 +273,8 @@ void gefsProducts(std::vector<Product>& p) {
                     g["v" + name] = std::move(z);
                 }
                 g.erase("ps");
-                share(g, [over, sigmas] (const Grids& grids, const std::string& name, size_t i) {
-                    const float a = grids.at("v" + name).values[i];
+                share(g, [over, sigmas] (const std::vector<const float *>& member, size_t i) {
+                    const float a = member[0][i];
                     return std::isnan(a) ? -1 : (over ? a > sigmas : a < -sigmas) ? 1 : 0;
                 }, "share", {"v"});
             };
@@ -344,8 +335,8 @@ void gefsProducts(std::vector<Product>& p) {
                     g["w" + name] = std::move(z);
                 }
                 const float mm = static_cast<float>(inches * 25.4);
-                share(g, [sigmas, cape, mm] (const Grids& grids, const std::string& name, size_t i) {
-                    const float w = grids.at("w" + name).values[i], e = grids.at("e" + name).values[i], a = grids.at("a" + name).values[i];
+                share(g, [sigmas, cape, mm] (const std::vector<const float *>& member, size_t i) {
+                    const float w = member[0][i], e = member[1][i], a = member[2][i];
                     return std::isnan(w) || std::isnan(e) || std::isnan(a) ? -1 : (w > sigmas && e > cape && a > mm) ? 1 : 0;
                 }, "share", {"w", "e", "a"});
             };
@@ -551,29 +542,14 @@ void gefsProducts(std::vector<Product>& p) {
                         if (wind) {
                             speedOfMembers(g);
                         }
-                        auto out = g.at("v" + memberNames.front());
-                        std::vector<float> values;
-                        for (size_t i = 0; i < out.values.size(); i++) {
-                            values.clear();
-                            for (const auto& name : memberNames) {
-                                const float v = g.at("v" + name).values[i];
-                                if (!std::isnan(v)) {
-                                    values.push_back(v);
-                                }
-                            }
-                            if (values.empty()) {
-                                out.values[i] = std::nanf("");
-                                continue;
-                            }
-                            std::sort(values.begin(), values.end());
-                            const double rank = percent / 100.0 * static_cast<double>(values.size() - 1);
-                            const auto low = static_cast<size_t>(std::floor(rank)), high = static_cast<size_t>(std::ceil(rank));
-                            out.values[i] = static_cast<float>(values[low] + (values[high] - values[low]) * (rank - static_cast<double>(low)));
+                        GfsGrid::Grid out;
+                        const auto members = GfsMembers::one(g, "v", memberNames, &out);
+                        if (out.values.empty()) {
+                            throw std::runtime_error{"no member could be read"};
                         }
+                        GfsMembers::sorted(members, out.values.size(), [&out, percent] (const std::vector<float>& values, size_t i) { out.values[i] = GfsMembers::percentile(values, percent); });
                         g["pct"] = wind ? GfsGrid::scaled(out, 1.943844) : out;   // kt
-                        for (const auto& name : memberNames) {
-                            g.erase("v" + name);
-                        }
+                        GfsMembers::drop(g, {"v"}, memberNames);
                     };
                     x.fill = [] (const Grids& g) { return pick(g, "pct"); };
                     x.ramp = wind ? lowWind() : temperature();
@@ -592,35 +568,19 @@ void gefsProducts(std::vector<Product>& p) {
                 x.label = "Median 2m Temperature with 10th / 90th percentiles";
                 x.needs = temperatureNeeds;
                 x.derive = [] (Grids& g, const Context&) {
-                    auto p10 = g.at("v" + memberNames.front());
+                    GfsGrid::Grid p10;
+                    const auto members = GfsMembers::one(g, "v", memberNames, &p10);
+                    if (p10.values.empty()) {
+                        throw std::runtime_error{"no member could be read"};
+                    }
                     auto p50 = p10;
                     auto p90 = p10;
-                    std::vector<float> values;
-                    const auto at = [&values] (int percent) {
-                        const double rank = percent / 100.0 * static_cast<double>(values.size() - 1);
-                        const auto low = static_cast<size_t>(std::floor(rank)), high = static_cast<size_t>(std::ceil(rank));
-                        return static_cast<float>(values[low] + (values[high] - values[low]) * (rank - static_cast<double>(low)));
-                    };
-                    for (size_t i = 0; i < p50.values.size(); i++) {
-                        values.clear();
-                        for (const auto& name : memberNames) {
-                            const float v = g.at("v" + name).values[i];
-                            if (!std::isnan(v)) {
-                                values.push_back(v);
-                            }
-                        }
-                        if (values.empty()) {
-                            p10.values[i] = p50.values[i] = p90.values[i] = std::nanf("");
-                            continue;
-                        }
-                        std::sort(values.begin(), values.end());
-                        p10.values[i] = at(10);
-                        p50.values[i] = at(50);
-                        p90.values[i] = at(90);
-                    }
-                    for (const auto& name : memberNames) {
-                        g.erase("v" + name);
-                    }
+                    GfsMembers::sorted(members, p50.values.size(), [&] (const std::vector<float>& values, size_t i) {
+                        p10.values[i] = GfsMembers::percentile(values, 10);
+                        p50.values[i] = GfsMembers::percentile(values, 50);
+                        p90.values[i] = GfsMembers::percentile(values, 90);
+                    });
+                    GfsMembers::drop(g, {"v"}, memberNames);
                     g["p10"] = std::move(p10);
                     g["p50"] = std::move(p50);
                     g["p90"] = std::move(p90);
@@ -825,8 +785,8 @@ void gefsProducts(std::vector<Product>& p) {
                     }
                     const float edge = limit.toFile(value);
                     const bool above = limit.above;
-                    share(g, [edge, above] (const Grids& grids, const std::string& name, size_t i) {
-                        const float a = grids.at("v" + name).values[i];
+                    share(g, [edge, above] (const std::vector<const float *>& member, size_t i) {
+                        const float a = member[0][i];
                         return std::isnan(a) ? -1 : (above ? a > edge : a < edge) ? 1 : 0;
                     }, "share", {"v"});
                 };
@@ -844,8 +804,8 @@ void gefsProducts(std::vector<Product>& p) {
         p.push_back(shareChart(id, std::string{"Probability of 6-hour Precipitation over "} + text + " in", std::string{"Chance of more than "} + text + " in of precipitation in 6 hours (% of the 31 members)",
                                [memberNeeds, sixHourAmount] (int hour) { return hour < 6 ? std::vector<GfsData::Need>{} : memberNeeds("a", "APCP", "surface", hour, sixHourAmount(hour)); },
                                [share, mm] (Grids& g) {
-                                   share(g, [mm] (const Grids& grids, const std::string& name, size_t i) {
-                                       const float a = grids.at("a" + name).values[i];
+                                   share(g, [mm] (const std::vector<const float *>& member, size_t i) {
+                                       const float a = member[0][i];
                                        return std::isnan(a) ? -1 : a > mm ? 1 : 0;
                                    }, "share", {"a"});
                                }));
@@ -862,8 +822,8 @@ void gefsProducts(std::vector<Product>& p) {
                                return out;
                            },
                            [share] (Grids& g) {   // a member counts when it makes the amount and most of that time is ice pellets (an approximation: the amount of the ice pellets alone is not in the files)
-                               share(g, [] (const Grids& grids, const std::string& name, size_t i) {
-                                   const float a = grids.at("a" + name).values[i], ice = grids.at("i" + name).values[i];
+                               share(g, [] (const std::vector<const float *>& member, size_t i) {
+                                   const float a = member[0][i], ice = member[1][i];
                                    return std::isnan(a) || std::isnan(ice) ? -1 : (a >= 6.35f && ice >= 0.5f) ? 1 : 0;
                                }, "share", {"a", "i"});
                            }));
@@ -871,8 +831,8 @@ void gefsProducts(std::vector<Product>& p) {
         p.push_back(shareChart(("prob_cape_" + std::to_string(joules)).c_str(), "Probability of CAPE over " + std::to_string(joules), "Chance of surface-based CAPE over " + std::to_string(joules) + " J/kg (% of the 31 members)",
                                [memberNeeds] (int hour) { return memberNeeds("c", "CAPE", "surface", hour, std::to_string(hour) + " hour fcst"); },
                                [share, joules] (Grids& g) {
-                                   share(g, [joules] (const Grids& grids, const std::string& name, size_t i) {
-                                       const float c = grids.at("c" + name).values[i];
+                                   share(g, [joules] (const std::vector<const float *>& member, size_t i) {
+                                       const float c = member[0][i];
                                        return std::isnan(c) ? -1 : c > static_cast<float>(joules) ? 1 : 0;
                                    }, "share", {"c"});
                                }));
@@ -914,14 +874,15 @@ void gefsProducts(std::vector<Product>& p) {
     {   // the change of the snow depth over the 24 hours before: the mean of the members, and how much the members differ in it
         const auto depthNeeds = [memberNeeds] (int hour, bool members) {
             const int start = std::max(hour - 24, 0);
+            const auto forecast = [] (int h) { return h == 0 ? std::string{"anl"} : std::to_string(h) + " hour fcst"; };   // (the GEFS files call hour 0 "anl")
             std::vector<GfsData::Need> out;
             if (members) {
-                out = memberNeeds("n", "SNOD", "surface", hour, std::to_string(hour) + " hour fcst");
-                for (auto& need : memberNeeds("o", "SNOD", "surface", start, std::to_string(start) + " hour fcst")) {
+                out = memberNeeds("n", "SNOD", "surface", hour, forecast(hour));
+                for (auto& need : memberNeeds("o", "SNOD", "surface", start, forecast(start))) {
                     out.push_back(std::move(need));
                 }
             } else {
-                out = {{hour, {"n", "SNOD", "surface", std::to_string(hour) + " hour fcst", "", ""}}, {start, {"o", "SNOD", "surface", std::to_string(start) + " hour fcst", "", ""}}};
+                out = {{hour, {"n", "SNOD", "surface", forecast(hour), "", ""}}, {start, {"o", "SNOD", "surface", forecast(start), "", ""}}};
             }
             return out;
         };
@@ -942,20 +903,26 @@ void gefsProducts(std::vector<Product>& p) {
         spreadChart.label = "Spread of the Snow Depth Change from the previous 24 hours";
         spreadChart.needs = [depthNeeds] (int hour) { return depthNeeds(hour, true); };
         spreadChart.derive = [] (Grids& g, const Context&) {   // the spread (standard deviation) among the members of each one's change
-            auto result = g.at("n" + memberNames.front());
-            for (size_t i = 0; i < result.values.size(); i++) {
-                double sum = 0.0, square = 0.0;
-                int n = 0;
-                for (const auto& name : memberNames) {
-                    const float change = g.at("n" + name).values[i] - g.at("o" + name).values[i];
-                    if (!std::isnan(change)) {
-                        sum += change;
-                        square += static_cast<double>(change) * change;
-                        n++;
+            const auto layers = GfsMembers::layers(g, {"n", "o"}, memberNames);
+            std::vector<std::vector<float>> changes;   // each member's change (a member without both is left out)
+            for (const auto& member : layers.of) {
+                if (member[0] != nullptr && member[1] != nullptr) {
+                    std::vector<float> change(layers.cells());
+                    for (size_t i = 0; i < change.size(); i++) {
+                        change[i] = member[0][i] - member[1][i];
                     }
+                    changes.push_back(std::move(change));
                 }
-                result.values[i] = n > 1 ? static_cast<float>(100.0 * std::sqrt(std::max(0.0, square / n - (sum / n) * (sum / n)))) : std::nanf("");   // centimeters
             }
+            if (changes.empty()) {
+                throw std::runtime_error{"no member has the snow depth at both hours"};
+            }
+            std::vector<const float *> members;
+            for (const auto& change : changes) {
+                members.push_back(change.data());
+            }
+            GfsGrid::Grid result;
+            GfsMembers::meanSpread(members, layers.shape, 100.0, false, nullptr, &result);   // centimeters
             g["spread"] = std::move(result);
             for (const auto& name : memberNames) {
                 g.erase("n" + name);

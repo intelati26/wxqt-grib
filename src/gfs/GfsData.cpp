@@ -29,6 +29,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <thread>
 #include <set>
 #include <tuple>
 #include <QDateTime>
@@ -584,6 +585,12 @@ namespace {
     }
 }
 
+namespace {
+    // set on the threads of the first pass of loadFields: a field is read only when it is kept on disk (one() and oneWhole() stop where they would go to the network)
+    thread_local bool keptOnly = false;
+    constexpr const char * notKept = "(not kept)";
+}
+
 bool GfsData::one(const Run& run, int hour, const std::string& file, const std::vector<GfsGrid::IdxRecord>& index, const Want& want, GfsGrid::Grid& out, std::string& error) const {
     const auto * record = GfsGrid::find(index, want.variable, want.level, want.forecast, want.detail.empty() ? source.defaultDetail : want.detail, source.matchRunTime ? run.id() : std::string{});
     if (!record) {
@@ -643,6 +650,10 @@ bool GfsData::one(const Run& run, int hour, const std::string& file, const std::
                 return true;
             }
         }
+    }
+    if (keptOnly) {
+        error = notKept;
+        return false;
     }
     const auto url = fileUrl(run, hour, file);
     const auto slice = config.bytes(url, record->start, record->end);
@@ -917,6 +928,10 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
                 }
             }
         }
+    }
+    if (keptOnly) {
+        error = notKept;
+        return false;
     }
     if (source.wrf.enabled) {   // a WRF-format run on this computer: the variable (or what the definition makes it of) read with gdal, put on a latitude / longitude grid from XLAT / XLONG
         const auto runs = wrfRuns(source.wrf.folders);
@@ -1836,11 +1851,33 @@ namespace {
             r.get();
         }
     }
+
+    // the fields kept on disk read first on every core (no network: `limit` is only for the server's sake), then the rest `limit` at a time; `job` says whether field i is done (false: it was
+    // not kept, and it goes to the second pass)
+    void keptFirst(size_t count, int limit, const std::function<bool(size_t)>& job) {
+        std::vector<char> done(count, 0);
+        const int cores = std::max(2, static_cast<int>(std::thread::hardware_concurrency()));
+        runLimited(count, std::min(cores, 16), [&] (size_t i) {
+            keptOnly = true;
+            done[i] = job(i) ? 1 : 0;
+            keptOnly = false;
+        });
+        std::vector<size_t> left;
+        for (size_t i = 0; i < count; i++) {
+            if (done[i] == 0) {
+                left.push_back(i);
+            }
+        }
+        runLimited(left.size(), limit, [&] (size_t k) {
+            job(left[k]);
+        });
+    }
 }
 
 namespace {
     std::mutex indexMutex;
     std::map<std::string, std::pair<std::chrono::steady_clock::time_point, std::vector<GfsGrid::IdxRecord>>> indexCache;
+    std::map<std::string, std::chrono::steady_clock::time_point> indexMissing;
 }
 
 namespace {
@@ -2080,8 +2117,10 @@ bool GfsData::loadFields(const Run& run, const std::vector<Need>& needs, std::ma
     }
     if (source.wholeFile) {   // no index to read: each want is a file of its own, and the file holds the members
         std::vector<Result> whole(needs.size());
-        runLimited(needs.size(), source.maxParallel, [&] (size_t i) {
+        keptFirst(needs.size(), source.maxParallel, [&] (size_t i) {
+            whole[i].error.clear();
             whole[i].ok = oneWhole(run, needs[i].hour, fileFor(needs[i].want), needs[i].want, whole[i].grid, whole[i].error);
+            return whole[i].ok || whole[i].error != notKept;
         });
         bool every = true;
         for (size_t i = 0; i < whole.size(); i++) {
@@ -2108,14 +2147,27 @@ bool GfsData::loadFields(const Run& run, const std::vector<Need>& needs, std::ma
                 return;
             }
         }
+        {   // an index found missing a moment ago (a run or an hour not posted yet): not asked for again for a couple of minutes
+            const std::lock_guard lock{indexMutex};
+            const auto absent = indexMissing.find(cacheKey);
+            if (absent != indexMissing.end() && now - absent->second < std::chrono::minutes(2)) {
+                return;
+            }
+        }
         const auto idxBytes = config.bytes(url, 0, -1);
         parsed[i] = source.parseIndex ? source.parseIndex(idxBytes.toStdString(), wantsOf[i]) : GfsGrid::parseIdx(idxBytes.toStdString());
+        const std::lock_guard lock{indexMutex};
         if (!parsed[i].empty()) {
-            const std::lock_guard lock{indexMutex};
             if (indexCache.size() > 400) {
                 indexCache.clear();
             }
             indexCache[cacheKey] = {now, parsed[i]};
+            indexMissing.erase(cacheKey);
+        } else {
+            if (indexMissing.size() > 2000) {
+                indexMissing.clear();
+            }
+            indexMissing[cacheKey] = now;
         }
     });
     std::map<IndexKey, std::vector<GfsGrid::IdxRecord>> indexes;
@@ -2127,7 +2179,7 @@ bool GfsData::loadFields(const Run& run, const std::vector<Need>& needs, std::ma
         indexes[keys[i]] = std::move(parsed[i]);
     }
     std::vector<Result> results(needs.size());
-    runLimited(needs.size(), source.maxParallel, [&] (size_t i) {   // the downloads and the decoding, a few at a time
+    keptFirst(needs.size(), source.maxParallel, [&] (size_t i) {   // what is kept, on every core; then the downloads and the decoding, a few at a time
         const auto& need = needs[i];
         Result& r = results[i];
         const auto file = fileFor(need.want);
@@ -2135,9 +2187,11 @@ bool GfsData::loadFields(const Run& run, const std::vector<Need>& needs, std::ma
         if (need.hour == 0 && !GfsGrid::find(index, need.want.variable, need.want.level, need.want.forecast, need.want.detail.empty() ? source.defaultDetail : need.want.detail, source.matchRunTime ? run.id() : std::string{})) {
             r.ok = true;   // nothing accumulated yet at hour 0
             r.absent = true;
-            return;
+            return true;
         }
+        r.error.clear();
         r.ok = one(run, need.hour, file, index, need.want, r.grid, r.error);
+        return r.ok || r.error != notKept;
     });
     bool all = true;
     for (size_t i = 0; i < results.size(); i++) {

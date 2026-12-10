@@ -5,6 +5,7 @@
 
 // The pooled ensembles (ENS-ALL): the ECMWF's, the GEFS and the GEPS members in one chart.
 #include "gfs/GfsChartInternal.h"
+#include "gfs/GfsMembers.h"
 
 namespace GfsChart {
 namespace detail {
@@ -19,37 +20,19 @@ void ensAllProducts(std::vector<Product>& p) {
     };
     // the mean and the spread of all the members present under a prefix, in `scale` of the file's unit
     const auto statistics = [] (Grids& g, const std::string& prefix, double scale) {
-        std::vector<const GfsGrid::Grid *> members;
+        std::vector<std::string> tags;
         for (const auto& member : poolMembers()) {
-            const auto found = g.find(prefix + member.tag);
-            if (found != g.end() && !found->second.values.empty()) {
-                members.push_back(&found->second);
-            }
+            tags.push_back(member.tag);
         }
-        if (members.empty()) {
+        GfsGrid::Grid shape, mean, spread;
+        const auto members = GfsMembers::one(g, prefix, tags, &shape);
+        if (shape.values.empty()) {
             throw std::runtime_error{"no member could be read"};
         }
-        auto mean = *members.front();
-        auto spread = mean;
-        for (size_t i = 0; i < mean.values.size(); i++) {
-            double sum = 0.0, square = 0.0;
-            int n = 0;
-            for (const auto * m : members) {
-                const float v = m->values[i];
-                if (std::isfinite(v)) {
-                    sum += v;
-                    square += static_cast<double>(v) * v;
-                    n++;
-                }
-            }
-            mean.values[i] = n > 0 ? static_cast<float>(sum / n * scale) : std::nanf("");
-            spread.values[i] = n > 1 ? static_cast<float>(std::sqrt(std::max(0.0, square / n - (sum / n) * (sum / n))) * scale) : std::nanf("");
-        }
+        GfsMembers::meanSpread(members, shape, scale, true, &mean, &spread);
         g[prefix + "m"] = std::move(mean);
         g[prefix + "s"] = std::move(spread);
-        for (const auto& member : poolMembers()) {   // the members are done with
-            g.erase(prefix + member.tag);
-        }
+        GfsMembers::drop(g, {prefix}, tags);   // the members are done with
     };
     const auto spreadChart = [&] (const char * id, const char * label, const char * variable, const char * level, double scale, double top, const char * title, ContourSet lines) {
         auto x = make(id, label);

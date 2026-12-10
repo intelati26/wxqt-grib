@@ -5,6 +5,7 @@
 
 // The RRFS ensemble (REFS): the members' chances, paintballs and the mean and spread.
 #include "gfs/GfsChartInternal.h"
+#include "gfs/GfsMembers.h"
 
 namespace GfsChart {
 namespace detail {
@@ -120,17 +121,20 @@ void refsProducts(std::vector<Product>& p) {
                 }
                 // a round neighborhood: each row counts the hits of the rows within the radius, over the width of the circle there (a running total along each row makes that one subtraction)
                 std::vector<int> along(static_cast<size_t>(rows) * static_cast<size_t>(columns + 1), 0);
-                for (int r = 0; r < rows; r++) {
+                GfsGrid::forRows(rows, grid.values.size(), [&] (int from, int to) {
+                for (int r = from; r < to; r++) {
                     for (int c = 0; c < columns; c++) {
                         const float v = grid.values[static_cast<size_t>(r) * static_cast<size_t>(columns) + static_cast<size_t>(c)];
                         along[static_cast<size_t>(r) * static_cast<size_t>(columns + 1) + static_cast<size_t>(c) + 1] = along[static_cast<size_t>(r) * static_cast<size_t>(columns + 1) + static_cast<size_t>(c)] + (!std::isnan(v) && v >= 40.0f ? 1 : 0);
                     }
                 }
+                });
                 int half[2 * radius + 1];
                 for (int d = -radius; d <= radius; d++) {
                     half[d + radius] = static_cast<int>(std::sqrt(static_cast<double>(radius * radius - d * d)) + 0.5);
                 }
-                for (int r = 0; r < rows; r++) {
+                GfsGrid::forRows(rows, grid.values.size(), [&] (int from, int to) {   // (each band writes only its own rows of count and have)
+                for (int r = from; r < to; r++) {
                     for (int c = 0; c < columns; c++) {
                         const size_t at = static_cast<size_t>(r) * static_cast<size_t>(columns) + static_cast<size_t>(c);
                         have[at] += std::isnan(grid.values[at]) ? 0 : 1;
@@ -147,6 +151,7 @@ void refsProducts(std::vector<Product>& p) {
                         count[at] += near ? 1 : 0;
                     }
                 }
+                });
             }
             for (size_t i = 0; i < out.values.size(); i++) {
                 out.values[i] = have[i] > 0 ? static_cast<float>(100.0 * count[i] / have[i]) : std::nanf("");
@@ -345,20 +350,10 @@ void refsProducts(std::vector<Product>& p) {
         auto x = make(id, label);
         x.wants = members("t", "TMP", "2 m above ground", "");
         x.fill = [spread] (const Grids& g) {
-            auto out = pick(g, "t1");
-            for (size_t i = 0; i < out.values.size(); i++) {
-                double sum = 0.0, square = 0.0;
-                int n = 0;
-                for (int m = 1; m <= 5; m++) {
-                    const float v = g.at("t" + std::to_string(m)).values[i];
-                    if (!std::isnan(v)) {
-                        sum += v;
-                        square += static_cast<double>(v) * v;
-                        n++;
-                    }
-                }
-                out.values[i] = n == 0 ? std::nanf("") : spread ? static_cast<float>(std::sqrt(std::max(0.0, square / n - (sum / n) * (sum / n)))) : static_cast<float>(sum / n);
-            }
+            static const std::vector<std::string> five{"1", "2", "3", "4", "5"};
+            GfsGrid::Grid shape, out;
+            const auto members = GfsMembers::one(g, "t", five, &shape);
+            GfsMembers::meanSpread(members, shape, 1.0, false, spread ? nullptr : &out, spread ? &out : nullptr, 1);
             return out;
         };
         x.ramp = spread ? spreadRamp(5.0) : temperature();
@@ -419,20 +414,10 @@ void refsProducts(std::vector<Product>& p) {
         x.wants = members("t", "TMP", "2 m above ground", "");
         x.wants.push_back(rrfsWant("d", "TMP", "2 m above ground", ""));
         x.derive = [] (Grids& g, const Context&) {
-            auto out = g["t1"];
-            for (size_t i = 0; i < out.values.size(); i++) {
-                double sum = 0.0, square = 0.0;
-                int n = 0;
-                for (int m = 1; m <= 5; m++) {
-                    const float v = g.at("t" + std::to_string(m)).values[i];
-                    if (!std::isnan(v)) {
-                        sum += v;
-                        square += static_cast<double>(v) * v;
-                        n++;
-                    }
-                }
-                out.values[i] = n == 0 ? std::nanf("") : static_cast<float>(std::sqrt(std::max(0.0, square / n - (sum / n) * (sum / n))));
-            }
+            static const std::vector<std::string> five{"1", "2", "3", "4", "5"};
+            GfsGrid::Grid shape, out;
+            const auto members = GfsMembers::one(g, "t", five, &shape);
+            GfsMembers::meanSpread(members, shape, 1.0, false, nullptr, &out, 1);
             g["spread"] = GfsGrid::smoothed(out, 2);
         };
         x.fill = [] (const Grids& g) { return pick(g, "d"); };

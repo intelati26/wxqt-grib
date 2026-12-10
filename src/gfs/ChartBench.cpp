@@ -94,12 +94,20 @@ void ChartBench::run(const Plan& plan) {
         file.flush();
     }
     int count = 0;
-    for (const auto& model : models) {
-        // the first `perGroup` charts of each group of the picker
+    for (const auto& entry : models) {
+        // the first `perGroup` charts of each group of the picker; "<model>=<chart>/<chart>...": those charts only
+        const auto equals = entry.find('=');
+        const std::string model = entry.substr(0, equals);
+        std::set<std::string> only;
+        for (size_t at = equals; at != std::string::npos && at + 1 < entry.size();) {
+            const auto next = entry.find('/', at + 1);
+            only.insert(entry.substr(at + 1, next == std::string::npos ? std::string::npos : next - at - 1));
+            at = next;
+        }
         std::map<std::string, int> taken;
         std::vector<std::pair<std::string, std::string>> charts;   // group, id
         for (const auto& product : GfsChart::products()) {
-            if (product.source == model && taken[GfsChart::category(product)]++ < plan.perGroup) {
+            if (product.source == model && (only.empty() ? taken[GfsChart::category(product)]++ < plan.perGroup : only.count(product.id) != 0)) {
                 charts.emplace_back(GfsChart::category(product), product.id);
             }
         }

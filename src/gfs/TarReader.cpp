@@ -12,10 +12,15 @@
 #include <QSaveFile>
 #include <QTextStream>
 #include <algorithm>
+#include <chrono>
 #include "objects/URL.h"
 #include "util/UtilityGzip.h"
 
 namespace {
+    // a member found missing (the tar not posted, or without that hour yet): the answer kept a few minutes, so a chart drawn again, or its next hour, does not ask the server each time
+    std::mutex missingMutex;
+    std::map<std::string, std::pair<std::chrono::steady_clock::time_point, std::string>> missing;
+    constexpr auto missingFor = std::chrono::minutes(3);
     // the most a file of a tar may be (an hour of a model is some hundreds of megabytes at the most): a header that says more is not believed
     const long long maxMember = 1536ll * 1024 * 1024;
 
@@ -111,8 +116,25 @@ bool TarReader::extract(const std::string& url, const std::string& name, const Q
     if (QFile::exists(path)) {
         return true;
     }
+    const auto missingKey = url + "|" + name;
+    {
+        const std::lock_guard hold{missingMutex};
+        const auto found = missing.find(missingKey);
+        if (found != missing.end()) {
+            if (std::chrono::steady_clock::now() - found->second.first < missingFor) {
+                error = found->second.second;
+                return false;
+            }
+            missing.erase(found);
+        }
+    }
     Member member;
     if (!findMember(url, indexPath, name, member, error)) {
+        const std::lock_guard hold{missingMutex};
+        if (missing.size() > 2000) {
+            missing.clear();
+        }
+        missing[missingKey] = {std::chrono::steady_clock::now(), error};
         return false;
     }
     if (member.offset < 0 || member.size <= 0 || member.size > maxMember) {   // (also what an index file kept from before says)

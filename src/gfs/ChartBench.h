@@ -20,7 +20,7 @@
 namespace ChartBench {
     struct Plan {
         std::string out;                     // the CSV file
-        std::vector<std::string> models;     // empty: every model that is not archived
+        std::vector<std::string> models;     // empty: every model that is not archived; "<model>=<chart>/<chart>": those charts of it only
         int perGroup{1};
         int hour{24};                        // the hour wanted (the chart's nearest hour is taken)
     };

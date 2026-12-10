@@ -7,6 +7,7 @@
 #define GFSGRID_H
 
 #include <string>
+#include <functional>
 #include <vector>
 
 // The numerical half of the GFS charts, with no Qt: the GRIB index lines, a regular latitude / longitude grid with sampling and derived fields, and contour lines.
@@ -51,6 +52,10 @@ namespace GfsGrid {
         float sampleCubic(double lon, double lat) const;
     };
 
+    // rows 0..rows-1 handed out in bands to a few threads (one when `cells` is small): `band(from, to)` must write only to its own rows
+    void forRows(int rows, size_t cells, const std::function<void(int from, int to)>& band);
+    // `in` taken at every point of `shape`'s grid (bilinear, Grid::sample), the rows shared out over several threads: the same values as a loop over sample(); `shape`'s own values are not read
+    Grid sampledOnto(const Grid& in, const Grid& shape);
     // speed = sqrt(u^2 + v^2); the same grid for both inputs is required
     Grid speed(const Grid& u, const Grid& v);
     // relative vorticity dv/dx - du/dy on the sphere, in 1/s (the poles' rows are left NaN)

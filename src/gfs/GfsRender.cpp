@@ -1058,20 +1058,19 @@ namespace {
                     std::string why;
                     auto want = extra.want;
                     want.key = key;
-                    if (!offered || !gfs.load(used, {{h, want}}, loaded, why)) {
+                    const auto tried = std::chrono::steady_clock::now();
+                    const bool got = offered && gfs.load(used, {{h, want}}, loaded, why);
+                    if (qEnvironmentVariableIsSet("WXQT_TIMING")) {
+                        std::fprintf(stderr, "extra %s %s f%03d %s %.0f ms %s\n", extra.source.c_str(), used.id().c_str(), h, got ? "ok" : "no", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tried).count(), got ? "" : why.substr(0, 100).c_str());
+                    }
+                    if (!got) {
                         continue;
                     }
                     const auto found = loaded.find(key);
                     if (found == loaded.end() || found->second.empty()) {
                         continue;
                     }
-                    auto onto = *reference;
-                    for (int r = 0; r < onto.rows; r++) {
-                        for (int c = 0; c < onto.columns; c++) {
-                            onto.values[static_cast<size_t>(r) * static_cast<size_t>(onto.columns) + static_cast<size_t>(c)] = found->second.sample(onto.lon0 + c * onto.step, onto.lat0 - r * onto.step);
-                        }
-                    }
-                    grids[key] = std::move(onto);
+                    grids[key] = GfsGrid::sampledOnto(found->second, *reference);
                     if (extra.lag == 0 && !extra.samples) {
                         baseBack[extra.source] = back;
                     }
@@ -1121,16 +1120,7 @@ namespace {
                     why = source + " has no forecast for this valid time from its " + used.cycle + "Z run";
                     continue;
                 }
-                const auto toCommon = [&common] (const GfsGrid::Grid& grid) {
-                    auto onto = common;
-                    onto.values.resize(static_cast<size_t>(common.columns) * static_cast<size_t>(common.rows));
-                    for (int r = 0; r < common.rows; r++) {
-                        for (int c = 0; c < common.columns; c++) {
-                            onto.values[static_cast<size_t>(r) * static_cast<size_t>(common.columns) + static_cast<size_t>(c)] = grid.sample(common.lon0 + c * common.step, common.lat0 - r * common.step);
-                        }
-                    }
-                    return onto;
-                };
+                const auto toCommon = [&common] (const GfsGrid::Grid& grid) { return GfsGrid::sampledOnto(grid, common); };
                 if (chart.pool.variable == "APCP") {   // precipitation: each member's amount in the period ending at the valid time, or its total since the start of its run
                     const int period = chart.pool.periodHours;
                     const auto read = [&] (int at, const std::string& forecast, std::map<std::string, GfsGrid::Grid>& out) {   // tag -> the member's field at the hour, on the common grid
@@ -1209,14 +1199,7 @@ namespace {
                     if (grid.values.empty()) {
                         continue;
                     }
-                    auto onto = common;
-                    onto.values.resize(static_cast<size_t>(common.columns) * static_cast<size_t>(common.rows));
-                    for (int r = 0; r < common.rows; r++) {
-                        for (int c = 0; c < common.columns; c++) {
-                            onto.values[static_cast<size_t>(r) * static_cast<size_t>(common.columns) + static_cast<size_t>(c)] = grid.sample(common.lon0 + c * common.step, common.lat0 - r * common.step);
-                        }
-                    }
-                    grids[key] = std::move(onto);
+                    grids[key] = GfsGrid::sampledOnto(grid, common);
                 }
                 done = true;
             }
@@ -1343,12 +1326,7 @@ bool applyVariant(GfsRender::Session& session, GfsData& gfs, const std::string& 
             if (other2.columns == now.columns && other2.rows == now.rows && other2.lon0 == now.lon0 && other2.lat0 == now.lat0 && other2.step == now.step) {
                 then = other2;
             } else {   // another grid: the other model's values taken at this one's points
-                then = now;
-                for (int r = 0; r < now.rows; r++) {
-                    for (int c = 0; c < now.columns; c++) {
-                        then.values[static_cast<size_t>(r) * static_cast<size_t>(now.columns) + static_cast<size_t>(c)] = other2.sample(now.lon0 + c * now.step, now.lat0 - r * now.step);
-                    }
-                }
+                then = GfsGrid::sampledOnto(other2, now);
             }
             againLabel = other + " (" + used.date.substr(4, 4) + " " + used.cycle + "Z)";
         } else {
@@ -1953,8 +1931,11 @@ QByteArray GfsRender::png(Session& session, const std::string& model, const std:
     image.save(&buffer, "PNG");
     stage("png");
     return bytes;
-    } catch (const std::runtime_error& problem) {
+    } catch (const std::exception& problem) {   // (a chart's own code that looks up a grid the data did not have: said, not the end of the program)
         error = problem.what();
+        if (dynamic_cast<const std::out_of_range *>(&problem) != nullptr) {
+            error = "the chart is missing some of its data (" + error + ")";
+        }
         return {};
     }
 }
