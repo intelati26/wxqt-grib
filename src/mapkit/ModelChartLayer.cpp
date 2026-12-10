@@ -781,7 +781,7 @@ void ModelChartLayer::paintContours(QPainter& painter, MapHost& host, const Rend
     const QTransform device = painter.deviceTransform();
     const QTransform toDevice = QTransform{t.ax * t.zoom, 0.0, 0.0, t.ay * t.zoom, t.bx * t.zoom + t.xPos, t.by * t.zoom + t.yPos} * device;   // longitude, Mercator latitude -> device pixels
     const QRectF screen = device.mapRect(window);
-    const bool cached = host.markScale() == 1.0 && !host.deferMarks() && device.type() <= QTransform::TxScale && screen.width() > 10.0 && screen.width() < 8000.0;
+    const bool cached = MarkText::onScreen(host, painter) && device.type() <= QTransform::TxScale && screen.width() > 10.0 && screen.width() < 8000.0;
     painter.save();
     painter.setOpacity(opacity / 100.0);
     if (!cached) {

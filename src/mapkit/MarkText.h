@@ -9,7 +9,9 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <QCoreApplication>
 #include <QImage>
+#include <QThread>
 #include <QFont>
 #include <QFontMetricsF>
 #include <QPainter>
@@ -60,9 +62,11 @@ namespace MarkText {
         return made.emplace(key, std::move(out)).first->second;
     }
 
-    // whether a layer may use `outlined` here: the map on the screen
+    // whether a layer may use a picture kept from one painting to the next (`outlined`, a chart's lines): the map's own window, painted on the program's main thread (the kept pictures
+    // are not shared between threads); an export, a picture of the world or a print draws as it is
     inline bool onScreen(MapHost& host, const QPainter& painter) {
-        return host.markScale() == 1.0 && !host.deferMarks() && painter.device() != nullptr && painter.device()->devType() != QInternal::Printer;
+        return host.markScale() == 1.0 && !host.deferMarks() && painter.device() != nullptr && painter.device()->devType() == QInternal::Widget && QCoreApplication::instance() != nullptr &&
+               QThread::currentThread() == QCoreApplication::instance()->thread();
     }
 
     // `outlined` text put with its baseline starting at `baseline` (window units of the map; px the units of one pixel)

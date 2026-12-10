@@ -78,8 +78,16 @@ vector<SurfaceData::MadisFile> SurfaceData::mesonetFiles() {
 namespace {
     // a MADIS mesonet file (about 30 MB), kept on disk under its name and the time MADIS last wrote it: the hour before is seldom written again, so a refresh, or the
     // next start of the program, fetches only the file of this hour. The older copies of a file and files of other hours go.
+    QString madisFolder() {
+        return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/madis";
+    }
+
+    void forgetMadisFile(const UtilityMadis::DatedFile& file) {
+        QFile::remove(madisFolder() + "/" + QString::number(file.modified) + "_" + QString::fromStdString(file.name));
+    }
+
     string madisFile(const UtilityMadis::DatedFile& file) {
-        const QString folder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/madis";
+        const QString folder = madisFolder();
         const QString name = QString::fromStdString(file.name);
         const QString kept = folder + "/" + QString::number(file.modified) + "_" + name;
         if (file.modified > 0) {
@@ -140,6 +148,7 @@ bool SurfaceData::loadMesonet(vector<SurfaceStation>& stations, string& error, c
         UtilityMadis::MesonetReader reader;
         UtilityGzip::gunzipStream(packed, 4u << 20, [&reader] (const char * data, size_t size) { return reader.push(data, size); });
         if (reader.failed()) {
+            forgetMadisFile(dated[i]);   // (a copy kept on disk that cannot be read: fetched again next time)
             continue;
         }
         read++;
