@@ -15,6 +15,7 @@
 #include <cstring>
 #include <future>
 #include <limits>
+#include <atomic>
 #include <mutex>
 #include <vector>
 #include <QJsonDocument>
@@ -49,6 +50,7 @@ namespace {
     };
     std::mutex tableMutex;
     Table tables[2];
+    std::atomic<bool> tableReady[2]{false, false};   // set once a table is complete (after the lock's writes): at() reads the table without the lock, which every cell of a map would wait on
     Table& tableOf(GfsNormals::Kind kind) {
         return tables[kind == GfsNormals::Kind::High ? 0 : 1];
     }
@@ -314,6 +316,7 @@ bool GfsNormals::prepare(Kind kind, std::string& error) const {
     Table fresh;
     if (unpack(store.read(cacheName(kind)), fresh)) {
         t = std::move(fresh);
+        tableReady[kind == GfsNormals::Kind::High ? 0 : 1].store(true, std::memory_order_release);
         return true;
     }
     if (!build(kind, error)) {
@@ -325,6 +328,7 @@ bool GfsNormals::prepare(Kind kind, std::string& error) const {
         return false;
     }
     t = std::move(built);
+    tableReady[kind == GfsNormals::Kind::High ? 0 : 1].store(true, std::memory_order_release);
     return true;
 }
 
@@ -364,14 +368,10 @@ std::array<double, GfsNormals::terms> GfsNormals::Fit::of(const std::array<doubl
 }
 
 double GfsNormals::at(Kind kind, const Day& d, double lon, double lat) const {
-    const Table * t;
-    {
-        const std::lock_guard lock{tableMutex};
-        t = &tableOf(kind);
-        if (!t->loaded) {
-            return std::numeric_limits<double>::quiet_NaN();
-        }
+    if (!tableReady[kind == GfsNormals::Kind::High ? 0 : 1].load(std::memory_order_acquire)) {   // (a table is written once, then only read)
+        return std::numeric_limits<double>::quiet_NaN();
     }
+    const Table * t = &tableOf(kind);
     // the tables are written once (prepare) and read by many threads after that
     const double fx = (lon - t->lon0) / t->step, fy = (t->lat0 - lat) / t->step;
     const int column = static_cast<int>(std::floor(fx)), row = static_cast<int>(std::floor(fy));

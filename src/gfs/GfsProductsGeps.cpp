@@ -37,24 +37,12 @@ void gepsProducts(std::vector<Product>& p) {
         x.source = "GEPS";
         x.id = id;
         x.label = label;
-        for (int m = 0; m < 21; m++) {
-            const std::string name = m == 0 ? "c00" : "p" + std::string{m < 10 ? "0" : ""} + std::to_string(m);
-            x.wants.push_back(GfsData::Want{"t" + std::to_string(m), "TMP", "2 m above ground", "", "", name});
-        }
+        x.wants = GfsMembers::wants("GEPS", "t", "TMP", "2 m above ground", "");
         x.fill = [limit, under] (const Grids& g) {
-            auto out = pick(g, "t0");
-            for (size_t i = 0; i < out.values.size(); i++) {
-                int n = 0, hit = 0;
-                for (int m = 0; m < 21; m++) {
-                    const float v = g.at("t" + std::to_string(m)).values[i];
-                    if (!std::isnan(v)) {
-                        n++;
-                        hit += (under ? v <= limit : v >= limit) ? 1 : 0;
-                    }
-                }
-                out.values[i] = n > 0 ? static_cast<float>(100.0 * hit / n) : std::nanf("");
-            }
-            return out;
+            return GfsMembers::share(GfsMembers::layers(g, {"t"}, GfsMembers::keys("GEPS")), [limit, under] (const std::vector<const float *>& member, size_t i) {
+                const float v = member[0][i];
+                return std::isnan(v) ? -1 : (under ? v <= limit : v >= limit) ? 1 : 0;
+            });
         };
         x.ramp = probability();
         x.palette = "prob";

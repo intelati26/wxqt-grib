@@ -304,6 +304,14 @@ Grid sampledOnto(const Grid& in, const Grid& shape) {
     return out;
 }
 
+void forPoints(size_t cells, const std::function<void(size_t from, size_t to)>& band) {
+    constexpr size_t row = 4096;
+    const int rows = static_cast<int>((cells + row - 1) / row);
+    forRows(rows, cells, [&] (int from, int to) {
+        band(static_cast<size_t>(from) * row, std::min(cells, static_cast<size_t>(to) * row));
+    });
+}
+
 void forRows(int rows, size_t cells, const std::function<void(int from, int to)>& band) {
     const int threads = cells < 200000 ? 1 : std::clamp(static_cast<int>(std::thread::hardware_concurrency()), 1, 8);
     if (threads <= 1 || rows < threads * 4) {
@@ -368,7 +376,8 @@ float Grid::sampleCubic(double lon, double lat) const {
 
 Grid anomaly(const Grid& model, const Grid& reference) {
     Grid out = model;
-    for (int row = 0; row < model.rows; row++) {
+    forRows(model.rows, model.values.size(), [&] (int from, int to) {
+    for (int row = from; row < to; row++) {
         const double lat = model.lat0 - row * model.step;
         for (int col = 0; col < model.columns; col++) {
             const size_t i = static_cast<size_t>(row) * static_cast<size_t>(model.columns) + static_cast<size_t>(col);
@@ -376,6 +385,7 @@ Grid anomaly(const Grid& model, const Grid& reference) {
             out.values[i] = std::isnan(ref) ? nan : model.values[i] - ref;
         }
     }
+    });
     return out;
 }
 
@@ -384,9 +394,11 @@ Grid speed(const Grid& u, const Grid& v) {
         return Grid{};
     }
     Grid out = u;
-    for (size_t i = 0; i < out.values.size(); i++) {
-        out.values[i] = std::hypot(u.values[i], v.values[i]);
-    }
+    forPoints(out.values.size(), [&] (size_t from, size_t to) {
+        for (size_t i = from; i < to; i++) {
+            out.values[i] = std::hypot(u.values[i], v.values[i]);
+        }
+    });
     return out;
 }
 
@@ -397,7 +409,8 @@ namespace {
         Grid out = u;
         std::fill(out.values.begin(), out.values.end(), nan);
         const double dy = earthRadius * pi / 180.0 * u.step;
-        for (int row = 1; row < u.rows - 1; row++) {
+        forRows(u.rows, u.values.size(), [&] (int from, int to) {   // (each row writes its own)
+        for (int row = std::max(1, from); row < std::min(to, u.rows - 1); row++) {
             const double lat = u.lat0 - row * u.step;
             const double cosLat = std::cos(lat * pi / 180.0);
             if (cosLat < 0.02) {
@@ -417,6 +430,7 @@ namespace {
                 out.values[static_cast<size_t>(row) * static_cast<size_t>(u.columns) + static_cast<size_t>(col)] = static_cast<float>(divergence ? dAlong + dAcross : dAlong - dAcross);
             }
         }
+        });
         return out;
     }
 }
@@ -505,7 +519,8 @@ void gradient(const Grid& f, Grid& dx, Grid& dy) {
     std::fill(dx.values.begin(), dx.values.end(), nan);
     std::fill(dy.values.begin(), dy.values.end(), nan);
     const double step = earthRadius * pi / 180.0 * f.step;
-    for (int row = 0; row < f.rows; row++) {
+    forRows(f.rows, f.values.size(), [&] (int from, int to) {
+    for (int row = from; row < to; row++) {
         const double lat = f.lat0 - row * f.step;
         const double cosLat = std::cos(lat * pi / 180.0);
         if (cosLat < 0.02) {
@@ -524,6 +539,7 @@ void gradient(const Grid& f, Grid& dx, Grid& dy) {
             }
         }
     }
+    });
 }
 
 Grid velocityPotential(const Grid& div, int iterations) {

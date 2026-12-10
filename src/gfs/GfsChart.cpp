@@ -5,6 +5,7 @@
 
 #include "gfs/GfsChart.h"
 #include "gfs/GfsMembers.h"
+#include "gfs/GfsChance.h"
 #include "mapkit/GlobeMapView.h"
 #include "gfs/GfsChartInternal.h"
 #include "gfs/UserCharts.h"
@@ -498,6 +499,7 @@ const std::vector<Product>& builtInProducts() {   // the program's own charts, m
                 }
             }
         }
+        addChanceGenerators();   // the chance of a field over or under a value, for every ensemble that offers it (GfsChance.cpp)
         return p;
     }();
     return list;
@@ -576,7 +578,10 @@ const Product * product(const std::string& id, const std::string& source) {
         for (const auto& part : QString::fromStdString(id).split('~')) {
             parts.push_back(part.toStdString());
         }
-        const auto generator = parts.size() >= 3 ? generators().find(parts[1]) : generators().end();
+        auto generator = parts.size() >= 3 ? generators().find(source + "|" + parts[1]) : generators().end();   // (the model's own: a chance chart of any ensemble)
+        if (generator == generators().end() && parts.size() >= 3) {
+            generator = generators().find(parts[1]);
+        }
         if (generator == generators().end()) {
             return nullptr;
         }
@@ -637,37 +642,23 @@ std::vector<Template> templates(const std::string& source) {
         }
     }
     if (source != "GEFS") {
-        return {};
+        return chanceTemplates(source);   // (the chance of a field over or under a value: what the model's definition offers)
     }
-    const auto one = [] (const char * id, const char * title, const char * label, const char * unit, std::vector<double> choices, double standard) {
-        return Template{id, title, {{"limit", label, unit, std::move(choices), standard}}};
-    };
-    return {
-        ingredientTemplate("ingredients", "Chance of ingredients together (CAPE, shear, moisture, rain: the share of the members that have all)", true, "GEFS"),
-        {"rain_over", "Chance of rain over a limit in a period", {{"limit", "Rain over", "in", {0.01, 0.1, 0.25, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10}, 1}, {"hours", "in", "hours", {6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 72, 84, 96, 120, 168, 240}, 24}}},
-        {"rain_under", "Chance of rain under a limit in a period (dry)", {{"limit", "Rain under", "in", {0.01, 0.1, 0.25, 0.5, 1}, 0.01}, {"hours", "in", "hours", {6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 72, 84, 96, 120, 168, 240}, 120}}},
+    std::vector<Template> rain, others;   // the GEFS's chance charts, from its definition: the rain ones after the ingredients, the rest at the end (as they always were)
+    for (auto& t : chanceTemplates("GEFS")) {
+        (t.id.compare(0, 5, "rain_") == 0 ? rain : others).push_back(std::move(t));
+    }
+    std::vector<Template> out{ingredientTemplate("ingredients", "Chance of ingredients together (CAPE, shear, moisture, rain: the share of the members that have all)", true, "GEFS")};
+    out.insert(out.end(), rain.begin(), rain.end());
+    for (auto& t : std::vector<Template>{
         {"ptype", "Chance of a precipitation type in 6 hours", {{"type", "Type", "", {1, 2, 3, 4}, 2, {"rain", "snow", "ice pellets", "freezing rain"}}, {"limit", "with at least", "in", {0.01, 0.1, 0.25, 0.5, 1}, 0.01}}},
         {"heavy_rain", "Heavy rain potential (precipitable water + CAPE + rain)", {{"sigmas", "Precipitable water over", "std. dev. above normal", {1, 1.5, 2, 2.5, 3}, 2}, {"cape", "and MUCAPE over", "J/kg", {100, 250, 500, 1000, 1500, 2000}, 500}, {"qpf", "and rain in 6 hours over", "in", {0.01, 0.1, 0.25, 0.5, 1}, 0.1}}},
         {"stdanom", "Chance of an anomaly of so many standard deviations", {{"what", "Field", "", {1, 2, 3, 4, 5}, 1, {"500 mb height", "700 mb height", "700 mb temperature", "850 mb temperature", "precipitable water"}}, {"direction", "Anomaly", "", {1, 2}, 1, {"below normal", "above normal"}}, {"sigmas", "by more than", "std. dev.", {1, 2, 3, 4, 5}, 1}}},
-        one("temp_under", "Chance of a 2 m temperature under a limit", "Temperature under", "F", {-40, -20, 0, 10, 20, 25, 28, 32, 40, 50, 60, 70}, 32),
-        one("temp_over", "Chance of a 2 m temperature over a limit", "Temperature over", "F", {70, 80, 90, 95, 100, 105, 110, 115}, 90),
-        one("tmin_under", "Chance of a 6 hour minimum temperature under a limit", "Lowest in 6 hours under", "F", {-40, -20, 0, 20, 32, 40}, 32),
-        one("tmax_over", "Chance of a 6 hour maximum temperature over a limit", "Highest in 6 hours over", "F", {70, 80, 90, 100, 110, 120}, 90),
-        one("tmax_under", "Chance of a 6 hour maximum temperature under a limit", "Highest in 6 hours under", "F", {-40, -20, 0, 20, 32}, 20),
-        one("dewpoint_over", "Chance of a dewpoint over a limit", "Dewpoint over", "F", {50, 55, 60, 65, 70, 75, 80}, 65),
-        one("heat_over", "Chance of a heat index over a limit", "Heat index over", "F", {90, 100, 105, 110, 115, 120}, 105),
-        one("rh_under", "Chance of a relative humidity under a limit", "Humidity under", "%", {5, 10, 15, 20, 30}, 15),
-        one("wind_over", "Chance of a 10 m wind over a limit", "Wind over", "kt", {10, 15, 20, 30, 40, 50, 75}, 20),
-        one("gust_over", "Chance of wind gusts over a limit", "Gusts over", "kt", {20, 25, 30, 35, 40, 50, 60, 70}, 35),
-        one("mslp_under", "Chance of a sea level pressure under a limit", "Pressure under", "mb", {960, 965, 970, 980, 990, 1000}, 990),
-        one("mslp_over", "Chance of a sea level pressure over a limit", "Pressure over", "mb", {1020, 1030, 1035, 1040}, 1030),
-        one("pw_over", "Chance of precipitable water over a limit", "Precipitable water over", "in", {1, 1.25, 1.5, 1.75, 2, 2.25}, 1.5),
-        one("cloud_under", "Chance of a 6 hour mean cloud cover under a limit", "Cloud cover under", "%", {10, 30}, 10),
-        one("cloud_over", "Chance of a 6 hour mean cloud cover over a limit", "Cloud cover over", "%", {70, 90}, 90),
-        one("cape_over", "Chance of CAPE over a limit", "CAPE over", "J/kg", {250, 500, 1000, 1500, 2000, 3000, 4000, 5000, 6000, 8000}, 1000),
-        one("mucape_over", "Chance of the most unstable CAPE over a limit", "MUCAPE over", "J/kg", {250, 500, 1000, 1500, 2000, 3000, 4000}, 500),
-        one("z500_over", "Chance of a 500 mb height over a limit", "500 mb height over", "m", {5760, 5820, 5880, 5940, 6000}, 5940),
-    };
+    }) {
+        out.push_back(std::move(t));
+    }
+    out.insert(out.end(), others.begin(), others.end());
+    return out;
 }
 
 std::string generatedChart(const std::string& templateId, const std::vector<double>& values) {
@@ -1187,8 +1178,10 @@ namespace {
                 };
                 o.derive = [] (Grids& g, const Context&) {
                     auto u = g["ws"], v = g["ws"];
+                    const auto& field_ws = valuesOf(g, "ws");   // (looked up once, not at every point)
+                    const auto& field_wd = valuesOf(g, "wd");   // (looked up once, not at every point)
                     for (size_t i = 0; i < u.values.size(); i++) {
-                        const double speedNow = g["ws"].values[i], from = g["wd"].values[i] * pi / 180.0;
+                        const double speedNow = field_ws[i], from = field_wd[i] * pi / 180.0;
                         u.values[i] = static_cast<float>(-speedNow * std::sin(from));
                         v.values[i] = static_cast<float>(-speedNow * std::cos(from));
                     }

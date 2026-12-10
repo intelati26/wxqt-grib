@@ -54,6 +54,8 @@ namespace GfsGrid {
 
     // rows 0..rows-1 handed out in bands to a few threads (one when `cells` is small): `band(from, to)` must write only to its own rows
     void forRows(int rows, size_t cells, const std::function<void(int from, int to)>& band);
+    // the points 0..cells-1 the same way, in bands of 4096: a loop over the points of a grid that writes only its own points
+    void forPoints(size_t cells, const std::function<void(size_t from, size_t to)>& band);
     // `in` taken at every point of `shape`'s grid (bilinear, Grid::sample), the rows shared out over several threads: the same values as a loop over sample(); `shape`'s own values are not read
     Grid sampledOnto(const Grid& in, const Grid& shape);
     // speed = sqrt(u^2 + v^2); the same grid for both inputs is required

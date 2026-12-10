@@ -29,6 +29,13 @@ inline GfsGrid::Grid pick(const Grids& g, const std::string& key) {
     return found == g.end() ? GfsGrid::Grid{} : found->second;
 }
 
+// the values of a fetched grid by its key, looked up once before a loop over the points (empty when it was not fetched: a loop that reads it there checks for it first)
+inline const std::vector<float>& valuesOf(const Grids& g, const std::string& key) {
+    static const std::vector<float> none;
+    const auto found = g.find(key);
+    return found == g.end() ? none : found->second.values;
+}
+
 // a record to fetch, by the key it is kept under
 inline GfsData::Want want(const std::string& key, const std::string& variable, const std::string& level) {
     return {key, variable, level, ""};

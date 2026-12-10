@@ -395,6 +395,9 @@ int main(int argc, char * argv[]) {
                 }
                 plan.perGroup = std::max(1, parts.value(3, "1").toInt());
                 plan.hour = parts.value(4, "24").toInt();
+                plan.modes = qEnvironmentVariable("WXQT_CHARTBENCH_MODES").toStdString();       // (e.g. "first,viewer")
+                plan.pictures = qEnvironmentVariable("WXQT_CHARTBENCH_PICTURES").toStdString(); // (a folder for the Model Viewer pictures)
+                plan.runs = qEnvironmentVariable("WXQT_CHARTBENCH_RUNS").toStdString();         // (the runs drawn: the same in a second pass)
                 std::thread{[plan] {
                     ChartBench::run(plan);
                     QMetaObject::invokeMethod(qApp, [] { QApplication::exit(0); }, Qt::QueuedConnection);

@@ -25,18 +25,10 @@ void refsProducts(std::vector<Product>& p) {
     const auto hourly = [] (int hour) { return std::to_string(std::max(hour - 1, 0)) + "-" + std::to_string(hour) + " hour max fcst"; };
     // the fraction of the members at or above a threshold, averaged over the neighborhood
     const auto fraction = [] (const Grids& g, const char * prefix, double threshold) {
-        auto out = pick(g, (std::string{prefix} + "1").c_str());
-        for (size_t i = 0; i < out.values.size(); i++) {
-            int n = 0, over = 0;
-            for (int m = 1; m <= 5; m++) {
-                const float v = g.at(std::string{prefix} + std::to_string(m)).values[i];
-                if (!std::isnan(v)) {
-                    n++;
-                    over += v >= threshold ? 1 : 0;
-                }
-            }
-            out.values[i] = n > 0 ? static_cast<float>(100.0 * over / n) : std::nanf("");
-        }
+        const auto out = GfsMembers::share(GfsMembers::layers(g, {prefix}, GfsMembers::keys("REFS")), [threshold] (const std::vector<const float *>& member, size_t i) {
+            const float v = member[0][i];
+            return std::isnan(v) ? -1 : v >= threshold ? 1 : 0;
+        });
         return GfsGrid::smoothed(out, 6);
     };
     const auto reflectivityOf = [&] (const char * id, const char * label, double threshold) {
@@ -544,13 +536,14 @@ void refsProducts(std::vector<Product>& p) {
             meanOfMembers(g, "s", "mean");
             auto out = g["mean"];
             if (spread) {
+                const auto& field_mean = valuesOf(g, "mean");   // (looked up once, not at every point)
                 for (size_t i = 0; i < out.values.size(); i++) {
                     double square = 0.0;
                     int n = 0;
                     for (int m = 1; m <= 5; m++) {
                         const float v = g.at("s" + std::to_string(m)).values[i];
                         if (!std::isnan(v)) {
-                            square += (v - g["mean"].values[i]) * (v - g["mean"].values[i]);
+                            square += (v - field_mean[i]) * (v - field_mean[i]);
                             n++;
                         }
                     }

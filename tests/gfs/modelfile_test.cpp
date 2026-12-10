@@ -32,7 +32,11 @@ static std::string describe(const std::string& id) {
         for (const auto& [model, letter] : def->ensemble.pool) {
             out << model << " " << letter << ",";
         }
-        out << "\n";
+        out << " chances=";
+        for (const auto& c : def->ensemble.chances) {
+            out << c << ",";
+        }
+        out << " forecast=" << def->ensemble.forecast << " precip=" << def->ensemble.precip << "\n";
     }
     out << "hours=";
     for (const auto& h : def->hours) {

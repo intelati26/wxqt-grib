@@ -115,58 +115,7 @@ void gefsProducts(std::vector<Product>& p) {
     // id carries the choice ("gen~rain_over~2~36"), so a view that is saved or restored draws it again, and product() makes it when it is asked for.
     {
         auto& made = generators();
-        const auto makeRain = [memberNeeds, share, sixHourAmount] (bool over) { return [memberNeeds, share, sixHourAmount, over] (const std::vector<double>& v) {   // inches, hours
-            const double inches = v.at(0);
-            const int window = std::max(6, static_cast<int>(std::lround(v.at(1) / 6.0)) * 6);
-            Product x;
-            x.source = "GEFS";
-            x.id = generatedId(over ? "rain_over" : "rain_under", {inches, static_cast<double>(window)});
-            x.label = std::string{"Chance of "} + (over ? "more" : "less") + " than " + trimmed(inches) + " in of rain in " + std::to_string(window) + " hours";
-            x.needs = [memberNeeds, sixHourAmount, window] (int hour) {
-                std::vector<GfsData::Need> out;
-                if (hour < 6 || hour % 6 != 0) {   // the members' precipitation is in pieces of 6 hours
-                    return out;
-                }
-                for (int end = hour, k = 0; end >= 6 && end > hour - window; end -= 6, k++) {
-                    for (auto& need : memberNeeds(("a" + std::to_string(k) + "_").c_str(), "APCP", "surface", end, sixHourAmount(end))) {
-                        out.push_back(std::move(need));
-                    }
-                }
-                return out;
-            };
-            x.derive = [share, inches, window, over] (Grids& g, const Context& context) {
-                const int pieces = std::min(window, context.hour) / 6;
-                for (const auto& name : memberNames) {   // each member's total over the period
-                    auto total = g.at("a0_" + name);
-                    for (int k = 1; k < pieces; k++) {
-                        const auto& more = g.at("a" + std::to_string(k) + "_" + name);
-                        for (size_t i = 0; i < total.values.size(); i++) {
-                            total.values[i] += more.values[i];
-                        }
-                    }
-                    g["t" + name] = std::move(total);
-                }
-                for (auto it = g.begin(); it != g.end();) {   // the pieces are not needed again: 31 members of 10 of them are a lot to carry
-                    it = it->first.size() > 1 && it->first[0] == 'a' && std::isdigit(static_cast<unsigned char>(it->first[1])) ? g.erase(it) : std::next(it);
-                }
-                const double mm = inches * 25.4;
-                share(g, [mm, over] (const std::vector<const float *>& member, size_t i) {
-                    const float a = member[0][i];
-                    return std::isnan(a) ? -1 : (over ? a > mm : a < mm) ? 1 : 0;
-                }, "share", {"t"});
-            };
-            x.fill = [] (const Grids& g) { return pick(g, "share"); };
-            x.ramp = probability();
-            x.palette = "prob";
-            x.fillTitleFor = [inches, window, over] (int hour) {
-                const int used = std::min(window, hour);
-                return std::string{"Chance of "} + (over ? "more" : "less") + " than " + trimmed(inches) + " in of precipitation in the " + std::to_string(used) + " hours ending at hour " + std::to_string(hour) + " (% of the 31 members)";
-            };
-            x.legendStep = 10;
-            return x;
-        }; };
-        made["rain_over"] = makeRain(true);
-        made["rain_under"] = makeRain(false);
+        // (the chance of rain, or of any field, over or under a value: GfsChance.cpp, for every ensemble; GEFS offers them in its definition, `chance_fields`)
         // The precipitation of a type: the share of the members with a 6 hour amount over a limit that fell mostly as rain, snow, ice pellets or freezing rain
         made["ptype"] = [memberNeeds, share, sixHourAmount] (const std::vector<double>& v) {   // type (1 rain, 2 snow, 3 ice pellets, 4 freezing rain), inches
             const int type = std::clamp(static_cast<int>(std::lround(v.at(0))), 1, 4);
@@ -253,9 +202,10 @@ void gefsProducts(std::vector<Product>& p) {
                 const float level = what == 2 ? 70000.0f : what == 3 ? 70000.0f : what == 4 ? 85000.0f : 0.0f;
                 for (const auto& name : memberNames) {
                     auto z = GfsGrid::anomaly(g.at("v" + name), normal);
+                    const auto& field_ps = valuesOf(g, "ps");   // (looked up once, not at every point)
                     for (size_t i = 0; i < z.values.size(); i++) {
                         const float sd = spreadHere.values[i];
-                        const bool under = level > 0.0f && g.at("ps").values[i] < level;
+                        const bool under = level > 0.0f && field_ps[i] < level;
                         z.values[i] = (sd > 1e-6f && !under) ? z.values[i] / sd : std::nanf("");
                     }
                     g["v" + name] = std::move(z);
@@ -663,129 +613,6 @@ void gefsProducts(std::vector<Product>& p) {
                 p.push_back(x);
             }
         }
-        // The chance that a member's value passes a limit: the template says what to fetch (`needs`, the members' grids named "<prefix><member>"), how to make one value of them (`collapse`, into
-        // "v<member>": a wind speed from its components, a heat index) and how the limit given in the user's unit is in the file's (`toFile`).
-        struct Limit {
-            const char * id;
-            const char * what;     // "a 2 m temperature"
-            const char * unit;     // "F"
-            bool above;
-            std::function<std::vector<GfsData::Need>(int hour)> needs;
-            std::function<void(Grids&)> collapse;
-            std::function<float(double)> toFile;
-        };
-        const auto instant = [memberNeeds] (const char * prefix, const char * variable, const char * level) {
-            return [=] (int hour) { return hour < 3 ? std::vector<GfsData::Need>{} : memberNeeds(prefix, variable, level, hour, std::to_string(hour) + " hour fcst"); };
-        };
-        const auto sixHour = [memberNeeds] (const char * prefix, const char * variable, const char * level, const char * kind) {   // the 6 hours ending at the hour: their largest, smallest or average
-            return [=] (int hour) {
-                return hour < 6 || hour % 6 != 0 ? std::vector<GfsData::Need>{} :
-                    memberNeeds(prefix, variable, level, hour, std::to_string(hour - 6) + "-" + std::to_string(hour) + " hour " + kind + " fcst");
-            };
-        };
-        const auto rename = [] (const char * from) {   // the one grid of each member, under the name the comparison reads
-            return [from] (Grids& g) {
-                for (const auto& name : memberNames) {
-                    g["v" + name] = std::move(g.at(std::string{from} + name));
-                    g.erase(std::string{from} + name);
-                }
-            };
-        };
-        const auto fahrenheit = [] (double f) { return static_cast<float>((f - 32.0) * 5.0 / 9.0); };   // the grids are in degrees C (GDAL turns the GRIB temperatures from K)
-        const auto scaled = [] (double factor) { return [factor] (double v) { return static_cast<float>(v * factor); }; };
-        const auto together = [memberNeeds] (std::vector<std::function<std::vector<GfsData::Need>(int)>> parts) {
-            return [parts] (int hour) {
-                std::vector<GfsData::Need> out;
-                for (const auto& part : parts) {
-                    for (auto& need : part(hour)) {
-                        out.push_back(std::move(need));
-                    }
-                }
-                return out;
-            };
-        };
-        const auto speed = [] (Grids& g) {   // 10 m wind speed (m/s) from the components
-            for (const auto& name : memberNames) {
-                auto u = std::move(g.at("u" + name));
-                const auto& w = g.at("w" + name);
-                for (size_t i = 0; i < u.values.size(); i++) {
-                    u.values[i] = std::hypot(u.values[i], w.values[i]);
-                }
-                g["v" + name] = std::move(u);
-                g.erase("u" + name);
-                g.erase("w" + name);
-            }
-        };
-        const auto heat = [] (Grids& g) {   // the heat index (K) from the 2 m temperature and humidity: the National Weather Service's regression, with its adjustments
-            for (const auto& name : memberNames) {
-                auto t = std::move(g.at("t" + name));
-                const auto& rh = g.at("h" + name);
-                for (size_t i = 0; i < t.values.size(); i++) {
-                    const double f = t.values[i] * 9.0 / 5.0 + 32.0, r = rh.values[i];
-                    double hi = f;
-                    if (f >= 80.0) {
-                        hi = -42.379 + 2.04901523 * f + 10.14333127 * r - 0.22475541 * f * r - 0.00683783 * f * f - 0.05481717 * r * r + 0.00122874 * f * f * r + 0.00085282 * f * r * r - 0.00000199 * f * f * r * r;
-                        if (r < 13.0 && f <= 112.0) {
-                            hi -= (13.0 - r) / 4.0 * std::sqrt((17.0 - std::abs(f - 95.0)) / 17.0);
-                        } else if (r > 85.0 && f <= 87.0) {
-                            hi += (r - 85.0) / 10.0 * (87.0 - f) / 5.0;
-                        }
-                    }
-                    t.values[i] = static_cast<float>((hi - 32.0) * 5.0 / 9.0);
-                }
-                g["v" + name] = std::move(t);
-                g.erase("t" + name);
-                g.erase("h" + name);
-            }
-        };
-        const std::vector<Limit> limits{
-            {"temp_under", "a 2 m temperature", "F", false, instant("v", "TMP", "2 m above ground"), nullptr, fahrenheit},
-            {"temp_over", "a 2 m temperature", "F", true, instant("v", "TMP", "2 m above ground"), nullptr, fahrenheit},
-            {"tmin_under", "a 6 hour minimum temperature", "F", false, sixHour("v", "TMIN", "2 m above ground", "min"), nullptr, fahrenheit},
-            {"tmax_over", "a 6 hour maximum temperature", "F", true, sixHour("v", "TMAX", "2 m above ground", "max"), nullptr, fahrenheit},
-            {"tmax_under", "a 6 hour maximum temperature", "F", false, sixHour("v", "TMAX", "2 m above ground", "max"), nullptr, fahrenheit},
-            {"dewpoint_over", "a 2 m dewpoint", "F", true, instant("v", "DPT", "2 m above ground"), nullptr, fahrenheit},
-            {"heat_over", "a heat index", "F", true, together({instant("t", "TMP", "2 m above ground"), instant("h", "RH", "2 m above ground")}), heat, fahrenheit},
-            {"rh_under", "a 2 m relative humidity", "%", false, instant("v", "RH", "2 m above ground"), nullptr, scaled(1.0)},
-            {"wind_over", "a 10 m wind", "kt", true, together({instant("u", "UGRD", "10 m above ground"), instant("w", "VGRD", "10 m above ground")}), speed, scaled(0.514444)},
-            {"gust_over", "wind gusts", "kt", true, instant("v", "GUST", "surface"), nullptr, scaled(0.514444)},
-            {"mslp_under", "a sea level pressure", "mb", false, instant("v", "PRMSL", "mean sea level"), nullptr, scaled(100.0)},
-            {"mslp_over", "a sea level pressure", "mb", true, instant("v", "PRMSL", "mean sea level"), nullptr, scaled(100.0)},
-            {"pw_over", "precipitable water", "in", true, instant("v", "PWAT", "entire atmosphere (considered as a single layer)"), nullptr, scaled(25.4)},
-            {"cloud_under", "a 6 hour mean cloud cover", "%", false, sixHour("v", "TCDC", "entire atmosphere", "ave"), nullptr, scaled(1.0)},
-            {"cloud_over", "a 6 hour mean cloud cover", "%", true, sixHour("v", "TCDC", "entire atmosphere", "ave"), nullptr, scaled(1.0)},
-            {"cape_over", "surface-based CAPE", "J/kg", true, instant("v", "CAPE", "surface"), nullptr, scaled(1.0)},
-            {"mucape_over", "most unstable CAPE", "J/kg", true, instant("v", "CAPE", "255-0 mb above ground"), nullptr, scaled(1.0)},
-            {"z500_over", "a 500 mb height", "m", true, instant("v", "HGT", "500 mb"), nullptr, scaled(1.0)},
-        };
-        for (const auto& limit : limits) {
-            made[limit.id] = [limit, share] (const std::vector<double>& v) {
-                const double value = v.at(0);
-                Product x;
-                x.source = "GEFS";
-                x.id = generatedId(limit.id, {value});
-                const std::string words = std::string{"Chance of "} + limit.what + (limit.above ? " over " : " under ") + trimmed(value) + " " + limit.unit;
-                x.label = words;
-                x.needs = limit.needs;
-                x.derive = [limit, share, value] (Grids& g, const Context&) {
-                    if (limit.collapse) {
-                        limit.collapse(g);
-                    }
-                    const float edge = limit.toFile(value);
-                    const bool above = limit.above;
-                    share(g, [edge, above] (const std::vector<const float *>& member, size_t i) {
-                        const float a = member[0][i];
-                        return std::isnan(a) ? -1 : (above ? a > edge : a < edge) ? 1 : 0;
-                    }, "share", {"v"});
-                };
-                x.fill = [] (const Grids& g) { return pick(g, "share"); };
-                x.ramp = probability();
-                x.palette = "prob";
-                x.fillTitle = words + " (% of the 31 members)";
-                x.legendStep = 10;
-                return x;
-            };
-        }
     }
     for (const auto& [id, inches, text] : {std::tuple{"prob_precip_0.25in", 0.25, "0.25"}, {"prob_precip_0.5in", 0.5, "0.50"}, {"prob_precip_1in", 1.0, "1.00"}}) {
         const double mm = inches * 25.4;
@@ -839,12 +666,17 @@ void gefsProducts(std::vector<Product>& p) {
         };
         x.derive = [] (Grids& g, const Context&) {
             auto type = g["a"];
+            const auto& field_a = valuesOf(g, "a");   // (looked up once, not at every point)
+            const auto& field_r = valuesOf(g, "r");   // (looked up once, not at every point)
+            const auto& field_s = valuesOf(g, "s");   // (looked up once, not at every point)
+            const auto& field_f = valuesOf(g, "f");   // (looked up once, not at every point)
+            const auto& field_i = valuesOf(g, "i");   // (looked up once, not at every point)
             for (size_t i = 0; i < type.values.size(); i++) {
-                if (std::isnan(g["a"].values[i]) || g["a"].values[i] < 0.254f) {   // under 0.01 inch: no precipitation to name
+                if (std::isnan(field_a[i]) || field_a[i] < 0.254f) {   // under 0.01 inch: no precipitation to name
                     type.values[i] = std::nanf("");
                     continue;
                 }
-                const float shares[4] = {g["r"].values[i], g["s"].values[i], g["f"].values[i], g["i"].values[i]};
+                const float shares[4] = {field_r[i], field_s[i], field_f[i], field_i[i]};
                 int best = 0;
                 for (int k = 1; k < 4; k++) {
                     best = shares[k] > shares[best] ? k : best;
@@ -1009,8 +841,10 @@ void gefsProducts(std::vector<Product>& p) {
     // fill with the spread as lines
     const auto windSpread = [] (Grids& g) {   // the spread of the wind speed from the spread of its two components
         auto out = g["su"];
+        const auto& field_su = valuesOf(g, "su");   // (looked up once, not at every point)
+        const auto& field_sv = valuesOf(g, "sv");   // (looked up once, not at every point)
         for (size_t i = 0; i < out.values.size(); i++) {
-            out.values[i] = static_cast<float>(std::hypot(g["su"].values[i], g["sv"].values[i]));
+            out.values[i] = static_cast<float>(std::hypot(field_su[i], field_sv[i]));
         }
         g["ws"] = std::move(out);
     };

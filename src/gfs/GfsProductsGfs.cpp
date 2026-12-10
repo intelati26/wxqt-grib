@@ -141,10 +141,19 @@ for (const auto& [theta0, levels, top, name] : {std::tuple{850.0, std::vector<in
             logp[i] = std::log(static_cast<double>(levels[i]));
         }
         const double nan = std::nan("");
-        for (size_t at = 0; at < out.values.size(); at++) {
+        std::vector<const std::vector<float> *> temperature(n);   // each level's temperature and its factor to potential temperature, once (not at every point)
+        std::vector<double> factor(n);
+        for (size_t i = 0; i < n; i++) {
+            temperature[i] = &g["t" + std::to_string(levels[i])].values;
+            factor[i] = std::pow(1000.0 / levels[i], kappa);
+        }
+        (void) theta;
+        GfsGrid::forPoints(out.values.size(), [&] (size_t from, size_t to) {   // (each point writes only its own)
+        std::vector<double> theta(n);
+        for (size_t at = from; at < to; at++) {
             bool ok = true;
             for (size_t i = 0; i < n; i++) {
-                theta[i] = (g["t" + std::to_string(levels[i])].values[at] + 273.15) * std::pow(1000.0 / levels[i], kappa);
+                theta[i] = ((*temperature[i])[at] + 273.15) * factor[i];
                 ok = ok && !std::isnan(theta[i]);
             }
             out.values[at] = pressure.values[at] = windU.values[at] = windV.values[at] = static_cast<float>(nan);
@@ -163,6 +172,7 @@ for (const auto& [theta0, levels, top, name] : {std::tuple{850.0, std::vector<in
                 break;
             }
         }
+        });
         g["ipv"] = std::move(out);
         g["ip"] = std::move(pressure);
         g["iu"] = std::move(windU);
@@ -437,8 +447,9 @@ const auto sigmaOf = [validDay, cfsNormal] (const GfsClimate::Field& field, doub
         std::fill(zero.values.begin(), zero.values.end(), 0.0f);
         auto size = GfsGrid::scaled(GfsGrid::anomaly(zero, deviation), -1.0);   // one standard deviation on the forecast's grid
         auto inUnit = GfsGrid::scaled(anom, scale);
+        const auto& field_ps = valuesOf(g, "ps");   // (looked up once, not at every point)
         for (size_t i = 0; i < anom.values.size(); i++) {
-            const bool under = maskUnderground && g.find("ps") != g.end() && g["ps"].values[i] < 70000.0f;
+            const bool under = maskUnderground && i < field_ps.size() && field_ps[i] < 70000.0f;
             const float sd = size.values[i];
             anom.values[i] = (sd > 1e-6f && !under) ? anom.values[i] / sd : std::nanf("");
             if (under) {
@@ -468,8 +479,9 @@ for (const auto& [id, label, level, interval] : {std::tuple{"500_hgt_anom", "500
         }
         auto anom = GfsGrid::scaled(GfsGrid::anomaly(g["z"], normal), 0.1);   // meters -> decameters
         if (g.find("ps") != g.end()) {
+            const auto& field_ps = valuesOf(g, "ps");   // (looked up once, not at every point)
             for (size_t i = 0; i < anom.values.size(); i++) {
-                if (g["ps"].values[i] < 70000.0f) {
+                if (field_ps[i] < 70000.0f) {
                     anom.values[i] = std::nanf("");
                 }
             }
@@ -570,8 +582,9 @@ for (const auto& [id, label, level, interval] : {std::tuple{"500_hgt_anom", "500
             }
             auto anom = GfsGrid::anomaly(inNormalUnit(g.at("f")), normal);   // (a difference: kelvin and degrees C alike)
             if (masked && g.count("ps")) {
+                const auto& field_ps = valuesOf(g, "ps");   // (looked up once, not at every point)
                 for (size_t i = 0; i < anom.values.size() && i < g.at("ps").values.size(); i++) {
-                    if (g.at("ps").values[i] < 85000.0f) {
+                    if (field_ps[i] < 85000.0f) {
                         anom.values[i] = std::nanf("");
                     }
                 }
@@ -878,8 +891,9 @@ const auto thickness = [&] (const char * id, const char * label, const char * lo
                     }
                 }
                 if (g.count("ps")) {   // under the ground: nothing
+                    const auto& field_ps = valuesOf(g, "ps");   // (looked up once, not at every point)
                     for (size_t i = 0; i < out.values.size() && i < g.at("ps").values.size(); i++) {
-                        if (g.at("ps").values[i] < pLevel * 100.0) {
+                        if (field_ps[i] < pLevel * 100.0) {
                             out.values[i] = std::nanf("");
                         }
                     }
@@ -913,10 +927,11 @@ const auto thickness = [&] (const char * id, const char * label, const char * lo
         GfsGrid::gradient(u, ux, uy);
         GfsGrid::gradient(v, vx, vy);
         auto out = u;
+        const auto& field_ps = valuesOf(g, "ps");   // (looked up once, not at every point)
         for (size_t i = 0; i < out.values.size(); i++) {
             const double sn = ux.values[i] - vy.values[i], ss = vx.values[i] + uy.values[i], zeta = vx.values[i] - uy.values[i];
             out.values[i] = static_cast<float>((sn * sn + ss * ss - zeta * zeta) * 1e10);
-            if (g.count("ps") && i < g.at("ps").values.size() && g.at("ps").values[i] < 85000.0f) {
+            if (i < field_ps.size() && field_ps[i] < 85000.0f) {
                 out.values[i] = std::nanf("");
             }
         }
@@ -1058,14 +1073,21 @@ const auto thickness = [&] (const char * id, const char * label, const char * lo
             return;
         }
         auto turn = g.at("u");
-        for (size_t i = 0; i < turn.values.size(); i++) {
-            const double a8 = std::atan2(g.at("v").values[i], g.at("u").values[i]), a5 = std::atan2(g.at("v5").values[i], g.at("u5").values[i]);
+        const auto& field_v = valuesOf(g, "v");   // (looked up once, not at every point)
+        const auto& field_u = valuesOf(g, "u");   // (looked up once, not at every point)
+        const auto& field_v5 = valuesOf(g, "v5");   // (looked up once, not at every point)
+        const auto& field_u5 = valuesOf(g, "u5");   // (looked up once, not at every point)
+        const auto& field_c = valuesOf(g, "c");   // (looked up once, not at every point)
+        GfsGrid::forPoints(turn.values.size(), [&] (size_t from, size_t to) {   // (each point writes only its own)
+        for (size_t i = from; i < to; i++) {
+            const double a8 = std::atan2(field_v[i], field_u[i]), a5 = std::atan2(field_v5[i], field_u5[i]);
             double d = (a8 - a5) * 180.0 / M_PI;   // (the direction the wind blows toward, counterclockwise from east: veering is a clockwise turn, so 850 less 500)
             while (d > 180.0) d -= 360.0;
             while (d < -180.0) d += 360.0;
-            const bool unstable = g.count("c") && i < g.at("c").values.size() && g.at("c").values[i] >= 100.0f;   // (a crossover matters where there is something to lift)
-            turn.values[i] = !unstable || std::hypot(g.at("u5").values[i], g.at("v5").values[i]) < 5.0 ? std::nanf("") : static_cast<float>(d);   // (a light 500 mb wind has no direction to speak of)
+            const bool unstable = i < field_c.size() && field_c[i] >= 100.0f;   // (a crossover matters where there is something to lift)
+            turn.values[i] = !unstable || std::hypot(field_u5[i], field_v5[i]) < 5.0 ? std::nanf("") : static_cast<float>(d);   // (a light 500 mb wind has no direction to speak of)
         }
+        });
         g["turn"] = GfsGrid::smoothed(turn, 2);
     };
     x.fill = [] (const Grids& g) { return pick(g, "c"); };
@@ -1107,6 +1129,7 @@ const auto thickness = [&] (const char * id, const char * label, const char * lo
             }
             auto rh = g.at(key('t', 500)), pr = rh, uu = rh, vv = rh;
             const size_t n = levels.size();
+            const auto& field_ps = valuesOf(g, "ps");   // (looked up once, not at every point)
             for (size_t at = 0; at < rh.values.size(); at++) {
                 rh.values[at] = pr.values[at] = uu.values[at] = vv.values[at] = std::nanf("");
                 for (size_t i = 0; i + 1 < n; i++) {   // the top first: theta falls with the index
@@ -1117,7 +1140,7 @@ const auto thickness = [&] (const char * id, const char * label, const char * lo
                     }
                     const double f = (theta0 - ta) / (tb - ta);
                     const double p = std::exp(std::log(static_cast<double>(a)) + f * (std::log(static_cast<double>(b)) - std::log(static_cast<double>(a))));
-                    if (g.count("ps") && p * 100.0 > g.at("ps").values[at]) {   // underground
+                    if (g.count("ps") && p * 100.0 > field_ps[at]) {   // underground
                         break;
                     }
                     const auto lerp = [&] (char c) { return static_cast<float>(g.at(key(c, a)).values[at] + f * (g.at(key(c, b)).values[at] - g.at(key(c, a)).values[at])); };
@@ -1275,8 +1298,11 @@ for (auto& chart : p) {
     x.wants = {want("r7", "RH", "700 mb"), want("r5", "RH", "500 mb"), want("r3", "RH", "300 mb"), want("z", "HGT", "500 mb"), want("u", "UGRD", "500 mb"), want("v", "VGRD", "500 mb")};
     x.derive = [] (Grids& g, const Context&) {
         auto mean = g["r7"];
+        const auto& field_r7 = valuesOf(g, "r7");   // (looked up once, not at every point)
+        const auto& field_r5 = valuesOf(g, "r5");   // (looked up once, not at every point)
+        const auto& field_r3 = valuesOf(g, "r3");   // (looked up once, not at every point)
         for (size_t i = 0; i < mean.values.size(); i++) {
-            mean.values[i] = (g["r7"].values[i] + g["r5"].values[i] + g["r3"].values[i]) / 3.0f;
+            mean.values[i] = (field_r7[i] + field_r5[i] + field_r3[i]) / 3.0f;
         }
         g["rm"] = std::move(mean);
     };
@@ -1454,9 +1480,12 @@ for (auto& chart : p) {
         g["thick"] = GfsGrid::difference(g["zh"], g["zl"]);
         const auto& total = g["precip"];
         auto rain = total, snow = total, mix = total;
+        const auto& field_cs = valuesOf(g, "cs");   // (looked up once, not at every point)
+        const auto& field_cf = valuesOf(g, "cf");   // (looked up once, not at every point)
+        const auto& field_ci = valuesOf(g, "ci");   // (looked up once, not at every point)
         for (size_t i = 0; i < total.values.size(); i++) {
-            const bool isSnow = g["cs"].values[i] >= 0.5f;
-            const bool isMix = g["cf"].values[i] >= 0.5f || g["ci"].values[i] >= 0.5f;
+            const bool isSnow = field_cs[i] >= 0.5f;
+            const bool isMix = field_cf[i] >= 0.5f || field_ci[i] >= 0.5f;
             rain.values[i] = (!isSnow && !isMix) ? total.values[i] : 0.0f;   // none of the flags set (or no flags at all): rain
             snow.values[i] = isSnow && !isMix ? total.values[i] : 0.0f;
             mix.values[i] = isMix ? total.values[i] : 0.0f;
@@ -1488,9 +1517,12 @@ for (auto& chart : p) {
     const auto splitType = [] (Grids& g) {
         const auto& total = g["precip"];
         auto rain = total, snow = total, mix = total;
+        const auto& field_cs = valuesOf(g, "cs");   // (looked up once, not at every point)
+        const auto& field_cf = valuesOf(g, "cf");   // (looked up once, not at every point)
+        const auto& field_ci = valuesOf(g, "ci");   // (looked up once, not at every point)
         for (size_t i = 0; i < total.values.size(); i++) {
-            const bool isSnow = g["cs"].values[i] >= 0.5f;
-            const bool isMix = g["cf"].values[i] >= 0.5f || g["ci"].values[i] >= 0.5f;
+            const bool isSnow = field_cs[i] >= 0.5f;
+            const bool isMix = field_cf[i] >= 0.5f || field_ci[i] >= 0.5f;
             rain.values[i] = (!isSnow && !isMix) ? total.values[i] : 0.0f;
             snow.values[i] = isSnow && !isMix ? total.values[i] : 0.0f;
             mix.values[i] = isMix ? total.values[i] : 0.0f;
@@ -1546,9 +1578,12 @@ for (auto& chart : p) {
         g["thick"] = GfsGrid::difference(g["zh"], g["zl"]);
         const auto perHour = GfsGrid::scaled(g["rate"], 3600.0);   // millimeters per second -> millimeters per hour
         auto rain = perHour, snow = perHour, mix = perHour;
+        const auto& field_cs = valuesOf(g, "cs");   // (looked up once, not at every point)
+        const auto& field_cf = valuesOf(g, "cf");   // (looked up once, not at every point)
+        const auto& field_ci = valuesOf(g, "ci");   // (looked up once, not at every point)
         for (size_t i = 0; i < perHour.values.size(); i++) {
-            const bool isSnow = g["cs"].values[i] >= 0.5f;
-            const bool isMix = g["cf"].values[i] >= 0.5f || g["ci"].values[i] >= 0.5f;
+            const bool isSnow = field_cs[i] >= 0.5f;
+            const bool isMix = field_cf[i] >= 0.5f || field_ci[i] >= 0.5f;
             rain.values[i] = (!isSnow && !isMix) ? perHour.values[i] : 0.0f;
             snow.values[i] = isSnow && !isMix ? perHour.values[i] : 0.0f;
             mix.values[i] = isMix ? perHour.values[i] : 0.0f;

@@ -113,10 +113,33 @@ void ChartBench::run(const Plan& plan) {
         }
         const std::string sector = GfsChart::regionalModel(model) ? "AREA" : "CONUS";
         GfsRender::Session session;
+        // the run: the one in the runs file for the model, else its newest (written there, so a second pass draws the same run)
+        std::string cycle;
+        if (!plan.runs.empty()) {
+            QFile runs{QString::fromStdString(plan.runs)};
+            if (runs.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                for (const auto& line : QString::fromUtf8(runs.readAll()).split('\n', Qt::SkipEmptyParts)) {
+                    const auto parts = line.split(' ');
+                    if (parts.size() == 2 && parts[0].toStdString() == model) {
+                        cycle = parts[1].toStdString();
+                    }
+                }
+                runs.close();
+            }
+            if (cycle.empty()) {
+                std::string hour, date;
+                if (GfsRender::latestCycle(model, hour, "", &date) && date.size() == 8 && hour.size() >= 2) {   // (the hour as "12Z")
+                    cycle = date + hour.substr(0, 2);
+                    if (runs.open(QIODevice::Append | QIODevice::Text)) {
+                        runs.write((model + " " + cycle + "\n").c_str());
+                    }
+                }
+            }
+        }
         for (const auto& [group, id] : charts) {
             const int hour = hourFor(model, id, plan.hour);
             for (const std::string mode : {"first", "viewer", "map"}) {
-                if (already.count(model + "|" + id + "|" + mode) != 0) {
+                if (already.count(model + "|" + id + "|" + mode) != 0 || (!plan.modes.empty() && plan.modes.find(mode) == std::string::npos)) {
                     continue;
                 }
                 std::map<std::string, double> times;
@@ -137,13 +160,19 @@ void ChartBench::run(const Plan& plan) {
                 const auto started = std::chrono::steady_clock::now();
                 QByteArray bytes;
                 try {
-                    bytes = GfsRender::png(session, model, id, sector, "", hour, {}, error, &probe, variant);
+                    bytes = GfsRender::png(session, model, id, sector, cycle, hour, {}, error, &probe, variant);
                 } catch (const std::exception& problem) {
                     error = problem.what();
                 }
                 const double total = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
                 if (picture.isNull() && !bytes.isEmpty() && mode != "map") {
                     picture.loadFromData(bytes, "PNG");
+                }
+                if (!plan.pictures.empty() && mode == "viewer" && !bytes.isEmpty()) {   // (a set to compare with another build's)
+                    QFile saved{QString::fromStdString(plan.pictures + "/" + model + "_" + id + ".png")};
+                    if (saved.open(QIODevice::WriteOnly)) {
+                        saved.write(bytes);
+                    }
                 }
                 const bool ok = !bytes.isEmpty();
                 std::string row = csv(model) + "," + csv(group) + "," + csv(id) + "," + std::to_string(hour) + "," + mode + "," + (ok ? "1" : "0") + "," + std::to_string(std::lround(total));

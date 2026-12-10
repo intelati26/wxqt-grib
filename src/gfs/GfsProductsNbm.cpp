@@ -26,8 +26,10 @@ const auto window = [] (int hour, int length, const char * kind) { return std::t
 // wind from its speed and direction: u and v in m/s as the barbs and the speed fills want them
 const auto windComponents = [] (Grids& g, const Context&) {
     auto u = g["ws"], v = g["ws"];
+    const auto& field_ws = valuesOf(g, "ws");   // (looked up once, not at every point)
+    const auto& field_wd = valuesOf(g, "wd");   // (looked up once, not at every point)
     for (size_t i = 0; i < u.values.size(); i++) {
-        const double speedNow = g["ws"].values[i], from = g["wd"].values[i] * pi / 180.0;
+        const double speedNow = field_ws[i], from = field_wd[i] * pi / 180.0;
         u.values[i] = static_cast<float>(-speedNow * std::sin(from));
         v.values[i] = static_cast<float>(-speedNow * std::cos(from));
     }
@@ -268,7 +270,30 @@ for (const std::string source : {"NBM"}) {
         std::vector<float> cHt(cells, none), cT(cells, none), cR(cells, none), cD(cells, none), cC(cells, none), cW(cells, none), cA(cells, none), cS(cells, none), cG(cells, none), cHi(cells, none), cTx(cells, none), cTr(cells, none), cRc(cells, none), cPp(cells, none), cRm(cells, none);   // (cHi: the day's high of the apparent temperature, F, to set against his)
         std::vector<float> cRawCloud(cells, none), cRawDew(cells, none), cRawWind(cells, none), cRawGust(cells, none);   // the day's forecast values themselves (the blend's, daytime hours weighted): cloud %, dewpoint F, sustained wind mph, the day's highest gust mph (for the history of checks)
         std::vector<float> cN(cells, none);   // the place's normal high (degrees F), for the gross index's hot and cold lines
-        for (int row = 0; row < shape.rows; row++) {
+        // each hour's fields looked up once (not at every cell; and the rows below are shared out over the cores, which must not add to the grids)
+        struct HourFields {
+            int f;
+            const std::vector<float> *a, *d, *c, *gust, *u, *p, *s, *y;
+        };
+        std::vector<HourFields> perHour;
+        for (const int f : hours) {
+            const std::string name = std::to_string(f);
+            const auto optional = [&g] (const std::string& key) -> const std::vector<float> * {
+                const auto found = g.find(key);
+                return found != g.end() && !found->second.values.empty() ? &found->second.values : nullptr;
+            };
+            perHour.push_back({f, &g["a" + name].values, &g["d" + name].values, &g["c" + name].values, &g["g" + name].values, &g["u" + name].values, &g["p" + name].values, optional("s" + name), optional("y" + name)});
+        }
+        const std::vector<float> * txField = nullptr;
+        const std::vector<float> * ppField = nullptr;
+        if (const auto found = g.find("tx"); found != g.end() && !found->second.values.empty()) {
+            txField = &found->second.values;
+        }
+        if (const auto found = g.find("pp"); found != g.end() && !found->second.values.empty()) {
+            ppField = &found->second.values;
+        }
+        GfsGrid::forRows(shape.rows, cells, [&] (int fromRow, int toRow) {   // (each cell writes only its own place in the c* lists)
+        for (int row = fromRow; row < toRow; row++) {
             const double lat = shape.lat0 - row * shape.step;
             for (int column = 0; column < shape.columns; column++) {
                 const size_t at = static_cast<size_t>(row) * static_cast<size_t>(shape.columns) + static_cast<size_t>(column);
@@ -300,25 +325,25 @@ for (const std::string source : {"NBM"}) {
                 (void) hourNow;
                 double pHourMax = 0, wWorst = 1.0, tScore = 0, dScore = 0, cScore = 0, wScore = 0, pMax = 0, pSum = 0, smoke = 0, smokeWeight = 0, aSum = 0, high = -1000.0, gustMax = 0, rawCloud = 0, rawDew = 0, rawWind = 0, rawGust = 0;
                 double count = 0;   // the weight of the hours (an hour counts fully from 10 to 18 o'clock and less towards 8 and 20, so that the cells where the hours fall differently do not make a line)
-                for (const int f : hours) {
+                for (const auto& hour : perHour) {
+                    const int f = hour.f;
                     const double local = runHours + f + zone;
                     const double dayIndex = std::floor(local / 24.0), hourOfDay = local - 24.0 * dayIndex;
                     if (dayIndex != target || hourOfDay <= 8.0 || hourOfDay >= 20.0) {
                         continue;
                     }
                     const double weight = std::min({1.0, (hourOfDay - 8.0) / 2.0, (20.0 - hourOfDay) / 2.0});
-                    const std::string name = std::to_string(f);
-                    double apparent = g["a" + name].values[at], dewC = g["d" + name].values[at];
+                    double apparent = (*hour.a)[at], dewC = (*hour.d)[at];
                     // the blend's inputs on the scale his scores read them (his cloud cover is 11 points above the blend's, his wind 5 mph, his gusts 4 mph; fitted over 8,000 city days: correlations 0.86 to 0.92)
-                    const double cloud = along(cloudToHis, g["c" + name].values[at]), gust = along(gustToHis, g["g" + name].values[at] * 2.23694), sustained = along(windToHis, g["u" + name].values[at] * 2.23694);
-                    double rain = g["p" + name].values[at];
+                    const double cloud = along(cloudToHis, (*hour.c)[at]), gust = along(gustToHis, (*hour.gust)[at] * 2.23694), sustained = along(windToHis, (*hour.u)[at] * 2.23694);
+                    double rain = (*hour.p)[at];
                     {   // the fine particles (micrograms a cubic meter): the RRFS's (where it reaches) and GEOS-FP's (the dust, sea salt, black and organic carbon and sulfate), the larger where both have them
                         double fine = std::numeric_limits<double>::quiet_NaN();
-                        if (const auto found = g.find("s" + name); found != g.end() && !found->second.values.empty() && !std::isnan(found->second.values[at])) {
-                            fine = found->second.values[at] * 1.0e9;
+                        if (hour.s != nullptr && !std::isnan((*hour.s)[at])) {
+                            fine = (*hour.s)[at] * 1.0e9;
                         }
-                        if (const auto found = g.find("y" + name); found != g.end() && !found->second.values.empty() && !std::isnan(found->second.values[at])) {   // GEOS-FP's own PM2.5 (kg a cubic meter)
-                            const double geos = found->second.values[at] * 1.0e9;
+                        if (hour.y != nullptr && !std::isnan((*hour.y)[at])) {   // GEOS-FP's own PM2.5 (kg a cubic meter)
+                            const double geos = (*hour.y)[at] * 1.0e9;
                             fine = std::isnan(fine) ? geos : std::max(fine, geos);
                         }
                         if (!std::isnan(fine)) {
@@ -333,10 +358,10 @@ for (const std::string source : {"NBM"}) {
                     }
                     const double outside = std::max(0.0, std::max(middle - 7.5 - apparent, apparent - (middle + 12.0)));   // degrees F outside the comfortable range (a warm day is fine to 76 F: his Tucson, 74 F, is Beautiful)
                     aSum += weight * apparent;
-                    rawCloud += weight * g["c" + name].values[at];
+                    rawCloud += weight * (*hour.c)[at];
                     rawDew += weight * dew;
-                    rawWind += weight * g["u" + name].values[at] * 2.23694;
-                    rawGust = std::max(rawGust, g["g" + name].values[at] * 2.23694);
+                    rawWind += weight * (*hour.u)[at] * 2.23694;
+                    rawGust = std::max(rawGust, (*hour.gust)[at] * 2.23694);
                     if (weight >= 0.5) {
                         gustMax = std::max(gustMax, gust);
                     }
@@ -366,8 +391,8 @@ for (const std::string source : {"NBM"}) {
                 high -= highShift;
                 // (his day high against the normal: Dayton, 59 F with a 57 F normal, is 92 of 100; a high 12 F over the normal scores 70, 4 F over 90: 2.4 points a degree over, half that under)
                 double txF = std::numeric_limits<double>::quiet_NaN();   // the blend's high of the day (F)
-                if (const auto found = g.find("tx"); found != g.end() && !found->second.values.empty() && !std::isnan(found->second.values[at])) {
-                    txF = found->second.values[at] * 1.8 + 32.0;
+                if (txField != nullptr && !std::isnan((*txField)[at])) {
+                    txF = (*txField)[at] * 1.8 + 32.0;
                 }
                 const double over = rawHigh - 1.5 - normalHigh;   // the day's high over the normal high (the apparent high less 1.5 F: the score is calibrated on it; the blend's TMAX, `tmax_day`, measures his high better but does not predict his score better)
                 const double highScore = !std::isnan(normalHigh) ? (rawHigh < -500.0 || rawHigh >= 95.0 ? 0.0 : std::min({rawHigh - 5.5 < 56.5 ? along(coldCurve, rawHigh - 5.5) : 1.0, std::clamp(std::min(along(warmCurve, over), along(coldBelowCurve, over)) + along(normalFix, over) / 75.0, 0.0, 1.0)})) : high < -500.0 ? 0.0 : high >= 95.0 ? 0.0 : high > 80.0 ? 1.0 - 0.05 * (high - 80.0) : high >= 70.0 ? 1.0 : std::max(0.0, 1.0 - 0.0054 * (70.0 - high) * (70.0 - high));   // (our apparent high is 5.5 F over his apparent and 1.5 F over his 2 m high; his normals are in the offset map)
@@ -378,8 +403,8 @@ for (const std::string source : {"NBM"}) {
                 cR[at] = static_cast<float>(along(rainCurve, rain));
                 cRc[at] = static_cast<float>(rain);
                 cRm[at] = static_cast<float>(pHourMax);
-                if (const auto found = g.find("pp"); found != g.end() && !found->second.values.empty()) {
-                    cPp[at] = found->second.values[at];
+                if (ppField != nullptr) {
+                    cPp[at] = (*ppField)[at];
                 }
                 cHt[at] = static_cast<float>(along(heatCurve, rawHigh));   // (a moderate chance pulls the score down a good bit)
                 cHi[at] = rawHigh < -500.0 ? none : static_cast<float>(rawHigh);
@@ -395,6 +420,7 @@ for (const std::string source : {"NBM"}) {
                 cG[at] = gustMax > 35.0 ? 1.0f : 0.0f;   // a gust over 35 mph at some hour: the share of the area around that has one is what caps
             }
         }
+        });
         for (auto * v : {&cT, &cR, &cD, &cC, &cW, &cA, &cS, &cG, &cHt, &cHi, &cTx, &cTr, &cRc, &cPp, &cRm, &cRawCloud, &cRawDew, &cRawWind, &cRawGust}) {   // the smoothing: the mean of the cells within 50 miles
             smoothMiles(*v, shape.rows, shape.columns, shape.lat0, shape.step);
         }
@@ -763,6 +789,7 @@ for (const std::string source : {"NBM"}) {
                     }
                 }
             }
+            const auto& field_s_smoke = valuesOf(g, "s_smoke");   // (looked up once, not at every point)
             for (size_t i = 0; i < score.values.size(); i++) {
                 if (std::isnan(score.values[i])) {
                     continue;
@@ -770,7 +797,7 @@ for (const std::string source : {"NBM"}) {
                 if (!std::isnan(danger[i])) {
                     score.values[i] = std::max(score.values[i] + 50.0f, danger[i]);
                 }
-                if (g.count("s_smoke") && g.at("s_smoke").values[i] > 55.4f) {   // AQI over 150
+                if (i < field_s_smoke.size() && field_s_smoke[i] > 55.4f) {   // AQI over 150
                     score.values[i] += 35.0f;
                 }
             }

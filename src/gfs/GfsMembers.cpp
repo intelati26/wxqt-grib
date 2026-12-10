@@ -10,16 +10,7 @@
 #include "gfs/GfsGrid.h"
 #include "gfs/GfsModels.h"
 
-namespace {
-    // the points shared out over the cores in bands (GfsGrid::forRows over rows of 4096 points)
-    void forPoints(size_t cells, const std::function<void(size_t from, size_t to)>& band) {
-        constexpr size_t row = 4096;
-        const int rows = static_cast<int>((cells + row - 1) / row);
-        GfsGrid::forRows(rows, cells, [&] (int from, int to) {
-            band(static_cast<size_t>(from) * row, std::min(cells, static_cast<size_t>(to) * row));
-        });
-    }
-}
+using GfsGrid::forPoints;
 
 GfsMembers::Layers GfsMembers::layers(const GfsChart::Grids& grids, const std::vector<std::string>& prefixes, const std::vector<std::string>& names) {
     Layers out;

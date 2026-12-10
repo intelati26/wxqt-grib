@@ -23,6 +23,9 @@ namespace ChartBench {
         std::vector<std::string> models;     // empty: every model that is not archived; "<model>=<chart>/<chart>": those charts of it only
         int perGroup{1};
         int hour{24};                        // the hour wanted (the chart's nearest hour is taken)
+        std::string modes;                   // the modes drawn ("first,viewer": not the map's); empty: all three
+        std::string runs;                    // a file of "<model> <yyyyMMddHH>": the run drawn for each model (one not in it: the newest, added to it)
+        std::string pictures;                // a folder: each Model Viewer picture saved there as <model>_<chart>.png (a set to compare with another build's)
     };
     // blocking: call it from a thread; progress lines to stderr
     void run(const Plan& plan);

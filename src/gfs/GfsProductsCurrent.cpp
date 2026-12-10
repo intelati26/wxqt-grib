@@ -18,8 +18,10 @@ void currentProducts(std::vector<Product>& p, const char * model) {
         x.wants = {want("u", "UOGRD", "surface"), want("v", "VOGRD", "surface")};
         x.derive = [] (Grids& g, const Context&) {
             auto s = g["u"];
+            const auto& field_u = valuesOf(g, "u");   // (looked up once, not at every point)
+            const auto& field_v = valuesOf(g, "v");   // (looked up once, not at every point)
             for (size_t i = 0; i < s.values.size(); i++) {
-                s.values[i] = static_cast<float>(std::hypot(g["u"].values[i], g["v"].values[i]));
+                s.values[i] = static_cast<float>(std::hypot(field_u[i], field_v[i]));
             }
             g["s"] = s;
         };

@@ -174,9 +174,13 @@ void rrfsProducts(std::vector<Product>& p, const std::string& model) {
         x.wants = {want("r", "REFD", "1000 m above ground"), want("cr", "CRAIN", "surface"), want("cs", "CSNOW", "surface"), want("cf", "CFRZR", "surface"), want("ci", "CICEP", "surface")};
         x.derive = [] (Grids& g, const Context&) {
             auto rain = g["r"], snow = g["r"], sleet = g["r"], freezing = g["r"];
+            const auto& field_cs = valuesOf(g, "cs");   // (looked up once, not at every point)
+            const auto& field_cf = valuesOf(g, "cf");   // (looked up once, not at every point)
+            const auto& field_ci = valuesOf(g, "ci");   // (looked up once, not at every point)
+            const auto& field_r = valuesOf(g, "r");   // (looked up once, not at every point)
             for (size_t i = 0; i < rain.values.size(); i++) {
-                const bool isSnow = g["cs"].values[i] >= 0.5f, isFreezing = g["cf"].values[i] >= 0.5f, isSleet = g["ci"].values[i] >= 0.5f;
-                const float z = g["r"].values[i], none = std::nanf("");
+                const bool isSnow = field_cs[i] >= 0.5f, isFreezing = field_cf[i] >= 0.5f, isSleet = field_ci[i] >= 0.5f;
+                const float z = field_r[i], none = std::nanf("");
                 rain.values[i] = !isSnow && !isFreezing && !isSleet ? z : none;
                 snow.values[i] = isSnow && !isFreezing && !isSleet ? z : none;
                 sleet.values[i] = isSleet && !isFreezing ? z : none;
@@ -472,13 +476,24 @@ void rrfsProducts(std::vector<Product>& p, const std::string& model) {
         };
         x.derive = [] (Grids& g, const Context&) {
             auto out = g["cape"];
+            const auto& field_cape = valuesOf(g, "cape");   // (looked up once, not at every point)
+            const auto& field_d2 = valuesOf(g, "d2");   // (looked up once, not at every point)
+            const auto& field_sp = valuesOf(g, "sp");   // (looked up once, not at every point)
+            const auto& field_t5 = valuesOf(g, "t5");   // (looked up once, not at every point)
+            const auto& field_t7 = valuesOf(g, "t7");   // (looked up once, not at every point)
+            const auto& field_z5 = valuesOf(g, "z5");   // (looked up once, not at every point)
+            const auto& field_z7 = valuesOf(g, "z7");   // (looked up once, not at every point)
+            const auto& field_us = valuesOf(g, "us");   // (looked up once, not at every point)
+            const auto& field_vs = valuesOf(g, "vs");   // (looked up once, not at every point)
+            const auto& field_fz = valuesOf(g, "fz");   // (looked up once, not at every point)
+            const auto& field_terr = valuesOf(g, "terr");   // (looked up once, not at every point)
             for (size_t i = 0; i < out.values.size(); i++) {
-                const double cape = g["cape"].values[i], d2 = g["d2"].values[i], sp = g["sp"].values[i], t5 = g["t5"].values[i];
+                const double cape = field_cape[i], d2 = field_d2[i], sp = field_sp[i], t5 = field_t5[i];
                 const double e = 6.112 * std::exp(17.67 * d2 / (d2 + 243.5));
                 const double mixr = 622.0 * e / (sp / 100.0 - e);                                                        // g/kg
-                const double lr75 = (g["t7"].values[i] - t5) / ((g["z5"].values[i] - g["z7"].values[i]) / 1000.0);      // C/km
-                const double shear = std::hypot(g["us"].values[i], g["vs"].values[i]);                                   // m/s
-                const double frz = g["fz"].values[i] - g["terr"].values[i];                                             // m above the ground
+                const double lr75 = (field_t7[i] - t5) / ((field_z5[i] - field_z7[i]) / 1000.0);      // C/km
+                const double shear = std::hypot(field_us[i], field_vs[i]);                                   // m/s
+                const double frz = field_fz[i] - field_terr[i];                                             // m above the ground
                 double ship = cape * std::clamp(mixr, 11.0, 13.6) * lr75 * (-std::min(t5, -5.5)) * std::clamp(shear, 7.0, 27.0) / 42000000.0;
                 ship *= (cape < 1300.0 ? cape / 1300.0 : 1.0) * (lr75 < 5.8 ? lr75 / 5.8 : 1.0) * (frz < 2400.0 ? frz / 2400.0 : 1.0);
                 out.values[i] = std::isfinite(ship) ? static_cast<float>(std::max(0.0, ship)) : std::nanf("");
@@ -508,9 +523,16 @@ void rrfsProducts(std::vector<Product>& p, const std::string& model) {
                    want("vs", "VVCSH", "0-6000 m above ground"), want("lcl", "HGT", "level of adiabatic condensation from sfc"), want("terr", "HGT", "surface")};
         x.derive = [] (Grids& g, const Context&) {
             auto out = g["sbcape"];
+            const auto& field_lcl = valuesOf(g, "lcl");   // (looked up once, not at every point)
+            const auto& field_terr = valuesOf(g, "terr");   // (looked up once, not at every point)
+            const auto& field_us = valuesOf(g, "us");   // (looked up once, not at every point)
+            const auto& field_vs = valuesOf(g, "vs");   // (looked up once, not at every point)
+            const auto& field_sbcin = valuesOf(g, "sbcin");   // (looked up once, not at every point)
+            const auto& field_sbcape = valuesOf(g, "sbcape");   // (looked up once, not at every point)
+            const auto& field_srh1 = valuesOf(g, "srh1");   // (looked up once, not at every point)
             for (size_t i = 0; i < out.values.size(); i++) {
-                const double lcl = g["lcl"].values[i] - g["terr"].values[i], shear = std::hypot(g["us"].values[i], g["vs"].values[i]), cin = g["sbcin"].values[i];
-                const double stp = (g["sbcape"].values[i] / 1500.0) * (lcl < 1000.0 ? 1.0 : (lcl > 2000.0 ? 0.0 : (2000.0 - lcl) / 1000.0)) * (g["srh1"].values[i] / 150.0) *
+                const double lcl = field_lcl[i] - field_terr[i], shear = std::hypot(field_us[i], field_vs[i]), cin = field_sbcin[i];
+                const double stp = (field_sbcape[i] / 1500.0) * (lcl < 1000.0 ? 1.0 : (lcl > 2000.0 ? 0.0 : (2000.0 - lcl) / 1000.0)) * (field_srh1[i] / 150.0) *
                     (shear > 30.0 ? 1.5 : (shear < 12.5 ? 0.0 : shear / 20.0)) * (cin > -50.0 ? 1.0 : (cin < -200.0 ? 0.0 : (200.0 + cin) / 150.0));
                 out.values[i] = std::isfinite(stp) ? static_cast<float>(std::max(0.0, stp)) : std::nanf("");
             }
@@ -528,8 +550,11 @@ void rrfsProducts(std::vector<Product>& p, const std::string& model) {
         x.wants = {want("t8", "TMP", "850 mb"), want("t7", "TMP", "700 mb"), want("d8", "DPT", "850 mb")};
         x.derive = [] (Grids& g, const Context&) {
             auto out = g["t8"];
+            const auto& field_t8 = valuesOf(g, "t8");   // (looked up once, not at every point)
+            const auto& field_t7 = valuesOf(g, "t7");   // (looked up once, not at every point)
+            const auto& field_d8 = valuesOf(g, "d8");   // (looked up once, not at every point)
             for (size_t i = 0; i < out.values.size(); i++) {
-                const double a = g["t8"].values[i] - g["t7"].values[i], b = g["t8"].values[i] - g["d8"].values[i];
+                const double a = field_t8[i] - field_t7[i], b = field_t8[i] - field_d8[i];
                 out.values[i] = std::isnan(a) || std::isnan(b) ? std::nanf("") : static_cast<float>((a < 6 ? 1 : a <= 10 ? 2 : 3) + (b < 6 ? 1 : b <= 12 ? 2 : 3));
             }
             g["h"] = out;
@@ -575,10 +600,11 @@ void rrfsProducts(std::vector<Product>& p, const std::string& model) {
                                                                                {"160 m above ground", "160"}, {"320 m above ground", "320"}};
         const auto meanWind = [levels] (Grids& g) {
             auto u = g["u10"], v = g["v10"];
+            const auto& field_hp = valuesOf(g, "hp");   // (looked up once, not at every point)
             for (size_t i = 0; i < u.values.size(); i++) {
                 double su = 0.0, sv = 0.0;
                 int n = 0;
-                const double top = g["hp"].values[i];
+                const double top = field_hp[i];
                 for (const auto& [level, key] : levels) {
                     (void) level;
                     const double height = std::atof(key);
@@ -634,8 +660,11 @@ void rrfsProducts(std::vector<Product>& p, const std::string& model) {
         y.derive = [meanWind] (Grids& g, const Context&) {
             meanWind(g);
             auto out = g["hp"];
+            const auto& field_hp = valuesOf(g, "hp");   // (looked up once, not at every point)
+            const auto& field_mu = valuesOf(g, "mu");   // (looked up once, not at every point)
+            const auto& field_mv = valuesOf(g, "mv");   // (looked up once, not at every point)
             for (size_t i = 0; i < out.values.size(); i++) {
-                out.values[i] = static_cast<float>(g["hp"].values[i] * std::hypot(g["mu"].values[i], g["mv"].values[i]));
+                out.values[i] = static_cast<float>(field_hp[i] * std::hypot(field_mu[i], field_mv[i]));
             }
             g["vr"] = out;
         };

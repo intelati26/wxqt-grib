@@ -48,10 +48,11 @@ void waveProducts(std::vector<Product>& p, const char * model) {
             x.wants = {want("t", c.period, c.level), want("d", c.direction, c.level)};
             x.derive = [] (Grids& g, const Context&) {   // the direction the waves come from, as a flow toward where they go
                 auto u = g["d"], v = g["d"];
+                const auto& field_d = valuesOf(g, "d");   // (looked up once, not at every point)
                 for (size_t i = 0; i < u.values.size(); i++) {
-                    const double from = g["d"].values[i] * pi / 180.0;
-                    u.values[i] = std::isnan(g["d"].values[i]) ? std::nanf("") : static_cast<float>(-std::sin(from));
-                    v.values[i] = std::isnan(g["d"].values[i]) ? std::nanf("") : static_cast<float>(-std::cos(from));
+                    const double from = field_d[i] * pi / 180.0;
+                    u.values[i] = std::isnan(field_d[i]) ? std::nanf("") : static_cast<float>(-std::sin(from));
+                    v.values[i] = std::isnan(field_d[i]) ? std::nanf("") : static_cast<float>(-std::cos(from));
                 }
                 g["su"] = u;
                 g["sv"] = v;

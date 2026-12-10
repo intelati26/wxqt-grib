@@ -80,6 +80,9 @@ namespace GfsModels {
             std::string label{"Member {n}"};           // `member_label`: {n} the member's number, {nn} with two digits; c00 is always "Control"
             std::string choices;                       // `member_choices`: "mean" (a chart of the mean's fields offers the mean, then each member), "member_charts" (the member_ charts offer each member), "": none
             std::vector<std::pair<std::string, std::string>> pool;   // `pool = IFS-ENS I, GEFS G, GEPS C`: the ensembles pooled into this one, and the letter before each one's member numbers
+            std::vector<std::string> chances;          // `chance_fields = wind_over, rain_over, ...`: the chance charts of a field over or under a value that "Build a chart" offers (GfsChance.cpp)
+            std::string forecast{"{hour} hour fcst"};  // `member_forecast`: how the members' files name a field of one time ("any": a file of its own, whatever it says)
+            std::string precip;                        // `member_precip`: "pieces 6" (the amount of the 6 hours to each file) or "total <forecast>" (the total since the start: "total 0-{hour} hour acc fcst")
         };
         Ensemble ensemble;
     };

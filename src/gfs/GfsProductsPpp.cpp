@@ -53,12 +53,15 @@ void pppProducts(std::vector<Product>& p) {
                 // the rain's amount is the liquid of the period, snow's water included: the type that falls takes the place (ice over snow over rain), 0.1 in of snow and 0.01 in of ice being the least that counts
                 x.derive = [] (Grids& g, const Context&) {
                     auto rain = g["r"], snow = g["s"], mix = g["z"];
+                    const auto& field_z = valuesOf(g, "z");   // (looked up once, not at every point)
+                    const auto& field_s = valuesOf(g, "s");   // (looked up once, not at every point)
+                    const auto& field_r = valuesOf(g, "r");   // (looked up once, not at every point)
                     for (size_t i = 0; i < rain.values.size(); i++) {
-                        const bool isMix = g["z"].values[i] >= 0.25f;   // millimeters: 0.01 in
-                        const bool isSnow = !isMix && g["s"].values[i] >= 0.25f;   // centimeters: 0.1 in
-                        rain.values[i] = !isMix && !isSnow ? g["r"].values[i] : 0.0f;
-                        snow.values[i] = isSnow ? g["s"].values[i] : 0.0f;
-                        mix.values[i] = isMix ? g["z"].values[i] : 0.0f;
+                        const bool isMix = field_z[i] >= 0.25f;   // millimeters: 0.01 in
+                        const bool isSnow = !isMix && field_s[i] >= 0.25f;   // centimeters: 0.1 in
+                        rain.values[i] = !isMix && !isSnow ? field_r[i] : 0.0f;
+                        snow.values[i] = isSnow ? field_s[i] : 0.0f;
+                        mix.values[i] = isMix ? field_z[i] : 0.0f;
                     }
                     g["rain"] = std::move(rain);
                     g["snow"] = std::move(snow);

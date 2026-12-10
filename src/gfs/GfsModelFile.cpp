@@ -863,6 +863,17 @@ GfsModelFile::Parsed GfsModelFile::parse(const std::string& original, const std:
                 break;
             }
             def.ensemble.choices = value;
+        } else if (key == "chance_fields") {   // chance_fields = rain_over, wind_over, ...: the chance charts offered (docs/model-files.md)
+            def.ensemble.chances.clear();
+            addList(def.ensemble.chances, value);
+        } else if (key == "member_forecast") {   // member_forecast = {hour} hour fcst, or any
+            def.ensemble.forecast = value;
+        } else if (key == "member_precip") {   // member_precip = pieces 6, or total 0-{hour} hour acc fcst
+            if (value.compare(0, 7, "pieces ") != 0 && value.compare(0, 6, "total ") != 0) {
+                reader.fail("member_precip is \"pieces <hours>\" or \"total <forecast>\"");
+                break;
+            }
+            def.ensemble.precip = value;
         } else if (key == "pool") {   // pool = IFS-ENS I, GEFS G, GEPS C: the ensembles pooled, and the letter of each one's members
             def.ensemble.pool.clear();
             for (const auto& item : split(value, ',')) {
