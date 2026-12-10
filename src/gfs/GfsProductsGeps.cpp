@@ -5,6 +5,7 @@
 
 // The Canadian ensemble (GEPS).
 #include "gfs/GfsChartInternal.h"
+#include "gfs/GfsMembers.h"
 
 namespace GfsChart {
 namespace detail {
@@ -64,10 +65,7 @@ void gepsProducts(std::vector<Product>& p) {
     chance("prob_2m_temp_freezing", "Probability of 2m Temperature at or under Freezing", 0.0, true, "Chance of 0 C or colder (% of the 21 members)");
     chance("prob_2m_temp_90f", "Probability of 2m Temperature at or over 90 F", (90.0 - 32.0) * 5.0 / 9.0, false, "Chance of 90 F or hotter (% of the 21 members)");
     {   // the chance of an amount of precipitation: each member's running total since the start of the run (the file of an hour holds the total up to it)
-        std::vector<std::string> members;
-        for (int m = 0; m < 21; m++) {
-            members.push_back(m == 0 ? "c00" : "p" + std::string{m < 10 ? "0" : ""} + std::to_string(m));
-        }
+        const auto members = GfsMembers::names("GEPS");   // (its definition's `members`)
         const CumulativeEnsemble geps{"GEPS", members, [] (int) { return std::string{"0-*"}; }};
         for (const auto& [id, inches, text] : {std::tuple{"prob_total_0.01in", 0.01, "0.01"}, {"prob_total_0.1in", 0.1, "0.10"}, {"prob_total_0.25in", 0.25, "0.25"}, {"prob_total_0.5in", 0.5, "0.50"},
                                                {"prob_total_1in", 1.0, "1.00"}, {"prob_total_2in", 2.0, "2.00"}}) {

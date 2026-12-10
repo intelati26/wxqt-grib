@@ -21,13 +21,7 @@ void refsProducts(std::vector<Product>& p) {
     const auto sea = [] (int m) { return GfsData::Want{"p" + std::to_string(m), "MSLET", "mean sea level", "", "", "m00" + std::to_string(m)}; };
     (void) sea;
     // the same field from each member: keys "<prefix>1" ... "<prefix>5"
-    const auto members = [] (const char * prefix, const char * variable, const char * level, const std::string& forecast) {
-        std::vector<GfsData::Want> out;
-        for (int m = 1; m <= 5; m++) {
-            out.push_back({std::string{prefix} + std::to_string(m), variable, level, forecast, "", "m00" + std::to_string(m)});
-        }
-        return out;
-    };
+    const auto members = [] (const char * prefix, const char * variable, const char * level, const std::string& forecast) { return GfsMembers::wants("REFS", prefix, variable, level, forecast); };   // (its definition's `members` and `member_keys`)
     const auto hourly = [] (int hour) { return std::to_string(std::max(hour - 1, 0)) + "-" + std::to_string(hour) + " hour max fcst"; };
     // the fraction of the members at or above a threshold, averaged over the neighborhood
     const auto fraction = [] (const Grids& g, const char * prefix, double threshold) {
@@ -350,9 +344,8 @@ void refsProducts(std::vector<Product>& p) {
         auto x = make(id, label);
         x.wants = members("t", "TMP", "2 m above ground", "");
         x.fill = [spread] (const Grids& g) {
-            static const std::vector<std::string> five{"1", "2", "3", "4", "5"};
             GfsGrid::Grid shape, out;
-            const auto members = GfsMembers::one(g, "t", five, &shape);
+            const auto members = GfsMembers::one(g, "t", GfsMembers::keys("REFS"), &shape);
             GfsMembers::meanSpread(members, shape, 1.0, false, spread ? nullptr : &out, spread ? &out : nullptr, 1);
             return out;
         };
@@ -414,9 +407,8 @@ void refsProducts(std::vector<Product>& p) {
         x.wants = members("t", "TMP", "2 m above ground", "");
         x.wants.push_back(rrfsWant("d", "TMP", "2 m above ground", ""));
         x.derive = [] (Grids& g, const Context&) {
-            static const std::vector<std::string> five{"1", "2", "3", "4", "5"};
             GfsGrid::Grid shape, out;
-            const auto members = GfsMembers::one(g, "t", five, &shape);
+            const auto members = GfsMembers::one(g, "t", GfsMembers::keys("REFS"), &shape);
             GfsMembers::meanSpread(members, shape, 1.0, false, nullptr, &out, 1);
             g["spread"] = GfsGrid::smoothed(out, 2);
         };

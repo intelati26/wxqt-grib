@@ -14,6 +14,22 @@
 // What every ensemble's charts work out from their members, in one place: the share of the members that pass a test, the mean and the spread, and percentiles. The members' grids are looked
 // up once (not at every point), and the points are shared out over the cores. A member missing from the grids is left out, as a member with no value there is.
 namespace GfsMembers {
+    // ---- an ensemble's members, from its definition (`members`, `member_keys`, `member_label`, `pool`: docs/model-files.md, "Ensembles")
+    struct Member {
+        std::string name;      // as the files name it (a want's stat): "p01", "e17", "m003"
+        std::string key;       // after a chart's prefix, the key of its grid: the name, or `member_keys` ("3")
+        std::string label;     // "Member 1", "Control", "REFS M03"
+        int number{0};         // the digits of the name
+    };
+    std::vector<Member> of(const std::string& model);
+    std::vector<std::string> names(const std::string& model);
+    std::vector<std::string> keys(const std::string& model);
+    // the same field of every member, its grid kept under prefix + the member's key
+    std::vector<GfsData::Need> needs(const std::string& model, const std::string& prefix, const std::string& variable, const std::string& level, int hour, const std::string& forecast);
+    std::vector<GfsData::Want> wants(const std::string& model, const std::string& prefix, const std::string& variable, const std::string& level, const std::string& forecast);
+    // the members of the ensembles a pooled one (`pool`) is made of: each one's source, its name there, and its tag (the pool's letter and the member's number, "G07")
+    std::vector<GfsChart::PoolMember> pool(const std::string& model);
+
     // the members' grids under the keys prefix + name, for each prefix: layers[member][prefix] (nullptr: not there, or not the size of the first grid found)
     struct Layers {
         std::vector<std::vector<const float *>> of;

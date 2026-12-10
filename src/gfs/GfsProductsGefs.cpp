@@ -81,21 +81,9 @@ void gefsProducts(std::vector<Product>& p) {
     }
 
     // ---- the maps that count the members: the share of the 31 (the control and the 30) that pass a limit, and the spread of a change. Each is 31 fetches of one field (the cache keeps them).
-    static const std::vector<std::string> memberNames = [] {
-        std::vector<std::string> names{"c00"};
-        for (int i = 1; i <= 30; i++) {
-            names.push_back(std::string{"p"} + (i < 10 ? "0" : "") + std::to_string(i));
-        }
-        return names;
-    }();
+    static const std::vector<std::string> memberNames = GfsMembers::names("GEFS");   // (its definition's `members`)
     // the same record from every member: the grids are named "<prefix><member>"
-    const auto memberNeeds = [] (const char * prefix, const char * variable, const char * level, int hour, const std::string& forecast) {
-        std::vector<GfsData::Need> out;
-        for (const auto& name : memberNames) {
-            out.push_back({hour, GfsData::Want{std::string{prefix} + name, variable, level, forecast, "", name}});
-        }
-        return out;
-    };
+    const auto memberNeeds = [] (const char * prefix, const char * variable, const char * level, int hour, const std::string& forecast) { return GfsMembers::needs("GEFS", prefix, variable, level, hour, forecast); };
     // The percentage of the members that pass a test at each point (1 passes, 0 does not, -1 no data), into `out`; the members' grids are dropped then, 31 of them are a lot to carry.
     // (the test has the member's grids in the order of `prefixes`: member[0][i] is the first one's value at point i)
     const auto share = [] (Grids& g, const std::function<int(const std::vector<const float *>&, size_t)>& test, const char * out, std::initializer_list<const char *> prefixes) {

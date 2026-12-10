@@ -6,7 +6,9 @@
 #include "gfs/GfsMembers.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include "gfs/GfsGrid.h"
+#include "gfs/GfsModels.h"
 
 namespace {
     // the points shared out over the cores in bands (GfsGrid::forRows over rows of 4096 points)
@@ -153,4 +155,79 @@ void GfsMembers::drop(GfsChart::Grids& grids, const std::vector<std::string>& pr
             grids.erase(prefix + name);
         }
     }
+}
+
+std::vector<GfsMembers::Member> GfsMembers::of(const std::string& model) {
+    std::vector<Member> out;
+    const auto * def = GfsModels::find(model);
+    if (def == nullptr) {
+        return out;
+    }
+    const auto& e = def->ensemble;
+    for (size_t i = 0; i < e.names.size(); i++) {
+        Member m;
+        m.name = e.names[i];
+        m.key = e.keys.size() == e.names.size() ? e.keys[i] : m.name;
+        const auto digits = m.name.find_first_of("0123456789");
+        m.number = digits == std::string::npos ? static_cast<int>(i) : std::atoi(m.name.c_str() + digits);
+        if (m.name == "c00") {
+            m.label = "Control";
+        } else {
+            m.label = e.label;
+            const auto two = (m.number < 10 ? "0" : "") + std::to_string(m.number);
+            for (const auto& [mark, text] : {std::pair<std::string, std::string>{"{nn}", two}, {"{n}", std::to_string(m.number)}}) {
+                for (auto at = m.label.find(mark); at != std::string::npos; at = m.label.find(mark)) {
+                    m.label.replace(at, mark.size(), text);
+                }
+            }
+        }
+        out.push_back(std::move(m));
+    }
+    return out;
+}
+
+std::vector<std::string> GfsMembers::names(const std::string& model) {
+    std::vector<std::string> out;
+    for (const auto& m : of(model)) {
+        out.push_back(m.name);
+    }
+    return out;
+}
+
+std::vector<std::string> GfsMembers::keys(const std::string& model) {
+    std::vector<std::string> out;
+    for (const auto& m : of(model)) {
+        out.push_back(m.key);
+    }
+    return out;
+}
+
+std::vector<GfsData::Want> GfsMembers::wants(const std::string& model, const std::string& prefix, const std::string& variable, const std::string& level, const std::string& forecast) {
+    std::vector<GfsData::Want> out;
+    for (const auto& m : of(model)) {
+        out.push_back(GfsData::Want{prefix + m.key, variable, level, forecast, "", m.name});
+    }
+    return out;
+}
+
+std::vector<GfsData::Need> GfsMembers::needs(const std::string& model, const std::string& prefix, const std::string& variable, const std::string& level, int hour, const std::string& forecast) {
+    std::vector<GfsData::Need> out;
+    for (auto& want : wants(model, prefix, variable, level, forecast)) {
+        out.push_back({hour, std::move(want)});
+    }
+    return out;
+}
+
+std::vector<GfsChart::PoolMember> GfsMembers::pool(const std::string& model) {
+    std::vector<GfsChart::PoolMember> out;
+    const auto * def = GfsModels::find(model);
+    if (def == nullptr) {
+        return out;
+    }
+    for (const auto& [source, letter] : def->ensemble.pool) {
+        for (const auto& m : of(source)) {
+            out.push_back({source, m.name, letter + (m.number < 10 ? "0" : "") + std::to_string(m.number)});
+        }
+    }
+    return out;
 }

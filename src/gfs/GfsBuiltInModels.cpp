@@ -141,6 +141,9 @@ on_missing = main_run
 # the GEFS: the mean ("avg"), spread ("spr") and members (c00, p01 ... p30) are files of their own, in three sets: the 0.5 degree "a" set, the 0.25 degree surface set "s" (gusts, dew point, visibility,
 # helicity, surface-based CAPE and CIN) and the second 0.5 degree set "b" (the most unstable parcel's CAPE). A file here is "<avg|spr|member>-<a|s|b>"; the name is "ge" and its first three letters.
 id = GEFS
+# the members (the charts made of them, the member picker): the control and the 30
+members = c00, p01-p30
+member_choices = mean
 alternate = IFS-ENS | ECMWF's ensemble, from ECMWF's server (a different model, not the same forecast)
 label = NOAA/NCEP GEFS 30 member ensemble, 0.5 degree
 source_label = NOAA/NCEP GEFS mean and spread, 0.5 degree
@@ -181,6 +184,11 @@ clone_skip = precip_p06, precip_p24, 500_vort_ht, 850_vort_ht
 # the RRFS ensemble: each member's files (rrfsens), the ready-made products (refs ensprod: "ens:avrg", "ens:eas", "ens:ffri") and the deterministic RRFS run of the same cycle (rrfs/...) for the charts
 # that put it with the members. A member's file is "<m001>/<2dfld|prslev>".
 id = REFS
+# the five members (m001 is the control); a chart keeps each one's grid under its number
+members = m001-m005
+member_keys = 1-5
+member_label = REFS M{nn}
+member_choices = member_charts
 alternate = SPCREFS | the same RRFS system from SPC's server, as ensemble products (the control member is one of them)
 label = NOAA/NCEP REFS, 5 member 3 km ensemble
 source_label = NOAA/NCEP REFS
@@ -496,6 +504,8 @@ clone_skip = precip_p01
         {"IFS-ENS", R"MODEL(
 # ECMWF's ensemble (ENS): 50 members of the physical model, each a message of the step's file (4 GB a step, read by its JSON index); a member is chosen by its number (`stat` e01 ... e50)
 id = IFS-ENS
+members = e01-e50
+member_choices = member_charts
 alternate = GEFS | NOAA's ensemble, from NOAA's AWS bucket (a different model)
 label = ECMWF IFS ensemble (ENS), 50 members, 0.25 degree (open data, CC BY 4.0)
 kind = grib
@@ -517,6 +527,8 @@ list = true
 # the ECMWF ensemble, the GEFS and the GEPS read together as one ensemble: its run is the ECMWF's (the 00Z and 12Z are the runs all three make), the members of the others are read by the
 # charts for the same valid time (GfsRender, pool); this file is only the ECMWF's index and the hours the three share
 id = ENS-ALL
+# the ensembles pooled, and the letter of each one's members (I07 is the ECMWF's member 7)
+pool = IFS-ENS I, GEFS G, GEPS C
 label = All ensembles pooled: ECMWF ENS, GEFS and GEPS (102 members), 0.5 degree
 kind = grib
 url = {@ecmwf-gcs}/{date}/{cycle}z/ifs/0p25/enfo/{date}{cycle}0000-{hour}h-enfo-ef.grib2
@@ -1285,6 +1297,8 @@ clone_pieces = false
         {"GEPS", R"MODEL(
 # Canada's ensemble: one file per field and hour, the 21 members as its messages
 id = GEPS
+members = c00, p01-p20
+member_choices = mean
 alternate = GEFS | NOAA's ensemble, from NOAA's AWS bucket (a different model)
 label = ECCC GEPS 21 member ensemble, 0.5 degree
 kind = whole

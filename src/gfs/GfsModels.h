@@ -73,6 +73,15 @@ namespace GfsModels {
         int preloadHours{24};                          // how many hours ahead of the one shown the model screen draws on its own (a run that is shorter than a day is drawn whole)
         std::function<int(int cycleHour)> runLength;   // the last forecast hour of the run made at that hour of the day, when it varies (the hourly runs of the RRFS reach 18 hours, the main ones 84)
         Clone clone;
+        // An ensemble's members, for the charts that are made of them (docs/model-files.md, "Ensembles"): what every ensemble's charts, the member picker and the pooled ensemble read
+        struct Ensemble {
+            std::vector<std::string> names;            // `members = c00, p01-p30`: the member as the files name it (a want's stat), in order
+            std::vector<std::string> keys;             // `member_keys = 1-5`: what a chart keeps each one's grid under after its prefix, when not the name (REFS: r1 for m001); empty: the names
+            std::string label{"Member {n}"};           // `member_label`: {n} the member's number, {nn} with two digits; c00 is always "Control"
+            std::string choices;                       // `member_choices`: "mean" (a chart of the mean's fields offers the mean, then each member), "member_charts" (the member_ charts offer each member), "": none
+            std::vector<std::pair<std::string, std::string>> pool;   // `pool = IFS-ENS I, GEFS G, GEPS C`: the ensembles pooled into this one, and the letter before each one's member numbers
+        };
+        Ensemble ensemble;
     };
     // where a model goes in the model picker's tree and in the Help screen (global, regional, convection allowing, ensembles ...): the file's `group`, else by its id
     std::string pickerGroup(const std::string& id);

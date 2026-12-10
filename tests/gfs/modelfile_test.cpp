@@ -23,6 +23,17 @@ static std::string describe(const std::string& id) {
     out << "label=" << def->label << " source.id=" << source.id << " source.label=" << source.label << "\n";
     out << "sectors=" << static_cast<int>(def->sectors) << " hourlyRuns=" << def->hourlyRuns << " cycleStep=" << def->cycleStep << " overlays=" << def->overlays << " recipeList=" << def->recipeList
         << " onMissing=" << static_cast<int>(def->onMissing) << " preloadHours=" << def->preloadHours << " storm=" << def->storm << "\n";
+    if (!def->ensemble.names.empty() || !def->ensemble.pool.empty()) {   // an ensemble's members (written only for one, so the other models' lines stay as they were)
+        out << "members=";
+        for (size_t i = 0; i < def->ensemble.names.size(); i++) {
+            out << def->ensemble.names[i] << (def->ensemble.keys.empty() ? "" : ":" + def->ensemble.keys[i]) << ",";
+        }
+        out << " label=" << def->ensemble.label << " choices=" << def->ensemble.choices << " pool=";
+        for (const auto& [model, letter] : def->ensemble.pool) {
+            out << model << " " << letter << ",";
+        }
+        out << "\n";
+    }
     out << "hours=";
     for (const auto& h : def->hours) {
         out << h.from << "-" << h.to << "/" << h.step << ",";

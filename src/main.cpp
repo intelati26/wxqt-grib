@@ -308,6 +308,15 @@ int main(int argc, char * argv[]) {
                         barbAt += (barbAt.empty() ? "" : ";") + levelOf(set.u);
                     }
                     std::fprintf(stderr, "LEVELS %s|%s|%s|%s|%s\n", product.source.c_str(), product.id.c_str(), wants.c_str(), contourAt.c_str(), barbAt.c_str());
+                    {   // the member picker's choices for the chart
+                        std::string choices;
+                        for (const auto& choice : GfsChart::memberChoices(product, "")) {
+                            choices += (choices.empty() ? "" : ",") + choice.value + "=" + choice.label;
+                        }
+                        if (!choices.empty()) {
+                            std::fprintf(stderr, "MEMBERS %s|%s|%s\n", product.source.c_str(), product.id.c_str(), choices.c_str());
+                        }
+                    }
                     std::fprintf(stderr, "CHART %s|%s|%s|%s|%s|%s|%s|%s|%d\n", product.source.c_str(), GfsChart::category(product).c_str(), product.id.c_str(), product.label.c_str(), product.linesOnly ? "" : (product.fillTitle.empty() && product.fillTitleFor ? product.fillTitleFor(12) : product.fillTitle).c_str(), lines.c_str(), barbs.c_str(), product.streamU.empty() ? "" : "streamlines", static_cast<int>(product.overlays.size()));
                 }
                 }

@@ -398,6 +398,44 @@ namespace {
         return true;
     }
 
+    // "c00" or a range "p01-p20" (the letters kept, the numbers with the first one's width): the names in order; empty when it is not one
+    std::vector<std::string> memberRange(const std::string& item) {
+        const auto dash = item.find('-');
+        if (dash == std::string::npos) {
+            return item.empty() ? std::vector<std::string>{} : std::vector<std::string>{item};
+        }
+        const auto first = item.substr(0, dash), last = item.substr(dash + 1);
+        size_t prefix = 0;
+        while (prefix < first.size() && !std::isdigit(static_cast<unsigned char>(first[prefix]))) {
+            prefix++;
+        }
+        int a = 0, b = 0;
+        if (prefix == first.size() || last.size() < prefix || last.compare(0, prefix, first, 0, prefix) != 0 || !toInt(first.substr(prefix), a) || !toInt(last.substr(prefix), b) || b < a || b - a > 999) {
+            return {};
+        }
+        std::vector<std::string> out;
+        for (int n = a; n <= b; n++) {
+            out.push_back(first.substr(0, prefix) + padded(n, static_cast<int>(first.size() - prefix)));
+        }
+        return out;
+    }
+
+    // "c00, p01-p30": every name, in order
+    bool memberList(const std::string& value, std::vector<std::string>& out, Reader& reader, const char * what) {
+        out.clear();
+        for (const auto& item : split(value, ',')) {
+            if (item.empty()) {
+                continue;
+            }
+            const auto names = memberRange(item);
+            if (names.empty()) {
+                return reader.fail(std::string{what} + " are names or ranges like p01-p30, apart by commas: " + item);
+            }
+            out.insert(out.end(), names.begin(), names.end());
+        }
+        return true;
+    }
+
     // "p01-p20:2-21", "c00:1", "b1-b9:1-9"
     bool parseMembers(const std::string& value, Definition& d, Reader& reader) {
         for (const auto& item : split(value, ',')) {
@@ -804,6 +842,36 @@ GfsModelFile::Parsed GfsModelFile::parse(const std::string& original, const std:
         } else if (key == "member") {
             if (!parseMembers(value, *definition, reader)) {
                 break;
+            }
+        } else if (key == "members") {   // members = c00, p01-p30: an ensemble's members as its files name them
+            if (!memberList(value, def.ensemble.names, reader, "members")) {
+                break;
+            }
+        } else if (key == "member_keys") {   // member_keys = 1-5: the keys of the members' grids, one for each of `members` (which comes first)
+            if (!memberList(value, def.ensemble.keys, reader, "member_keys")) {
+                break;
+            }
+            if (def.ensemble.keys.size() != def.ensemble.names.size()) {
+                reader.fail("member_keys needs one key for each of the members (members first)");
+                break;
+            }
+        } else if (key == "member_label") {   // member_label = Member {n}
+            def.ensemble.label = value;
+        } else if (key == "member_choices") {   // member_choices = mean | member_charts
+            if (value != "mean" && value != "member_charts") {
+                reader.fail("member_choices is mean or member_charts");
+                break;
+            }
+            def.ensemble.choices = value;
+        } else if (key == "pool") {   // pool = IFS-ENS I, GEFS G, GEPS C: the ensembles pooled, and the letter of each one's members
+            def.ensemble.pool.clear();
+            for (const auto& item : split(value, ',')) {
+                const auto space = item.rfind(' ');
+                if (space == std::string::npos || item.size() - space != 2) {
+                    reader.fail("pool is a list of model and letter: IFS-ENS I, GEFS G");
+                    break;
+                }
+                def.ensemble.pool.emplace_back(trim(item.substr(0, space)), item.substr(space + 1));
             }
         } else if (key == "hours") {   // 0-192/3, 198-384/6
             for (const auto& seg : split(value, ',')) {

@@ -4,6 +4,7 @@
 // *****************************************************************************
 
 #include "gfs/GfsChart.h"
+#include "gfs/GfsMembers.h"
 #include "mapkit/GlobeMapView.h"
 #include "gfs/GfsChartInternal.h"
 #include "gfs/UserCharts.h"
@@ -553,22 +554,7 @@ bool refreshUserCharts(bool force) {
 }
 
 const std::vector<PoolMember>& poolMembers() {
-    static const std::vector<PoolMember> list = [] {
-        std::vector<PoolMember> out;
-        const auto two = [] (int m) { return (m < 10 ? "0" : "") + std::to_string(m); };
-        for (int m = 1; m <= 50; m++) {
-            out.push_back({"IFS-ENS", "e" + two(m), "I" + two(m)});
-        }
-        out.push_back({"GEFS", "c00", "G00"});
-        for (int m = 1; m <= 30; m++) {
-            out.push_back({"GEFS", "p" + two(m), "G" + two(m)});
-        }
-        out.push_back({"GEPS", "c00", "C00"});
-        for (int m = 1; m <= 20; m++) {
-            out.push_back({"GEPS", "p" + two(m), "C" + two(m)});
-        }
-        return out;
-    }();
+    static const std::vector<PoolMember> list = GfsMembers::pool("ENS-ALL");   // (its definition's `pool`, and the members of each ensemble pooled)
     return list;
 }
 
@@ -1538,23 +1524,16 @@ std::vector<MemberChoice> memberChoices(const Product& product, const std::strin
         }
         return out;
     }
-    if (product.source == "REFS") {
+    // the model's definition says which charts offer its members (`member_choices`) and names them (`members`, `member_label`)
+    const auto * def = GfsModels::find(product.source);
+    const std::string choices = def != nullptr ? def->ensemble.choices : std::string{};
+    if (choices == "member_charts") {   // the single-member charts: each member, no mean (the mean and spread have charts of their own)
         if (product.id.compare(0, 7, "member_") == 0) {
-            for (int m = 1; m <= 5; m++) {
-                out.push_back({"m00" + std::to_string(m), "REFS M0" + std::to_string(m)});
+            for (const auto& m : GfsMembers::of(product.source)) {
+                out.push_back({m.name, m.label});
             }
         }
-        return out;
-    }
-    if (product.source == "IFS-ENS") {   // the single-member charts: the ensemble's 50 members, no mean (the mean and spread have charts of their own)
-        if (product.id.compare(0, 7, "member_") == 0) {
-            for (int m = 1; m <= 50; m++) {
-                out.push_back({std::string{m < 10 ? "e0" : "e"} + std::to_string(m), "Member " + std::to_string(m)});
-            }
-        }
-        return out;
-    }
-    if (product.source == "GEFS" || product.source == "GEPS") {
+    } else if (choices == "mean") {
         // the charts made of the mean's fields alone: a spread among the wants (its lines, its derivations) has no one member's version
         for (const auto& w : wanted) {
             if (!w.stat.empty()) {
@@ -1562,9 +1541,8 @@ std::vector<MemberChoice> memberChoices(const Product& product, const std::strin
             }
         }
         out.push_back({"", "Ensemble mean"});
-        out.push_back({"c00", "Control"});
-        for (int m = 1; m <= (product.source == "GEPS" ? 20 : 30); m++) {
-            out.push_back({"p" + std::string{m < 10 ? "0" : ""} + std::to_string(m), "Member " + std::to_string(m)});
+        for (const auto& m : GfsMembers::of(product.source)) {
+            out.push_back({m.name, m.label});
         }
     }
     return out;

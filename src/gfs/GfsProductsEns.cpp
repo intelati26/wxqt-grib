@@ -11,13 +11,7 @@ namespace GfsChart {
 namespace detail {
 
 void ensProducts(std::vector<Product>& p) {
-    static const std::vector<std::string> names = [] {
-        std::vector<std::string> out;
-        for (int m = 1; m <= 50; m++) {
-            out.push_back((m < 10 ? "e0" : "e") + std::to_string(m));
-        }
-        return out;
-    }();
+    static const std::vector<std::string> names = GfsMembers::names("IFS-ENS");   // (its definition's `members`)
     const auto make = [] (const std::string& id, const std::string& label) {
         Product x;
         x.source = "IFS-ENS";
@@ -26,13 +20,7 @@ void ensProducts(std::vector<Product>& p) {
         return x;
     };
     // the same field from each member: keys "<prefix>e01" ...
-    const auto memberNeeds = [] (const std::string& prefix, const char * variable, const char * level, int hour, const std::string& forecast) {
-        std::vector<GfsData::Need> out;
-        for (const auto& name : names) {
-            out.push_back({hour, GfsData::Want{prefix + name, variable, level, forecast, "", name}});
-        }
-        return out;
-    };
+    const auto memberNeeds = [] (const std::string& prefix, const char * variable, const char * level, int hour, const std::string& forecast) { return GfsMembers::needs("IFS-ENS", prefix, variable, level, hour, forecast); };
     // the mean and the spread (standard deviation) of the members' field: "<prefix>m" and "<prefix>s", in `scale` of the file's unit; the members are kept when `keep`
     const auto statistics = [] (Grids& g, const std::string& prefix, double scale, bool keep) {
         GfsGrid::Grid shape, mean, spread;

@@ -308,6 +308,7 @@ source cycleHours=1 lagHours=1 probeHour=1 probeFile= cyclesToTry=8 maxParallel=
 == GEFS
 label=NOAA/NCEP GEFS 30 member ensemble, 0.5 degree source.id=GEFS source.label=NOAA/NCEP GEFS mean and spread, 0.5 degree
 sectors=0 hourlyRuns=0 cycleStep=6 overlays=1 recipeList=1 onMissing=0 preloadHours=24 storm=0
+members=c00,p01,p02,p03,p04,p05,p06,p07,p08,p09,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19,p20,p21,p22,p23,p24,p25,p26,p27,p28,p29,p30, label=Member {n} choices=mean pool=
 hours=0-384/6,
 clone enabled=1 specificHumidity=0 pieces=1 prefix=Mean 
 ids=
@@ -461,6 +462,7 @@ source cycleHours=6 lagHours=6 probeHour=384 probeFile=avg-a cyclesToTry=5 maxPa
 == REFS
 label=NOAA/NCEP REFS, 5 member 3 km ensemble source.id=REFS source.label=NOAA/NCEP REFS
 sectors=1 hourlyRuns=0 cycleStep=6 overlays=0 recipeList=1 onMissing=0 preloadHours=24 storm=0
+members=m001:1,m002:2,m003:3,m004:4,m005:5, label=REFS M{nn} choices=member_charts pool=
 hours=0-60/1,
 clone enabled=0 specificHumidity=0 pieces=1 prefix=
 ids=
@@ -1853,6 +1855,7 @@ source cycleHours=6 lagHours=8 probeHour=0 probeFile= cyclesToTry=5 maxParallel=
 == IFS-ENS
 label=ECMWF IFS ensemble (ENS), 50 members, 0.25 degree (open data, CC BY 4.0) source.id=IFS-ENS source.label=ECMWF IFS ensemble (ENS), 50 members, 0.25 degree (open data, CC BY 4.0)
 sectors=0 hourlyRuns=0 cycleStep=6 overlays=0 recipeList=1 onMissing=0 preloadHours=24 storm=0
+members=e01,e02,e03,e04,e05,e06,e07,e08,e09,e10,e11,e12,e13,e14,e15,e16,e17,e18,e19,e20,e21,e22,e23,e24,e25,e26,e27,e28,e29,e30,e31,e32,e33,e34,e35,e36,e37,e38,e39,e40,e41,e42,e43,e44,e45,e46,e47,e48,e49,e50, label=Member {n} choices=member_charts pool=
 hours=0-144/3,150-360/6,
 runLength=360,144,144,144,144,144,144,144,144,144,144,144,360,144,144,144,144,144,144,144,144,144,144,144,
 clone enabled=0 specificHumidity=0 pieces=1 prefix=
@@ -2161,6 +2164,7 @@ source cycleHours=1 lagHours=2 probeHour=0 probeFile=2dfld.3km cyclesToTry=8 max
 == GEPS
 label=ECCC GEPS 21 member ensemble, 0.5 degree source.id=GEPS source.label=ECCC GEPS 21 member ensemble, 0.5 degree
 sectors=0 hourlyRuns=0 cycleStep=12 overlays=1 recipeList=1 onMissing=0 preloadHours=24 storm=0
+members=c00,p01,p02,p03,p04,p05,p06,p07,p08,p09,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19,p20, label=Member {n} choices=mean pool=
 hours=0-192/3,198-384/6,
 clone enabled=1 specificHumidity=0 pieces=0 prefix=Mean 
 ids=
