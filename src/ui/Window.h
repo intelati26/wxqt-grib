@@ -18,6 +18,7 @@ using std::string;
 class Window : public QMainWindow {
 public:
     explicit Window(QWidget *);
+    ~Window() override;
     void setTitle(const string&);
     void setSize(int, int);
     void setSize2(int, int);

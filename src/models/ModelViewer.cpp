@@ -2274,16 +2274,18 @@ void ModelViewer::reload() {
         auto probe = std::make_shared<GfsChart::Probe>();
         // the picture is shown as soon as it is drawn; the PNG made from it (the frame kept for play, saves and the other screens) follows on the same thread without holding it up
         auto shownEarly = std::make_shared<bool>(false);
-        shownVariant.imageReady = [this, mine, probe, shownEarly] (const QImage& picture) {
-            QMetaObject::invokeMethod(this, [this, mine, probe, shownEarly, picture] {
-                if (mine == drawing) {
+        // (this runs on the drawing thread, which a closed screen does not wait for: postToGui looks for the screen on its own thread)
+        QPointer<ModelViewer> self{this};
+        shownVariant.imageReady = [self, mine, probe, shownEarly] (const QImage& picture) {
+            postToGui(self, [self, mine, probe, shownEarly, picture] {
+                if (mine == self->drawing) {
                     *shownEarly = true;
                     Frame early;
                     early.probe = probe;
                     early.picture = picture;
-                    showFrame(early);
+                    self->showFrame(early);
                 }
-            }, Qt::QueuedConnection);
+            });
         };
         new FutureVoid{this, [=, this] { result->first = GfsRender::png(*session, model, param, sector, run, hour, overlayIds, result->second, probe.get(), shownVariant); },
                        [this, result, mine, probe, key, shownEarly] {
@@ -2301,7 +2303,7 @@ void ModelViewer::reload() {
                                setTitle(objectModel.model + " - " + text.substr(0, text.find('\n')));   // (the title has the first line: the card over the picture has the rest)
                                showNotice(text);
                            }
-                       }};
+                       }, true};
         return;
     }
     new FutureBytes{this, ObjectModelGet::imageUrl(objectModel), [this] (const auto& ba) {
@@ -3181,8 +3183,32 @@ QDateTime ModelViewer::runTime(const string& run) const {
     return t > newest ? t.addDays(-1) : t;
 }
 
+// The REFS members have the NSSL MPAS runs to be set beside them (the REFS members are the RRFS with different physics; the MPAS is another core): the MPAS-HT and MPAS-RN as two more choices of a tile of the
+// members compare, for the REFS charts the MPAS draws too. A tile of one of them draws the MPAS's own chart (the partner of the REFS member chart) and no member.
+static const std::vector<std::pair<string, string>>& mpasMemberChoices(const string& model, const string& chart) {
+    static const std::vector<std::pair<string, string>> both{{"MPAS-HT", "MPAS-HT (NSSL, experimental)"}, {"MPAS-RN", "MPAS-RN (NSSL, experimental)"}}, none;
+    static const std::map<string, string> partner{{"member_refc", "sim_radar_comp"}, {"member_tmp2m", "2m_temp_10m_wnd"}, {"member_cape", "sfc_cape_cin"}, {"member_gust", "10m_wnd_sfc_gust"}, {"member_uphl", "max_updraft_hlcy"}};
+    return model == "REFS" && partner.count(chart) != 0 ? both : none;
+}
+
+static string mpasChartOf(const string& memberChart) {
+    static const std::map<string, string> partner{{"member_refc", "sim_radar_comp"}, {"member_tmp2m", "2m_temp_10m_wnd"}, {"member_cape", "sfc_cape_cin"}, {"member_gust", "10m_wnd_sfc_gust"}, {"member_uphl", "max_updraft_hlcy"}};
+    const auto it = partner.find(memberChart);
+    return it == partner.end() ? string{} : it->second;
+}
+
+static bool isMpasMember(const string& value) {
+    return value == "MPAS-HT" || value == "MPAS-RN";
+}
+
 string ModelViewer::tileMember(int index) const {
     const auto& spec = tileSpecs[static_cast<size_t>(index) - 1];
+    if (spec.memberPicked && isMpasMember(spec.member)) {
+        const auto& extra = mpasMemberChoices(objectModel.model, objectModel.param);
+        if (std::any_of(extra.begin(), extra.end(), [&spec] (const auto& c) { return c.first == spec.member; })) {
+            return spec.member;
+        }
+    }
     if (spec.memberPicked && std::find(memberValues.begin(), memberValues.end(), spec.member) != memberValues.end()) {
         return spec.member;
     }
@@ -3195,6 +3221,9 @@ string ModelViewer::tileMember(int index) const {
 }
 
 string ModelViewer::memberLabel(const string& value) const {
+    if (isMpasMember(value)) {
+        return value;
+    }
     const auto at = std::find(memberValues.begin(), memberValues.end(), value);
     return at != memberValues.end() && static_cast<size_t>(at - memberValues.begin()) < memberLabels.size() ? memberLabels[static_cast<size_t>(at - memberValues.begin())] : value;
 }
@@ -3253,6 +3282,10 @@ ModelViewer::Job ModelViewer::makeJob(int index, int mainHour, bool ahead) const
         const auto show = tilesShow();
         job.model = show == TilesShow::Members ? objectModel.model : spec.model;
         job.param = show == TilesShow::Members ? objectModel.param : spec.param;
+        if (show == TilesShow::Members && memberValues.size() >= 2 && isMpasMember(tileMember(index))) {   // a tile of an MPAS run: that model's own chart of the same field
+            job.model = tileMember(index);
+            job.param = mpasChartOf(objectModel.param);
+        }
         if (show == TilesShow::Deterministic) {
             job.param = hasPartners(objectModel.model) && !spec.model.empty() ? partnerChart(objectModel.param, spec.model) : string{};
         }
@@ -3404,7 +3437,9 @@ ModelViewer::Job ModelViewer::makeJob(int index, int mainHour, bool ahead) const
         if (show == TilesShow::Parts) {   // the same pooled chart from the members of one ensemble
             v.poolOnly = spec.member;
         }
-        if (show == TilesShow::Members) {   // each tile its own member of the same chart
+        if (show == TilesShow::Members && isMpasMember(tileMember(index))) {   // (an MPAS run has no member: its own chart as it is)
+            v.hideKeys = hiddenLayers;
+        } else if (show == TilesShow::Members) {   // each tile its own member of the same chart
             v.member = tileMember(index);
             v.standardDeviations = picked.sigma;
         } else if (show == TilesShow::Deterministic && spec.model == "REFS" && (objectModel.model == "MPAS-HT" || objectModel.model == "MPAS-RN")) {   // the RRFS control is the RRFS tile; the REFS tile is its second member
@@ -3546,7 +3581,7 @@ void ModelViewer::renderTile(int index) {
                        storeFrame(job.key, {result->first, probe});
                        showTile(index, job, frames[job.key]);
                        prefetch(prefetchGeneration);
-                   }};
+                   }, true};
 }
 
 void ModelViewer::showTile(int index, const Job& job, const Frame& frame) {
@@ -3726,6 +3761,22 @@ void ModelViewer::changeTile(int index) {
             action->setCheckable(true);
             action->setChecked(tileMember(index) == value);
             QObject::connect(action, &QAction::triggered, this, [this, index, value] {
+                auto& picked = tileSpecs[static_cast<size_t>(index) - 1];
+                picked.member = value;
+                picked.memberPicked = true;
+                renderTile(index);
+                prefetch(prefetchGeneration);
+            });
+        }
+        const auto& mpas = mpasMemberChoices(objectModel.model, objectModel.param);
+        if (!mpas.empty()) {
+            menu.addSeparator();
+        }
+        for (const auto& [value, label] : mpas) {   // the NSSL MPAS runs beside the REFS members
+            auto * action = menu.addAction(QString::fromStdString(label));
+            action->setCheckable(true);
+            action->setChecked(tileMember(index) == value);
+            QObject::connect(action, &QAction::triggered, this, [this, index, value = value] {
                 auto& picked = tileSpecs[static_cast<size_t>(index) - 1];
                 picked.member = value;
                 picked.memberPicked = true;

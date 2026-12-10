@@ -5,6 +5,7 @@
 // *****************************************************************************
 
 #include "ui/Window.h"
+#include "objects/FutureVoid.h"
 #include <algorithm>
 #include <typeinfo>
 #include <QGuiApplication>
@@ -135,7 +136,14 @@ void Window::showEvent(QShowEvent * event) {
     setGeometry(fitted);
 }
 
+// A screen's background jobs may still be working on its fields when it closes (a fetch that fills the screen's own text, for one): they are waited for, briefly, while the screen is whole. This is the place
+// for it: a derived screen's fields are gone by the time this class is destroyed.
+Window::~Window() {
+    FutureVoid::waitForJobsOf(this, 3000);
+}
+
 void Window::closeEvent(QCloseEvent * event) {
+    FutureVoid::waitForJobsOf(this, 3000);
     const auto g = geometry();
     if (!embedded) Utility::writePref(geometryKey(), std::to_string(g.x()) + "," + std::to_string(g.y()) + "," + std::to_string(g.width()) + "," + std::to_string(g.height()));
     closeEventCustom();
