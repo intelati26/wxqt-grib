@@ -76,6 +76,7 @@ namespace {
             {"SPC Post pictures", temp + "/wxqt_spcpost", "by run", false, By::Prefix},
             {"Satellite tiles (NASA GIBS)", cache + "/gibs", "complete days only: older than 30 days go, then the oldest past 600 MB", false, By::Nothing},
             {"CPC daily rain analysis (master map)", cache + "/cpc-precip", "days past 120 are removed; the last two weeks are asked for again until the analysis is reprocessed", false, By::Nothing},
+            {"MADIS mesonet files (master map stations)", cache + "/madis", "the two newest hours; a copy goes when MADIS rewrites the file, the rest after 3 hours", false, By::Nothing},
             {"NSSL CAMs answers", cache + "/cams", "model list 6 hours, sectors a week, the rest asked live", false, By::Nothing},
             {"Hurricane files", cache + "/hurricane", "by age", false, By::Nothing},
             {"Tornado files", cache + "/tornado", "by age", false, By::Nothing},

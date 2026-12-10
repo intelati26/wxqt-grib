@@ -58,6 +58,10 @@
 #include <QApplication>
 #include <QFormLayout>
 #include <QTimer>
+#include <QElapsedTimer>
+#include <QWheelEvent>
+#include <QMouseEvent>
+#include <QApplication>
 #include <QFrame>
 #include "mapkit/BasemapLayer.h"
 #include "mapkit/SpcOutlookLayer.h"
@@ -229,6 +233,23 @@ static QComboBox * barbDensityCombo(QWidget * parent) {
     density->setToolTip("How close together the wind barbs are drawn: on the model charts, the SAR winds and the exports. Finer values are in the Settings (radar box)");
     return density;
 }
+
+namespace {
+    // development aid: WXQT_MAPTIMES=1 writes to stderr how long each painting of the map took, layer by layer, and when each layer started and stopped loading
+    bool timing() {
+        static const bool on = qEnvironmentVariable("WXQT_MAPTIMES") == "1";
+        return on;
+    }
+    QElapsedTimer& mapClock() {
+        static QElapsedTimer started = [] { QElapsedTimer t; t.start(); return t; }();
+        return started;
+    }
+    std::map<string, double>& paintTimes() {
+        static std::map<string, double> times;
+        return times;
+    }
+}
+
 
 MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     : Window{parent}
@@ -721,6 +742,31 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     timer.setInterval(30000);
     QObject::connect(&timer, &QTimer::timeout, [this] { tick(); });
     timer.start();
+    // development aid (with WXQT_MAPTIMES=1): WXQT_MAPPAN=<seconds> drags the map 20 times and turns the wheel 6 times, that long after the start, each followed by a painting
+    if (const int after = qEnvironmentVariableIntValue("WXQT_MAPPAN"); after > 0) {
+        QTimer::singleShot(after * 1000, this, [this] {
+            auto * widget = mapView->map();
+            const QPointF middle{widget->width() / 2.0, widget->height() / 2.0};
+            const auto send = [widget] (QEvent::Type type, QPointF at, Qt::MouseButton button, Qt::MouseButtons buttons) {
+                QMouseEvent event{type, at, widget->mapToGlobal(at), button, buttons, Qt::NoModifier};
+                QApplication::sendEvent(widget, &event);
+            };
+            std::fprintf(stderr, "maptimes: dragging\n");
+            send(QEvent::MouseButtonPress, middle, Qt::LeftButton, Qt::LeftButton);
+            for (int i = 1; i <= 20; i++) {
+                send(QEvent::MouseMove, middle + QPointF{i * 8.0, i * 3.0}, Qt::NoButton, Qt::LeftButton);
+                widget->repaint();
+            }
+            send(QEvent::MouseButtonRelease, middle + QPointF{160.0, 60.0}, Qt::LeftButton, Qt::NoButton);
+            std::fprintf(stderr, "maptimes: wheel\n");
+            for (int i = 0; i < 6; i++) {
+                QWheelEvent wheel{middle, widget->mapToGlobal(middle), {}, {0, i < 3 ? 120 : -120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false};
+                QApplication::sendEvent(widget, &wheel);
+                widget->repaint();
+            }
+            std::fprintf(stderr, "maptimes: done\n");
+        });
+    }
 }
 
 // The layers named take the places they now hold among them, in the order given (bottom first); the others stay where they are.
@@ -1740,6 +1786,25 @@ void MasterMapViewer::updateWorking() {
         return;
     }
     QStringList lines;
+    if (timing()) {   // (each half second: when a layer started and stopped loading)
+        static std::map<string, double> since;
+        static std::map<string, string> said;
+        for (const auto& layer : layers) {
+            if (layer->enabled() && layer->summary() != said[layer->id()]) {
+                said[layer->id()] = layer->summary();
+                std::fprintf(stderr, "maptimes %.1f s: %s says: %s\n", mapClock().elapsed() / 1000.0, layer->id().c_str(), layer->summary().substr(0, 100).c_str());
+            }
+            const bool busy = layer->enabled() && layer->working();
+            const double now = mapClock().elapsed() / 1000.0;
+            if (busy && since.count(layer->id()) == 0) {
+                since[layer->id()] = now;
+                std::fprintf(stderr, "maptimes %.1f s: %s loading\n", now, layer->id().c_str());
+            } else if (!busy && since.count(layer->id()) != 0) {
+                std::fprintf(stderr, "maptimes %.1f s: %s done after %.1f s\n", now, layer->id().c_str(), now - since[layer->id()]);
+                since.erase(layer->id());
+            }
+        }
+    }
     for (const auto& layer : layers) {
         if (layer->enabled() && layer->working()) {
             auto text = QString::fromStdString(layer->summary());
@@ -4310,6 +4375,9 @@ void MasterMapViewer::background(std::function<void()> work, std::function<void(
 
 // The world repeats east and west, as a web map's does: the layers and the coastlines are drawn once for each copy of the world that shows
 void MasterMapViewer::paintMap(QPainter& painter) {
+    QElapsedTimer whole;
+    whole.start();
+    paintTimes().clear();
     cells.clear();
     const auto middle = mapView->transform();
     const double a = middle(0.0, -180.0).x(), b = middle(0.0, 180.0).x();
@@ -4320,6 +4388,15 @@ void MasterMapViewer::paintMap(QPainter& painter) {
         paintMapCopy(painter);
     }
     mapView->setWorldCopy(0);
+    if (timing()) {
+        string line;
+        for (const auto& [id, ms] : paintTimes()) {
+            if (ms >= 1.0) {
+                line += "  " + id + " " + std::to_string(std::lround(ms));
+            }
+        }
+        std::fprintf(stderr, "maptimes %.1f s: paint %lld ms (%dx%d)%s\n", mapClock().elapsed() / 1000.0, whole.elapsed(), mapView->pixelWidth(), mapView->pixelHeight(), line.c_str());
+    }
 }
 
 void MasterMapViewer::paintMapCopy(QPainter& painter) {
@@ -4337,7 +4414,14 @@ void MasterMapViewer::paintMapCopy(QPainter& painter) {
         if (drawn(*layer) && layer->underCoast()) {
             painter.save();
             painter.setOpacity(opacityOf(layer->id()));
-            layer->paint(painter, *this);
+            {
+                QElapsedTimer one;
+                one.start();
+                layer->paint(painter, *this);
+                if (timing()) {
+                    paintTimes()[layer->id()] += one.nsecsElapsed() / 1.0e6;
+                }
+            }
             painter.restore();
         }
     }
@@ -4370,7 +4454,14 @@ void MasterMapViewer::paintMapCopy(QPainter& painter) {
         if (drawn(*layer) && !layer->underCoast()) {
             painter.save();
             painter.setOpacity(opacityOf(layer->id()));
-            layer->paint(painter, *this);
+            {
+                QElapsedTimer one;
+                one.start();
+                layer->paint(painter, *this);
+                if (timing()) {
+                    paintTimes()[layer->id()] += one.nsecsElapsed() / 1.0e6;
+                }
+            }
             painter.restore();
         }
     }

@@ -9,6 +9,12 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QSaveFile>
+#include <QStandardPaths>
 #include "obs/UtilityMadis.h"
 #include "obs/UtilityMetarCache.h"
 #include "util/UtilityGzip.h"
@@ -69,6 +75,40 @@ vector<SurfaceData::MadisFile> SurfaceData::mesonetFiles() {
     return madisUsed;
 }
 
+namespace {
+    // a MADIS mesonet file (about 30 MB), kept on disk under its name and the time MADIS last wrote it: the hour before is seldom written again, so a refresh, or the
+    // next start of the program, fetches only the file of this hour. The older copies of a file and files of other hours go.
+    string madisFile(const UtilityMadis::DatedFile& file) {
+        const QString folder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/madis";
+        const QString name = QString::fromStdString(file.name);
+        const QString kept = folder + "/" + QString::number(file.modified) + "_" + name;
+        if (file.modified > 0) {
+            QFile disk{kept};
+            if (disk.open(QIODevice::ReadOnly)) {
+                const auto bytes = disk.readAll();
+                if (bytes.size() >= 100) {
+                    return bytes.toStdString();
+                }
+            }
+        }
+        const auto bytes = UtilityIO::downloadAsByteArray(SurfaceData::mesonetUrl() + file.name);
+        if (file.modified > 0 && bytes.size() >= 100) {
+            QDir{}.mkpath(folder);
+            const auto cutoff = QDateTime::currentDateTimeUtc().addSecs(-3 * 3600);
+            for (const auto& old : QDir{folder}.entryInfoList(QDir::Files)) {
+                if (old.fileName().endsWith("_" + name) || old.lastModified().toUTC() < cutoff) {
+                    QFile::remove(old.absoluteFilePath());
+                }
+            }
+            QSaveFile out{kept};
+            if (out.open(QIODevice::WriteOnly) && out.write(bytes) == bytes.size()) {
+                out.commit();
+            }
+        }
+        return bytes.toStdString();
+    }
+}
+
 bool SurfaceData::loadMesonet(vector<SurfaceStation>& stations, string& error, const vector<SurfaceStation>& airports) {
     static std::mutex mutex;
     static vector<SurfaceStation> cache;
@@ -93,7 +133,7 @@ bool SurfaceData::loadMesonet(vector<SurfaceStation>& stations, string& error, c
     std::map<string, SurfaceStation> merged;
     int read = 0;
     for (size_t i = files.size() >= 2 ? files.size() - 2 : 0; i < files.size(); i++) {
-        const auto packed = UtilityIO::downloadAsByteArray(mesonetUrl() + files[i]).toStdString();
+        const auto packed = madisFile(dated[i]);
         if (packed.size() < 100) {
             continue;
         }
