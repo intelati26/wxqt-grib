@@ -19,6 +19,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QVBoxLayout>
+#include "mapkit/MarkText.h"
 #include "radar/CitiesExtended.h"
 #include "radar/MapView.h"
 #include "ui/UiStandards.h"
@@ -262,39 +263,6 @@ PlaceNamesLayer::PlaceNamesLayer() {
     size = std::clamp(Utility::readPrefInt("MM_PLACES_SIZE", 0), 0, 2);
 }
 
-namespace {
-    constexpr double nameMargin = 3.0;   // room round the letters for their black edge, pixels
-
-    // a place name as it is drawn, white letters edged in black, made once for each name, size and screen scale
-    const QImage& nameImage(const QString& name, const QFont& font, double ratio) {
-        static std::map<QString, QImage> made;
-        const auto key = name + "|" + QString::number(font.pixelSize()) + (font.bold() ? "b" : "") + "|" + QString::number(ratio);
-        if (const auto found = made.find(key); found != made.end()) {
-            return found->second;
-        }
-        if (made.size() > 4000) {   // (the names of many zooms and sizes: start again)
-            made.clear();
-        }
-        const QFontMetricsF metrics{font};
-        const QSizeF size{metrics.horizontalAdvance(name) + 2.0 * nameMargin, metrics.ascent() + metrics.descent() + 2.0 * nameMargin};
-        QImage image{(size * ratio).toSize() + QSize{1, 1}, QImage::Format_ARGB32_Premultiplied};
-        image.setDevicePixelRatio(ratio);
-        image.fill(Qt::transparent);
-        QPainter p{&image};
-        p.setRenderHint(QPainter::Antialiasing, true);
-        QPainterPath letters;
-        letters.addText(QPointF{nameMargin, nameMargin + metrics.ascent()}, font, name);
-        p.setBrush(Qt::NoBrush);
-        p.setPen(QPen{QColor{0, 0, 0, 225}, 3.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin});
-        p.drawPath(letters);
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor{255, 255, 255});
-        p.drawPath(letters);
-        p.end();
-        return made.emplace(key, std::move(image)).first->second;
-    }
-}
-
 void PlaceNamesLayer::paint(QPainter& painter, MapHost& host) {
     static std::vector<CityExt> places;   // the list, the most people first
     if (places.empty()) {
@@ -311,7 +279,7 @@ void PlaceNamesLayer::paint(QPainter& painter, MapHost& host) {
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.scale(px, px);   // screen pixels from here
-    const bool onScreen = host.markScale() == 1.0 && !host.deferMarks();   // (an export is drawn larger: there the letters stay outlines)
+    const bool onScreen = MarkText::onScreen(host, painter);   // (an export is drawn larger: there the letters stay outlines)
     const double ratio = painter.device() != nullptr ? painter.device()->devicePixelRatioF() : 1.0;
     std::vector<QRectF> taken;   // the names and dots on the map so far
     int named = 0;
@@ -349,8 +317,7 @@ void PlaceNamesLayer::paint(QPainter& painter, MapHost& host) {
         taken.push_back(QRectF{at.x() - 3.0, at.y() - 3.0, 6.0, 6.0});
         named++;
         if (onScreen) {   // the name as a picture made once (outlining the letters of 75 names took most of the map's painting time)
-            const auto& image = nameImage(name, font, ratio);
-            painter.drawImage(QPointF{box.left() - nameMargin, box.bottom() - metrics.ascent() - nameMargin}, image);
+            MarkText::putOutlined(painter, 1.0, QPointF{box.left(), box.bottom()}, MarkText::outlined(name, font, QColor{255, 255, 255}, QColor{0, 0, 0, 225}, 3.2, ratio));   // (the painter is in pixels here)
             painter.setPen(QPen{QColor{0, 0, 0}, 1.2});
             painter.setBrush(Qt::NoBrush);
             painter.drawEllipse(at, 2.4, 2.4);
