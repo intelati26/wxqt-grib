@@ -10,6 +10,7 @@
 #include <limits>
 #include <QDate>
 #include <algorithm>
+#include <thread>
 #include <memory>
 #include <mutex>
 #include <QDir>
@@ -3194,6 +3195,46 @@ void fillProbe(MapFrame& f, const GfsGrid::Grid& fill, const std::string& windU,
     if (options.probe) {   // the fields of this chart, kept for the hover read-out
         auto& probe = *options.probe;
         probe = {};
+        // each grid the read-out keeps, cropped to the box and thinned, made once and all at the same time (one after another they took longer than drawing the chart)
+        std::map<const GfsGrid::Grid *, GfsGrid::Grid> reduced;
+        {
+            const auto want = [&] (const std::string& key) {
+                if (const auto found = grids.find(key); found != grids.end()) {
+                    reduced.emplace(&found->second, GfsGrid::Grid{});
+                }
+            };
+            if (!product.linesOnly) {
+                reduced.emplace(&fill, GfsGrid::Grid{});
+            }
+            for (const auto& [key, overlayRamp] : product.overlays) {
+                want(key);
+            }
+            for (const auto& set : product.contours) {
+                want(set.key);
+            }
+            for (const auto& value : product.pointValues) {
+                want(value.key);
+            }
+            for (const auto& value : product.hoverValues) {
+                want(value.key);
+            }
+            for (const auto& set : product.barbSets) {
+                want(set.u);
+                want(set.v);
+            }
+            if (!windU.empty()) {
+                want(windU);
+                want(windV);
+            }
+            std::vector<std::thread> workers;
+            for (auto& [grid, out] : reduced) {
+                workers.emplace_back([&sector, grid = grid, &out = out] { out = GfsGrid::reducedTo(GfsGrid::cropped(*grid, sector.west, sector.south, sector.east, sector.north), 120000); });
+            }
+            for (auto& worker : workers) {
+                worker.join();
+            }
+        }
+        const auto reduce = [&reduced] (const GfsGrid::Grid& grid) { return reduced.at(&grid); };
         probe.west = sector.west;
         probe.east = sector.east;
         probe.south = sector.south;
@@ -3218,7 +3259,7 @@ void fillProbe(MapFrame& f, const GfsGrid::Grid& fill, const std::string& windU,
             if (const auto unit = unitText(product.quantity, us); !unit.isEmpty()) {
                 title += " (" + unit + ")";
             }
-            probe.fields.push_back({title.toStdString(), GfsGrid::reducedTo(GfsGrid::cropped(fill, sector.west, sector.south, sector.east, sector.north), 120000), 1.0, product.quantity, true});
+            probe.fields.push_back({title.toStdString(), reduce(fill), 1.0, product.quantity, true});
         }
         for (const auto& [key, overlayRamp] : product.overlays) {   // the fills ticked onto the chart (each its own read-out line)
             const auto found = grids.find(key);
@@ -3235,19 +3276,19 @@ void fillProbe(MapFrame& f, const GfsGrid::Grid& fill, const std::string& windU,
                     name += " (" + unit.toStdString() + ")";
                 }
             }
-            probe.fields.push_back({name, GfsGrid::reducedTo(GfsGrid::cropped(found->second, sector.west, sector.south, sector.east, sector.north), 120000), 1.0, quantity, quantity != Quantity::Other});
+            probe.fields.push_back({name, reduce(found->second), 1.0, quantity, quantity != Quantity::Other});
         }
         for (const auto& set : product.contours) {
-            probe.fields.push_back({set.title.empty() ? set.key : set.title, GfsGrid::reducedTo(GfsGrid::cropped(grids.at(set.key), sector.west, sector.south, sector.east, sector.north), 120000), set.scale, Quantity::Other, false});
+            probe.fields.push_back({set.title.empty() ? set.key : set.title, reduce(grids.at(set.key)), set.scale, Quantity::Other, false});
         }
         for (const auto& value : product.pointValues) {
             if (grids.count(value.key)) {
-                probe.fields.push_back({value.title.empty() ? value.key : value.title, GfsGrid::reducedTo(GfsGrid::cropped(grids.at(value.key), sector.west, sector.south, sector.east, sector.north), 120000), 1.0, product.quantity, true});
+                probe.fields.push_back({value.title.empty() ? value.key : value.title, reduce(grids.at(value.key)), 1.0, product.quantity, true});
             }
         }
         for (const auto& value : product.hoverValues) {
             if (grids.count(value.key)) {
-                probe.fields.push_back({value.title, GfsGrid::reducedTo(GfsGrid::cropped(grids.at(value.key), sector.west, sector.south, sector.east, sector.north), 120000), 1.0, Quantity::Other, false, value.names});
+                probe.fields.push_back({value.title, reduce(grids.at(value.key)), 1.0, Quantity::Other, false, value.names});
             }
         }
         if (options.vectorOut != nullptr) {   // the ticked winds, for a layer that draws the barbs itself
@@ -3255,16 +3296,16 @@ void fillProbe(MapFrame& f, const GfsGrid::Grid& fill, const std::string& windU,
             size_t index = options.vectorOut->ownBarbs ? 1 : 0;
             for (const auto& set : product.barbSets) {
                 if (grids.count(set.u) && grids.count(set.v)) {
-                    options.vectorOut->windSets.push_back({GfsGrid::reducedTo(GfsGrid::cropped(grids.at(set.u), sector.west, sector.south, sector.east, sector.north), 120000),
-                                                           GfsGrid::reducedTo(GfsGrid::cropped(grids.at(set.v), sector.west, sector.south, sector.east, sector.north), 120000), set.color,
+                    options.vectorOut->windSets.push_back({reduce(grids.at(set.u)),
+                                                           reduce(grids.at(set.v)), set.color,
                                                            1.0 - 0.12 * static_cast<double>(index)});
                     index++;
                 }
             }
         }
         if (!windU.empty() && grids.count(windU) && grids.count(windV)) {
-            probe.windU = GfsGrid::reducedTo(GfsGrid::cropped(grids.at(windU), sector.west, sector.south, sector.east, sector.north), 120000);
-            probe.windV = GfsGrid::reducedTo(GfsGrid::cropped(grids.at(windV), sector.west, sector.south, sector.east, sector.north), 120000);
+            probe.windU = reduce(grids.at(windU));
+            probe.windV = reduce(grids.at(windV));
         }
     }
 }
@@ -3286,41 +3327,75 @@ FillResult paintFill(MapFrame& f, const GfsGrid::Grid& fill, const Ramp * ramp) 
     map.fill(QColor{244, 244, 244});
     QImage valid(map.size(), QImage::Format_Grayscale8);
     valid.fill(0);
-    float fillMax = std::nanf(""), fillMin = std::nanf(""), anyMax = std::nanf(""), anyMin = std::nanf("");   // the largest and smallest value on view: marked on the legend
-    QPointF maxAt;
-    for (int y = 0; y < map.height(); y++) {
-        auto * row = reinterpret_cast<QRgb *>(map.scanLine(y));
-        auto * validRow = valid.scanLine(y);
-        const double lat = view.latAt(area.top() + (y + 0.5) / S);
-        for (int x = 0; x < map.width(); x++) {
-            const float value = fill.sample(view.lonAt(area.left() + (x + 0.5) / S), lat);
-            if (!std::isnan(value)) {
-                validRow[x] = 255;
-                if (std::isnan(anyMax) || value > anyMax) {
-                    anyMax = value;
-                }
-                if (std::isnan(anyMin) || value < anyMin) {
-                    anyMin = value;
-                }
-                const QRgb c = ramp->at(value);
-                if (qAlpha(c) >= 128) {   // (what the picture shows: the clear part of a scale, a reflectivity under 5 dBZ, is not in the range)
-                    if (std::isnan(fillMax) || value > fillMax) {
-                        fillMax = value;
-                        maxAt = QPointF{area.left() + (x + 0.5) / S, area.top() + (y + 0.5) / S};
+    // the rows in bands, one thread each (a 1500 pixel picture is 2 million samples of the grid): each band keeps its own largest and smallest, put together in the order of the rows,
+    // so that the place marked for the largest is the first in reading order, as one pass gives
+    struct Band {
+        float fillMax = std::nanf(""), fillMin = std::nanf(""), anyMax = std::nanf(""), anyMin = std::nanf("");
+        QPointF maxAt;
+    };
+    const int height = map.height(), width = map.width();
+    auto * mapBits = map.bits();
+    const auto mapStride = map.bytesPerLine();
+    auto * validBits = valid.bits();
+    const auto validStride = valid.bytesPerLine();
+    const auto paintRows = [&] (int from, int to, Band& band) {
+        for (int y = from; y < to; y++) {
+            auto * row = reinterpret_cast<QRgb *>(mapBits + static_cast<qsizetype>(y) * mapStride);
+            auto * validRow = validBits + static_cast<qsizetype>(y) * validStride;
+            const double lat = view.latAt(area.top() + (y + 0.5) / S);
+            for (int x = 0; x < width; x++) {
+                const float value = fill.sample(view.lonAt(area.left() + (x + 0.5) / S), lat);
+                if (!std::isnan(value)) {
+                    validRow[x] = 255;
+                    if (std::isnan(band.anyMax) || value > band.anyMax) {
+                        band.anyMax = value;
                     }
-                    if (std::isnan(fillMin) || value < fillMin) {
-                        fillMin = value;
+                    if (std::isnan(band.anyMin) || value < band.anyMin) {
+                        band.anyMin = value;
                     }
-                }
-                const int a = qAlpha(c);
-                if (a == 255) {
-                    row[x] = qPremultiply(c);
-                } else if (a > 0) {   // a ramp that fades in over the ground
-                    const QRgb under = row[x];
-                    row[x] = qRgb((qRed(c) * a + qRed(under) * (255 - a)) / 255, (qGreen(c) * a + qGreen(under) * (255 - a)) / 255, (qBlue(c) * a + qBlue(under) * (255 - a)) / 255);
+                    const QRgb c = ramp->at(value);
+                    if (qAlpha(c) >= 128) {   // (what the picture shows: the clear part of a scale, a reflectivity under 5 dBZ, is not in the range)
+                        if (std::isnan(band.fillMax) || value > band.fillMax) {
+                            band.fillMax = value;
+                            band.maxAt = QPointF{area.left() + (x + 0.5) / S, area.top() + (y + 0.5) / S};
+                        }
+                        if (std::isnan(band.fillMin) || value < band.fillMin) {
+                            band.fillMin = value;
+                        }
+                    }
+                    const int a = qAlpha(c);
+                    if (a == 255) {
+                        row[x] = qPremultiply(c);
+                    } else if (a > 0) {   // a ramp that fades in over the ground
+                        const QRgb under = row[x];
+                        row[x] = qRgb((qRed(c) * a + qRed(under) * (255 - a)) / 255, (qGreen(c) * a + qGreen(under) * (255 - a)) / 255, (qBlue(c) * a + qBlue(under) * (255 - a)) / 255);
+                    }
                 }
             }
         }
+    };
+    const int threads = std::clamp(static_cast<int>(std::thread::hardware_concurrency()), 1, std::max(1, std::min(8, height / 64)));
+    std::vector<Band> bands(static_cast<size_t>(threads));
+    {
+        std::vector<std::thread> workers;
+        for (int i = 1; i < threads; i++) {
+            workers.emplace_back(paintRows, height * i / threads, height * (i + 1) / threads, std::ref(bands[static_cast<size_t>(i)]));
+        }
+        paintRows(0, height / threads, bands[0]);
+        for (auto& worker : workers) {
+            worker.join();
+        }
+    }
+    float fillMax = std::nanf(""), fillMin = std::nanf(""), anyMax = std::nanf(""), anyMin = std::nanf("");   // the largest and smallest value on view: marked on the legend
+    QPointF maxAt;
+    for (const auto& band : bands) {   // (strictly larger: an equal value further down does not move the mark)
+        if (!std::isnan(band.anyMax) && (std::isnan(anyMax) || band.anyMax > anyMax)) anyMax = band.anyMax;
+        if (!std::isnan(band.anyMin) && (std::isnan(anyMin) || band.anyMin < anyMin)) anyMin = band.anyMin;
+        if (!std::isnan(band.fillMax) && (std::isnan(fillMax) || band.fillMax > fillMax)) {
+            fillMax = band.fillMax;
+            maxAt = band.maxAt;
+        }
+        if (!std::isnan(band.fillMin) && (std::isnan(fillMin) || band.fillMin < fillMin)) fillMin = band.fillMin;
     }
     return {std::move(map), fillMax, fillMin, anyMax, anyMin, maxAt, std::move(valid)};
 }
@@ -3516,6 +3591,7 @@ QImage render(const Product& drawn, const Sector& sector, const Grids& fetched, 
         }
     };
     auto prepared = prepare(drawn, fetched, run, forecastHour, options);
+    lap("prepare");
     Product& product = prepared.product;
     Grids& grids = prepared.grids;
     auto& fill = prepared.fill;
@@ -3573,7 +3649,9 @@ QImage render(const Product& drawn, const Sector& sector, const Grids& fetched, 
     image.fill(QColor{250, 250, 250});
 
     MapFrame mapFrame{product, grids, options, sector, run, forecastHour, view, area, S, image, us};
+    lap("before probe");
     fillProbe(mapFrame, fill, windU, windV);
+    lap("probe");
     const Ramp * ramp = &product.ramp;
     auto made = paintFill(mapFrame, fill, ramp);
     QImage map = std::move(made.map);

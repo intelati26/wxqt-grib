@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <QImage>
+#include <QTransform>
 #include "gfs/ChartSelection.h"
 #include "gfs/GfsChart.h"
 #include "gfs/GfsRender.h"
@@ -95,6 +96,16 @@ private:
         int widthPixels{0};
     };
     void paintContours(QPainter&, MapHost&, const Rendered&) const;
+    // the chart's lines as last drawn on the screen, which a drag moves (paintContours)
+    struct LinesPicture {
+        const Rendered * of{nullptr};
+        string key;
+        QRectF box;
+        QTransform toDevice;   // longitude, Mercator latitude -> device pixels, when drawn
+        QRectF area;           // the device pixels the picture covers (the screen and a margin)
+        QImage image;
+    };
+    mutable std::vector<LinesPicture> linesPictures;
     static void paintStackedBarbs(QPainter&, MapHost&, const Rendered&);   // the winds ticked onto the chart (850 red, 700 green, 500 blue ...), a set of barbs each
     string runOf() const;                      // "yyyyMMddHH": the run on view
     int hourShown() const;

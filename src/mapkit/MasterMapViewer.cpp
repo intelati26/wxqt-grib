@@ -751,6 +751,15 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
                 QMouseEvent event{type, at, widget->mapToGlobal(at), button, buttons, Qt::NoModifier};
                 QApplication::sendEvent(widget, &event);
             };
+            if (const int turns = qEnvironmentVariableIntValue("WXQT_MAPZOOMONLY"); turns > 0) {   // WXQT_MAPZOOMONLY=<n>: that many turns of the wheel inwards, nothing else
+                std::fprintf(stderr, "maptimes %.3f s: wheel\n", mapClock().nsecsElapsed() / 1.0e9);
+                for (int i = 0; i < turns; i++) {
+                    QWheelEvent wheel{middle, widget->mapToGlobal(middle), {}, {0, 120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false};
+                    QApplication::sendEvent(widget, &wheel);
+                    widget->repaint();
+                }
+                return;
+            }
             std::fprintf(stderr, "maptimes: dragging\n");
             send(QEvent::MouseButtonPress, middle, Qt::LeftButton, Qt::LeftButton);
             for (int i = 1; i <= 20; i++) {

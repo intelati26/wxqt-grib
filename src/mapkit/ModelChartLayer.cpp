@@ -5,6 +5,8 @@
 
 #include "mapkit/MarkText.h"
 #include "mapkit/ModelChartLayer.h"
+#include <cstdio>
+#include <QElapsedTimer>
 #include "gfs/ChartHours.h"
 #include "gfs/BarbGrid.h"
 #include "ui/WindBarb.h"
@@ -497,9 +499,12 @@ void ModelChartLayer::prefetch(MapHost& host) {
             variant.width = width;
             auto rendered = std::make_shared<Rendered>();
             variant.vectorOut = &rendered->vectors;   // so are the lines and their numbers
+            auto * picture = &rendered->image;
+            variant.imageReady = [picture] (const QImage& made) { *picture = made; };   // the picture itself: making it a PNG and reading that back took longer than drawing it
+            variant.imageOnly = true;
             string message;
             const auto bytes = GfsRender::png(const_cast<GfsRender::Session&>(*session_), modelNow, paramNow, GfsChart::boxId(w, s, e, n), runNow, hour, overlaysNow, message, &rendered->probe, variant);
-            if (bytes.isEmpty() || !rendered->image.loadFromData(bytes, "PNG")) {
+            if (bytes.isEmpty() || (rendered->image.isNull() && !rendered->image.loadFromData(bytes, "PNG"))) {
                 return;
             }
             rendered->west = w;
@@ -652,9 +657,12 @@ void ModelChartLayer::render(MapHost& host) {
             variant.width = width;
             auto rendered = std::make_shared<Rendered>();
             variant.vectorOut = &rendered->vectors;   // so are the lines and their numbers
+            auto * picture = &rendered->image;
+            variant.imageReady = [picture] (const QImage& made) { *picture = made; };   // the picture itself: making it a PNG and reading that back took longer than drawing it
+            variant.imageOnly = true;
             string message;
             const auto bytes = GfsRender::png(const_cast<GfsRender::Session&>(*session_), modelNow, paramNow, GfsChart::boxId(w, s, e, n), runNow, hour, overlaysNow, message, &rendered->probe, variant);
-            if (bytes.isEmpty() || !rendered->image.loadFromData(bytes, "PNG")) {
+            if (bytes.isEmpty() || (rendered->image.isNull() && !rendered->image.loadFromData(bytes, "PNG"))) {
                 *problem = message.empty() ? "the chart could not be drawn" : message;
                 return;
             }
@@ -666,7 +674,10 @@ void ModelChartLayer::render(MapHost& host) {
             rendered->key = key;
             *result = rendered;
         },
-        [this, &host, result, problem, alive = alive] {
+        [this, &host, result, problem, alive = alive, asked = std::make_shared<QElapsedTimer>([] { QElapsedTimer t; t.start(); return t; }())] {
+            if (qEnvironmentVariable("WXQT_MAPTIMES") == "1") {   // (development aid: how long the picture for a new view took, asked to in hand)
+                std::fprintf(stderr, "maptimes: %s drawn for the view in %lld ms\n", model.c_str(), asked->elapsed());
+            }
             if (!*alive) {
                 return;
             }
@@ -726,29 +737,93 @@ void ModelChartLayer::paintContours(QPainter& painter, MapHost& host, const Rend
     const auto t = host.view().transform();
     const double px = host.view().unitsPerPixel();
     const double widen = std::max(1.0, host.markScale());   // (a picture made large keeps its lines visible)
+    const QRectF window{-500.0, -250.0, 1000.0, 1000.0 * host.view().pixelHeight() / std::max(1, host.view().pixelWidth())};
+    // the lines, in window units, with a point kept only when it is a pixel or more from the last one kept (a fine model's lines have points far closer), none of a line outside `seen`.
+    // Each line has a light edge on both sides, as the numbers have, so a dark line reads over a satellite picture or radar without a solid ground under the chart; all the edges first,
+    // so that none of them cuts another line
+    const auto stroke = [&] (QPainter& p, const QRectF& seen) {
+        std::vector<QPainterPath> paths(shown.vectors.lines.size());
+        for (size_t i = 0; i < shown.vectors.lines.size(); i++) {
+            const auto& line = shown.vectors.lines[i];
+            QPolygonF points;
+            points.reserve(static_cast<qsizetype>(line.lonLat.size()));
+            for (size_t k = 0; k < line.lonLat.size(); k++) {
+                const QPointF at = t(line.lonLat[k].second, line.lonLat[k].first);
+                if (points.isEmpty() || k + 1 == line.lonLat.size() || std::abs(at.x() - points.back().x()) + std::abs(at.y() - points.back().y()) >= px) {
+                    points << at;
+                }
+            }
+            if (points.size() >= 2 && points.boundingRect().intersects(seen)) {
+                paths[i].addPolygon(points);
+            }
+        }
+        p.setBrush(Qt::NoBrush);
+        for (const bool edge : {true, false}) {
+            for (size_t i = 0; i < shown.vectors.lines.size(); i++) {
+                if (paths[i].isEmpty()) {
+                    continue;
+                }
+                const auto& line = shown.vectors.lines[i];
+                const double width = line.width * px * widen, drawnWidth = edge ? width + 2.4 * px * widen : width;
+                QPen pen{edge ? QColor{255, 255, 255, 190} : line.color, drawnWidth};
+                if (line.dashed) {
+                    pen.setCapStyle(Qt::FlatCap);
+                    pen.setDashPattern({5.0 * width / drawnWidth, 3.0 * width / drawnWidth});   // (the same dashes whatever the pen's width)
+                }
+                p.setPen(pen);
+                p.drawPath(paths[i]);
+            }
+        }
+    };
+    // On the map itself the lines are drawn once into a picture a quarter larger than the screen each way, which a drag then only moves (stroking them for each painting of a drag
+    // took 35-45 ms of it): drawn again when the zoom or the chart changes, or the drag goes past that edge. A picture made for an export draws them as they are.
+    const auto margin = 0.25;
+    const QTransform device = painter.deviceTransform();
+    const QTransform toDevice = QTransform{t.ax * t.zoom, 0.0, 0.0, t.ay * t.zoom, t.bx * t.zoom + t.xPos, t.by * t.zoom + t.yPos} * device;   // longitude, Mercator latitude -> device pixels
+    const QRectF screen = device.mapRect(window);
+    const bool cached = host.markScale() == 1.0 && !host.deferMarks() && device.type() <= QTransform::TxScale && screen.width() > 10.0 && screen.width() < 8000.0;
     painter.save();
     painter.setOpacity(opacity / 100.0);
-    painter.setBrush(Qt::NoBrush);
-    // each line has a light edge on both sides, as the numbers have, so a dark line reads over a satellite picture or radar without a solid ground under the chart; all the edges first,
-    // so that none of them cuts another line
-    for (const bool edge : {true, false}) {
-    for (const auto& line : shown.vectors.lines) {
-        QPainterPath path;
-        bool first = true;
-        for (const auto& [lon, lat] : line.lonLat) {
-            const QPointF at = t(lat, lon);
-            first ? path.moveTo(at) : path.lineTo(at);
-            first = false;
+    if (!cached) {
+        stroke(painter, window.adjusted(-20.0 * px, -20.0 * px, 20.0 * px, 20.0 * px));
+    } else {
+        const auto same = [] (double a, double b) { return std::abs(a - b) <= 1e-9 * std::max(1.0, std::abs(a)); };
+        LinesPicture * found = nullptr;
+        QPointF moved;
+        for (auto& kept : linesPictures) {
+            if (kept.of == &shown && kept.key == shown.key && kept.box == QRectF{QPointF{shown.west, shown.south}, QPointF{shown.east, shown.north}} && same(kept.toDevice.m11(), toDevice.m11()) && same(kept.toDevice.m22(), toDevice.m22())) {
+                const QPointF d{toDevice.dx() - kept.toDevice.dx(), toDevice.dy() - kept.toDevice.dy()};
+                if (kept.area.translated(d).contains(screen.adjusted(1.0, 1.0, -1.0, -1.0))) {
+                    found = &kept;
+                    moved = d;
+                    break;
+                }
+            }
         }
-        const double width = line.width * px * widen, drawnWidth = edge ? width + 2.4 * px * widen : width;
-        QPen pen{edge ? QColor{255, 255, 255, 190} : line.color, drawnWidth};
-        if (line.dashed) {
-            pen.setCapStyle(Qt::FlatCap);
-            pen.setDashPattern({5.0 * width / drawnWidth, 3.0 * width / drawnWidth});   // (the same dashes whatever the pen's width)
+        if (found == nullptr) {
+            if (linesPictures.size() >= 2) {   // (two: the map may show the world twice, side by side)
+                linesPictures.erase(linesPictures.begin());
+            }
+            LinesPicture made;
+            made.of = &shown;
+            made.key = shown.key;
+            made.box = QRectF{QPointF{shown.west, shown.south}, QPointF{shown.east, shown.north}};   // (the same chart and hour drawn for another view is another picture)
+            made.toDevice = toDevice;
+            made.area = screen.adjusted(-screen.width() * margin, -screen.height() * margin, screen.width() * margin, screen.height() * margin).toAlignedRect();
+            made.image = QImage{made.area.size().toSize(), QImage::Format_ARGB32_Premultiplied};
+            made.image.fill(Qt::transparent);
+            {
+                QPainter p{&made.image};
+                p.setRenderHint(QPainter::Antialiasing, true);
+                p.setTransform(device * QTransform::fromTranslate(-made.area.left(), -made.area.top()));
+                stroke(p, device.inverted().mapRect(QRectF{made.area}));
+            }
+            linesPictures.push_back(std::move(made));
+            found = &linesPictures.back();
         }
-        painter.setPen(pen);
-        painter.drawPath(path);
-    }
+        // put on the device pixels it was drawn for, moved by the drag
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
+        painter.drawImage(device.inverted().mapRect(found->area.translated(moved)), found->image);
     }
     painter.restore();
     QFont font{painter.font()};

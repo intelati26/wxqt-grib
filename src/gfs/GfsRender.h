@@ -78,6 +78,8 @@ namespace GfsRender {
         int hoursBack{0};
         // called on the drawing thread with the finished picture, before it is made into PNG bytes: the screen can show it at once (the encode is the slowest step after the drawing)
         std::function<void(const QImage&)> imageReady;
+        // with imageReady: no PNG is made (the caller keeps the picture imageReady was given); png() then returns a few bytes that only say it was drawn
+        bool imageOnly{false};
         std::string otherRun;     // Difference: that model's run ("yyyyMMddHH") when it is a particular one; "" the run of the nearest time at or before this chart's
         std::string otherModel;   // Difference: this chart (the model drawn) minus the same chart of this model at the same valid time
         bool standardDeviations{false};   // an anomaly chart in standard deviations (GfsChart::withStandardDeviations)

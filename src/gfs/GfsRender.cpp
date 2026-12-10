@@ -1495,6 +1495,8 @@ namespace {
         source.model = model;
         source.km = 0.0;
         GfsRender::Variant plain = variant;   // (the chart as the screen has it, but handed over as grids)
+        plain.imageReady = nullptr;   // (its picture is not the one asked for)
+        plain.imageOnly = false;
         plain.fillOut = &source.grid;
         plain.rampOut = &source.ramp;
         plain.windUOut = &source.windU;
@@ -1530,6 +1532,8 @@ namespace {
         GfsChart::Probe probe;
         {
             GfsRender::Variant forProbe = variant;
+            forProbe.imageReady = nullptr;   // (a small picture made for its read-out only)
+            forProbe.imageOnly = false;
             forProbe.bare = true;
             forProbe.width = 400;
             forProbe.scale = 1.0;
@@ -1914,12 +1918,18 @@ QByteArray GfsRender::png(Session& session, const std::string& model, const std:
         p->imageHeight = cut.height();
         if (variant.imageReady) {
             variant.imageReady(cut);
+            if (variant.imageOnly) {
+                return QByteArray{"drawn"};
+            }
         }
         cut.save(&buffer, "PNG");
         return bytes;
     }
     if (variant.imageReady) {
         variant.imageReady(image);
+        if (variant.imageOnly) {
+            return QByteArray{"drawn"};
+        }
     }
     image.save(&buffer, "PNG");
     return bytes;
