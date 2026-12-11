@@ -37,7 +37,7 @@ std::vector<ProductPicker::Entry> ModelBar::modelEntries(const std::vector<strin
         entries.push_back({id, brief.empty() ? id : id + "  -  " + brief, group, full == brief ? string{} : id + "  -  " + full});
     }
     // the main models first in a group (what a person looks for), the rest in the order the program has them
-    static const std::vector<string> first{"GFS", "IFS", "AIFS", "AIGFS", "GEOS-FP", "NAM", "RAP", "NBM", "RRFS-NA", "ICON-EU", "HRRR", "RRFS", "NAM-HIRES", "HRW-FV3", "HRW-ARW", "HRW-ARW2", "HRDPS",
+    static const std::vector<string> first{"GFS", "IFS", "AIFS", "AIGFS", "GEOS-FP", "NAM", "RAP", "NBM", "RRFS-NA", "ICON-EU", "HRRR", "RRFS", "NAM-HIRES", "HRW-FV3", "HRW-ARW", "HRW-ARW2", "HRDPS", "RDPS",
                                            "ICON-D2", "ENS-ALL", "GEFS", "IFS-ENS", "GEPS", "NAEFS", "HREF", "REFS", "CFS30", "CFS", "EC46", "SEAS5", "GFS-WAVE", "WW3", "GEFS-WAVE"};
     const auto rank = [] (const string& id) { return static_cast<int>(std::find(first.begin(), first.end(), id) - first.begin()); };
     std::stable_sort(entries.begin(), entries.end(), [&rank] (const ProductPicker::Entry& a, const ProductPicker::Entry& b) { return rank(a.id) < rank(b.id); });

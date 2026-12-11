@@ -119,7 +119,7 @@ const std::string& Servers::builtInJson() {
       "bases": [
         "https://dd.weather.gc.ca"
       ],
-      "note": "Environment Canada's data mart (HRDPS, GEPS)"
+      "note": "Environment Canada's data mart (HRDPS, RDPS, GEPS)"
     },
     "openmeteo-s3": {
       "bases": [

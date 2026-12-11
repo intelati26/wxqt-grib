@@ -605,9 +605,55 @@ run_every = 6
 overlays = true
 list = true
 clone = true
-clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, CAPE, TCDC, GUST, SPFH, SNOD
+clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, CAPE, TCDC, GUST, SPFH, SNOD, APCP
 clone_levels = 200 mb, 250 mb, 300 mb, 400 mb, 500 mb, 700 mb, 850 mb, 925 mb, 1000 mb
-clone_skip = anom, precip
+# (the running total of the precipitation, APCP_Sfc, is in each file: the 1 to 48 hour amounts and the snowfall from the snow depth's rises come from it as for the GFS; the model's own thickness charts are not made)
+clone_skip = anom, precip_p36, precip_p48, precip_p60, 1000_500_thick, 1000_850_thick, 850_700_thick, 850_temp_mslp_precip, 10m_wnd_precip
+clone_pieces = false
+)MODEL"},
+        {"RDPS", R"MODEL(
+# Canada's Regional Deterministic Prediction System: 10 km over North America, the Arctic and the oceans round them (a rotated latitude / longitude grid, put on a regular 0.15 degree one), a run at 00, 06, 12
+# and 18Z, hourly to 84 hours, from Environment and Climate Change Canada's Datamart. A file for each field and hour (0.5 to 2 MB); only the last day or two are kept there. It has the snow depth and the
+# running total of the precipitation, so the charts of rain and snowfall (from the snow depth's rises) are here as for the GFS.
+id = RDPS
+alternate = RAP | NOAA's 13 km Rapid Refresh, from NOAA's AWS bucket (a different model)
+label = Canadian ECCC RDPS 10 km (North America)
+group = Regional
+kind = whole
+url = {@msc-datamart}/{date}/WXO-DD/model_rdps/10km/{cycle}/{hour3}/{date}T{cycle}Z_MSC_RDPS_{file}_RLatLon0.09_PT{hour3}H.grib2
+file = when variable=HGT level~"^[0-9]+ mb$" => GeopotentialHeight_IsbL-{mb4}
+file = when variable=TMP level~"^[0-9]+ mb$" => AirTemp_IsbL-{mb4}
+file = when variable=RH level~"^[0-9]+ mb$" => RelativeHumidity_IsbL-{mb4}
+file = when variable=UGRD level~"^[0-9]+ mb$" => WindU_IsbL-{mb4}
+file = when variable=VGRD level~"^[0-9]+ mb$" => WindV_IsbL-{mb4}
+file = when variable=TMP level="2 m above ground" => AirTemp_AGL-2m
+file = when variable=DPT level="2 m above ground" => DewPoint_AGL-2m
+file = when variable=RH level="2 m above ground" => RelativeHumidity_AGL-2m
+file = when variable=UGRD level="10 m above ground" => WindU_AGL-10m
+file = when variable=VGRD level="10 m above ground" => WindV_AGL-10m
+file = when variable=GUST => WindGust_AGL-10m
+file = when variable=PRMSL => Pressure_MSL
+file = when variable=CAPE => CAPE_Sfc
+file = when variable=TCDC => TotalCloudCover_Sfc
+file = when variable=APCP => Precip-Accum_Sfc
+file = when variable=SNOD => SnowDepth_Sfc
+file = none
+probe_file = AirTemp_AGL-2m
+probe_hour = 0
+cycle_hours = 6
+lag_hours = 4
+cycles_to_try = 4
+max_parallel = 4
+warp = 0.15, -180.0, 0.0, 179.85, 90.0
+sectors = world
+hours = 0-84/1
+run_every = 6
+overlays = true
+list = true
+clone = true
+clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, CAPE, TCDC, GUST, SNOD, APCP
+clone_levels = 200 mb, 250 mb, 300 mb, 400 mb, 500 mb, 700 mb, 850 mb, 925 mb, 1000 mb
+clone_skip = anom, precip_p60, 1000_500_thick, 1000_850_thick, 850_700_thick, 850_temp_mslp_precip, 10m_wnd_precip
 clone_pieces = false
 )MODEL"},
         {"ICON-D2", R"MODEL(
@@ -1023,45 +1069,46 @@ clone_skip = anom, precip
 clone_pieces = false
 )MODEL"},
         {"GDPS", R"MODEL(
-# Environment Canada's Global Deterministic Prediction System: 15 km, a run at 00 and 12Z, to 10 days, as Open-Meteo keeps it (open-meteo/om-file-format). The surface fields and the pressure levels are
-# in two folders (the pressure levels every 3 hours, which is the step used here) and the winds are given as speed and direction.
+# Environment Canada's Global Deterministic Prediction System: 15 km (a regular 0.15 degree grid), a run at 00 and 12Z, 3 hourly to 10 days, from Environment and Climate Change Canada's Datamart. A file for each
+# field and hour (about 4 MB). It has the snow depth and the running total of the precipitation, so the charts of rain and snowfall (from the snow depth's rises) are here as for the GFS.
 id = GDPS
 alternate = GFS | NOAA's global model, from NOAA's AWS bucket (a different model)
 group = Global
-label = Canadian CMC GDPS global 15 km (via Open-Meteo)
-source_label = CMC GDPS global 15 km, data by Open-Meteo.com
-kind = om
-om_grid = regular
-url = when file~"^upper$" => {@openmeteo-s3}/cmc_gem_gdps_15km_upper_level/{year}/{month}/{day}/{cycle}00Z/{valid_iso}.om
-url = {@openmeteo-s3}/cmc_gem_gdps_15km/{year}/{month}/{day}/{cycle}00Z/{valid_iso}.om
-file = when level~"^[0-9]+ mb$" => upper
-nc_variable = when variable=HGT level~"^[0-9]+ mb$" => geopotential_height_{mb}hPa
-nc_variable = when variable=TMP level~"^[0-9]+ mb$" => temperature_{mb}hPa
-nc_variable = when variable=RH level~"^[0-9]+ mb$" => relative_humidity_{mb}hPa
-nc_variable = when variable=UGRD level~"^[0-9]+ mb$" => wind_speed_{mb}hPa/wind_direction_{mb}hPa
-nc_variable = when variable=VGRD level~"^[0-9]+ mb$" => wind_speed_{mb}hPa/wind_direction_{mb}hPa
-nc_variable = when variable=TMP level="2 m above ground" => temperature_2m
-nc_variable = when variable=RH level="2 m above ground" => relative_humidity_2m
-nc_variable = when variable=UGRD level="10 m above ground" => wind_speed_10m/wind_direction_10m
-nc_variable = when variable=VGRD level="10 m above ground" => wind_speed_10m/wind_direction_10m
-nc_variable = when variable=GUST => wind_gusts_10m
-nc_variable = when variable=PRMSL => pressure_msl
-value_scale = PRMSL:100
-nc_variable = when variable=TCDC => cloud_cover
+label = Canadian CMC GDPS global 15 km
+kind = whole
+url = {@msc-datamart}/{date}/WXO-DD/model_gdps/15km/{cycle}/{hour3}/{date}T{cycle}Z_MSC_GDPS_{file}_LatLon0.15_PT{hour3}H.grib2
+file = when variable=HGT level~"^[0-9]+ mb$" => GeopotentialHeight_IsbL-{mb4}
+file = when variable=TMP level~"^[0-9]+ mb$" => AirTemp_IsbL-{mb4}
+file = when variable=RH level~"^[0-9]+ mb$" => RelativeHumidity_IsbL-{mb4}
+file = when variable=UGRD level~"^[0-9]+ mb$" => WindU_IsbL-{mb4}
+file = when variable=VGRD level~"^[0-9]+ mb$" => WindV_IsbL-{mb4}
+file = when variable=TMP level="2 m above ground" => AirTemp_AGL-2m
+file = when variable=DPT level="2 m above ground" => DewPoint_AGL-2m
+file = when variable=RH level="2 m above ground" => RelativeHumidity_AGL-2m
+file = when variable=UGRD level="10 m above ground" => WindU_AGL-10m
+file = when variable=VGRD level="10 m above ground" => WindV_AGL-10m
+file = when variable=GUST => WindGust_AGL-10m
+file = when variable=PRMSL => Pressure_MSL
+file = when variable=CAPE => CAPE_Sfc
+file = when variable=TCDC => TotalCloudCover_Sfc
+file = when variable=APCP => Precip-Accum_Sfc
+file = when variable=SNOD => SnowDepth_Sfc
+file = none
+probe_file = AirTemp_AGL-2m
 probe_hour = 0
 cycle_hours = 12
 lag_hours = 6
-cycles_to_try = 6
-max_parallel = 3
+cycles_to_try = 4
+max_parallel = 4
 hours = 0-240/3
 run_every = 12
 sectors = world
 overlays = true
 list = true
 clone = true
-clone_variables = HGT, TMP, RH, UGRD, VGRD, PRMSL, TCDC, GUST
+clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, CAPE, TCDC, GUST, SNOD, APCP
 clone_levels = 1000 mb, 925 mb, 850 mb, 700 mb, 600 mb, 500 mb, 400 mb, 300 mb, 250 mb, 200 mb, 150 mb, 100 mb, 50 mb
-clone_skip = anom, precip
+clone_skip = anom, precip_p01, 1000_500_thick, 1000_850_thick, 850_700_thick, 850_temp_mslp_precip, 10m_wnd_precip
 clone_pieces = false
 )MODEL"},
         {"MF-WAVE", R"MODEL(
