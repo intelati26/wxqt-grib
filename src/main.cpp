@@ -51,6 +51,7 @@
 #include <QPushButton>
 #include <QDialog>
 #include <QTimer>
+#include <QRegularExpression>
 #include "models/MrmsVerifyViewer.h"
 #include "misc/ForecastPointExtended.h"
 #include "misc/NwsNoticesViewer.h"
@@ -236,7 +237,43 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 }
 #endif
 
+#ifdef Q_OS_LINUX
+namespace {
+    // A computer with two GPUs (the processor's and a graphics card: NVIDIA PRIME, or two Mesa ones): when the Master Map is shown through the GPU, its OpenGL goes to the card,
+    // as Windows' drivers do on the program's word (NvOptimusEnablement above). Read before Qt starts (the drivers read these when OpenGL is first loaded), so from the settings
+    // file itself. Nothing is changed when the map is not on the GPU (the card stays asleep), when the user has chosen with their own variables (prime-run sets them), or when there
+    // is only one GPU. WXQT_GPU=default leaves it all to the system.
+    void preferTheGraphicsCard() {
+        if (qEnvironmentVariable("WXQT_GPU") == "default" || qEnvironmentVariableIsSet("__NV_PRIME_RENDER_OFFLOAD") || qEnvironmentVariableIsSet("__GLX_VENDOR_LIBRARY_NAME") ||
+            qEnvironmentVariableIsSet("DRI_PRIME") || qEnvironmentVariable("QT_QPA_PLATFORM") == "offscreen") {
+            return;
+        }
+        const auto config = qEnvironmentVariableIsSet("XDG_CONFIG_HOME") ? qEnvironmentVariable("XDG_CONFIG_HOME") : QDir::homePath() + "/.config";
+        QFile file{config + "/wxqt/Runnerwxqt.conf"};
+        if (!file.open(QIODevice::ReadOnly) || !QString::fromUtf8(file.readAll()).contains(QRegularExpression{"(^|\\n)MM_GPU=true\\s*(\\n|$)"})) {
+            return;
+        }
+        const bool nvidiaCard = !QDir{"/proc/driver/nvidia/gpus"}.entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty();
+        const bool nvidiaLibraries = QFile::exists("/usr/share/glvnd/egl_vendor.d/10_nvidia.json") || QFile::exists("/etc/glvnd/egl_vendor.d/10_nvidia.json");
+        const auto renderNodes = QDir{"/dev/dri"}.entryList({"renderD*"}, QDir::System);
+        if (renderNodes.size() < 2) {
+            return;
+        }
+        if (nvidiaCard && nvidiaLibraries) {
+            qputenv("__NV_PRIME_RENDER_OFFLOAD", "1");
+            qputenv("__GLX_VENDOR_LIBRARY_NAME", "nvidia");
+            qputenv("__VK_LAYER_NV_optimus", "NVIDIA_only");
+        } else if (!nvidiaCard) {
+            qputenv("DRI_PRIME", "1");   // (Mesa: the other GPU, the card)
+        }
+    }
+}
+#endif
+
 int main(int argc, char * argv[]) {
+#ifdef Q_OS_LINUX
+    preferTheGraphicsCard();
+#endif
     WxqtApplication a{argc, argv};
     bool debug = qEnvironmentVariable("WXQT_DEBUG") == "1";
     for (const auto& argument : a.arguments()) {

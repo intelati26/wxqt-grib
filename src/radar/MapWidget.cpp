@@ -15,6 +15,7 @@
 #include <QElapsedTimer>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
+#include <QOpenGLFunctions>
 #include <QOpenGLWidget>
 #include <QTimer>
 #include <memory>
@@ -318,6 +319,9 @@ namespace {
             surface.create();
             if (!context.create() || !surface.isValid() || !context.makeCurrent(&surface)) {
                 return false;
+            }
+            if (qEnvironmentVariable("WXQT_MAPTIMES") == "1") {   // (which GPU the map got)
+                std::fprintf(stderr, "map: OpenGL on %s\n", reinterpret_cast<const char *>(context.functions()->glGetString(GL_RENDERER)));
             }
             context.doneCurrent();
             return true;
