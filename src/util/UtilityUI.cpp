@@ -6,6 +6,8 @@
 
 #include "util/UtilityUI.h"
 #include <QPainter>
+#include <algorithm>
+#include <cmath>
 #include <QDebug>
 #include <QGuiApplication>
 #include <QScreen>  // KEEP
@@ -71,10 +73,14 @@ void UtilityUI::updateImage(QLabel * label, const QByteArray& data, int imageSiz
         painter.end();
         source = flat;
     }
+    // the picture at the screen's own pixels: a card 350 wide on a screen at 150% is 525 pixels across, and a picture made 350 wide would be stretched to fill them (soft text and lines)
+    const double ratio = std::max(1.0, label->devicePixelRatioF());
     const auto pixmap = QPixmap::fromImage(source);
     const double width = pixmap.width();
     const double height = pixmap.height();
-    const auto pixmapResized = pixmap.scaled(imageSize, static_cast<int>(imageSize * (height / width)), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    const int pixels = static_cast<int>(std::lround(imageSize * ratio));
+    auto pixmapResized = pixmap.scaled(pixels, static_cast<int>(std::lround(pixels * (height / width))), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    pixmapResized.setDevicePixelRatio(ratio);
     label->setPixmap(pixmapResized);
 }
 
