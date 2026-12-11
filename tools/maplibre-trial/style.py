@@ -30,6 +30,6 @@ def style(c):
     return {"version": 8, "glyphs": fonts + "/{fontstack}/{range}.pbf",
             "sources": {"p": {"type": "vector", "url": "pmtiles://" + area, "attribution": "(c) OpenStreetMap"}}, "layers": L}
 light = dict(land='#f2f0ea', sea='#c9dbe6', water='#bcd3e3', town='#e4e0d6', county='#cfcac0', state='#8d877c', road='#d3cdc1', highway='#b9a98c', text='#3d3a35', watertext='#5d7f99')
-dark = dict(land='#23262b', sea='#16222d', water='#1b2c3b', town='#2c3036', county='#3a3f47', state='#7a808a', road='#3d424a', highway='#5a5348', text='#c8ccd2', watertext='#6f93ad')
+dark = dict(land='#23262b', sea='#16222d', water='#1d3347', town='#2f343b', county='#48505b', state='#a0a9b6', road='#58606c', highway='#8a7d63', text='#d6dae0', watertext='#7fa6c2')
 for n, c in (('light', light), ('dark', dark)):
     json.dump(style(c), open(n + '.json', 'w'))
