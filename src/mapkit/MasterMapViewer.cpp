@@ -4592,6 +4592,7 @@ void MasterMapViewer::paintMapCopy(QPainter& painter) {
 }
 
 void MasterMapViewer::paintLegend(QPainter& painter) {
+    legendTop = 1e9;
     if (!legendCheck->isChecked()) {
         return;
     }
@@ -4610,10 +4611,13 @@ void MasterMapViewer::paintLegend(QPainter& painter) {
         }
     }
     const auto * map = mapView->map();
-    MapLegend::draw(painter, rows, mapView->unitsPerPixel(), -250.0 + 1000.0 * map->height() / std::max(1, map->width()) - 2.0);
+    const double top = MapLegend::draw(painter, rows, mapView->unitsPerPixel(), -250.0 + 1000.0 * map->height() / std::max(1, map->width()) - 2.0);
+    if (!rows.empty()) {
+        legendTop = top;
+    }
 }
 
-// one line for each layer that has a time on show (the satellite picture and the day it is of, the radar scan, the forecast hour): "when is this" without looking in the side panel
+// one line for each layer that has a time on show (the satellite picture and the day it is of, the radar scan, the forecast hour): "when is this" without looking in the side panel; bottom right, by the time line
 void MasterMapViewer::paintStamp(QPainter& painter) {
     if (exporting) {
         return;
@@ -4640,10 +4644,14 @@ void MasterMapViewer::paintStamp(QPainter& painter) {
         width = std::max(width, metrics.horizontalAdvance(line));
     }
     const int rowHeight = metrics.height() + 1;
-    const QRectF box{(-500.0) / px + 6.0, -250.0 / px + 6.0, width + 10.0, rowHeight * lines.size() + 4.0};
-    if (const int bottom = static_cast<int>(std::ceil(6.0 + box.height())); bottom != stampBottom) {
-        stampBottom = bottom;
-        QTimer::singleShot(0, this, [this] { placeWorking(); });   // (not while painting)
+    // the bottom right corner (the legend has the bottom left, the credits the top right): where the eye goes to the time line and the chart's valid time
+    const auto * map = mapView->map();
+    const double bottomUnits = std::min(-250.0 + 1000.0 * map->height() / std::max(1, map->width()), legendTop - 2.0 * px);   // (above the legend when there is one)
+    const double boxHeight = rowHeight * lines.size() + 4.0;
+    const QRectF box{500.0 / px - width - 16.0, bottomUnits / px - boxHeight - 6.0, width + 10.0, boxHeight};
+    if (stampBottom != 0) {   // (nothing at the top left now: the Working box and the pointer's card take the corner)
+        stampBottom = 0;
+        QTimer::singleShot(0, this, [this] { placeWorking(); });
     }
     painter.setPen(Qt::NoPen);
     painter.setBrush(QColor{255, 255, 255, 190});

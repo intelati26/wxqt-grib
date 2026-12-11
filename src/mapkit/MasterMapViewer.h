@@ -230,6 +230,7 @@ private:
     QLabel * workingLabel{};   // on the map: what is being downloaded (a layer that is working says so, with its own progress text)
     QTimer workingTimer;
     int workingTick{0};
+    double legendTop{1e9};   // the top of the legend as last drawn (window units): the time lines sit above it
     int stampBottom{0};   // where the time lines painted in the top left corner end (pixels): the Working box goes under them
     QWidget * sidePanel{};
     QWidget * analysisBox{};
