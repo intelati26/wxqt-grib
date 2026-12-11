@@ -33,6 +33,7 @@
 #include "mapkit/LightningCastLayer.h"
 #include "mapkit/MrmsLayer.h"
 #include "mapkit/MrmsOverlayLayers.h"
+#include "mapkit/ProbSevereLayer.h"
 #include "mapkit/ObsLayers.h"
 #include "mapkit/RiverLayers.h"
 #include "mapkit/SevereAreasLayers.h"
@@ -82,6 +83,7 @@ vector<std::unique_ptr<MapLayer>> MapCatalog::makeLayers() {
     layers.push_back(std::make_unique<MrmsOverlayLayer>(MrmsOverlayLayer::Kind::Chance));
     layers.push_back(std::make_unique<MrmsOverlayLayer>(MrmsOverlayLayer::Kind::Lightning));
     layers.push_back(std::make_unique<MrmsOverlayLayer>(MrmsOverlayLayer::Kind::Flash));
+    layers.push_back(std::make_unique<ProbSevereLayer>());
     layers.push_back(std::make_unique<AuroraLayer>());
     layers.push_back(std::make_unique<StationLayer>(true));
     layers.push_back(std::make_unique<StationLayer>(false));
@@ -113,7 +115,7 @@ const vector<MapCatalog::Preset>& MapCatalog::presets() {
         {"Tropical Atlantic", {"tropical/storms", "tropical/outlook", "tropical/windprob", "rivers/buoys"}, 5.0, 50.0, -100.0, -10.0},
         {"Tropical Western Pacific (typhoons)", {"tropical/world-storms", "tropical/spaghetti", "satellite/sar-winds", "rivers/buoys"}, 0.0, 45.0, 100.0, 180.0},
         {"Tropical East Pacific", {"tropical/storms", "tropical/outlook", "tropical/windprob", "rivers/buoys"}, 0.0, 40.0, -150.0, -80.0},
-        {"Severe storms: radar, hail, rotation and lightning (United States)", {"radar/mrms", "radar/mrms-hail", "radar/mrms-rotation", "radar/mrms-lightning", "obs/airports"}, 24.0, 50.0, -105.0, -75.0},
+        {"Severe storms: radar, hail, rotation and lightning (United States)", {"radar/mrms", "radar/mrms-hail", "radar/mrms-rotation", "radar/mrms-lightning", "severe/probsevere", "obs/airports"}, 24.0, 50.0, -105.0, -75.0},
         {"Tornado tracks and radar (United States)", {"severe/tornadoes", "radar/mrms", "obs/airports"}, 24.0, 50.0, -105.0, -75.0},
         {"Polar orbiters: true color and night lights (world)", {"satellite/polar"}, -50.0, 70.0, -180.0, 180.0},
         {"Satellite and storms (Atlantic)", {"satellite/goes", "tropical/storms", "tropical/outlook", "tropical/windprob"}, 5.0, 50.0, -100.0, -10.0},
