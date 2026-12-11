@@ -8,6 +8,7 @@
 #include "util/Utility.h"
 #include <QCryptographicHash>
 #include "gfs/GdalRaster.h"
+#include "gfs/GribDecode.h"
 #include "gfs/Hdf5Range.h"
 #include "gfs/TarReader.h"
 #include "gfs/GfsModels.h"
@@ -772,37 +773,60 @@ bool GfsData::one(const Run& run, int hour, const std::string& file, const std::
             return false;
         }
     }
-    std::string message;
-    auto readOptions = gdalOptions(warpFor(run), config.gdalBin, 0);
-    if (want.variable == "MASSDEN" || want.variable == "COLMD" || want.variable == "AEMFLX" || want.variable == "AOTK") {   // (GDAL reads the particles' mass density as a temperature and subtracts 273.15, which a float does not survive: the values as the file has them)
-        readOptions.extra << "--config" << "GRIB_NORMALIZE_UNITS" << "NO";
-    }
-    if (!GdalRaster::translate(gribPath, config.cacheFolder + "/" + scratch, readOptions, message)) {
-        error = "gdal_translate failed on " + want.variable + " " + want.level + ": " + message;
-        if (message.find("libaec") != std::string::npos) {   // ECMWF's CCSDS compression: only a GDAL built with libaec reads it
-            error = "this GDAL cannot read CCSDS (AEC) compressed GRIB, which ECMWF's IFS and AIFS use: it was built without libaec (" + want.variable + " " + want.level + ")";
-        }
-        cleanup();
-        return false;
-    }
-    tmark("gdal");
+    const bool rawUnits = want.variable == "MASSDEN" || want.variable == "COLMD" || want.variable == "AEMFLX" || want.variable == "AOTK";
     GfsGrid::Grid g;
-    int bands = 0;
-    std::vector<float> all;
-    const bool read = GdalRaster::readEnvi(rawPath, hdrPath, g, bands, all, error);
-    cleanup();
-    tmark("read");
-    if (!read) {
-        return false;
+    // A Lambert field (HRRR, RRFS, REFS, NBM ...) of a kind checked against GDAL is read and put on the latitude / longitude grid here: about 25 ms for an HRRR field, where gdalwarp took
+    // 150. The values are GDAL's (its units too); a point lands where the projection puts it, where gdalwarp's shortcut may move it by up to an eighth of a cell. Anything else goes to GDAL.
+    bool inApp = false;
+    if (const auto warp = warpFor(run); warp.enabled && record->band <= 1 && !qEnvironmentVariableIsSet("WXQT_GDAL_ONLY")) {
+        std::vector<float> decoded;
+        Grib::Info info;
+        std::string why;
+        if (Grib::decode(reinterpret_cast<const uint8_t *>(slice.constData()), static_cast<size_t>(slice.size()), decoded, info, why) && !info.latLon) {
+            const int units = rawUnits ? 0 : Grib::gdalUnits(info);
+            if (units == 1) {
+                for (auto& value : decoded) {
+                    if (!std::isnan(value)) {
+                        value = static_cast<float>(static_cast<double>(value) - 273.15);
+                    }
+                }
+            }
+            inApp = units >= 0 && Grib::toLatLon(info, decoded, warp.west, warp.south, warp.east, warp.north, warp.step, 9999.0f, g);   // (9999: GDAL's "no value" for GRIB)
+        }
+        tmark(inApp ? "in-app" : "in-app-refused");
     }
-    const size_t cells = static_cast<size_t>(g.columns) * static_cast<size_t>(g.rows);
-    const size_t skip = static_cast<size_t>(std::max(1, record->band) - 1) * cells;   // a message of several fields (U and V together): the band of this one
-    if (all.size() < skip + cells) {
-        error = "the message of " + want.variable + " " + want.level + " has no field " + std::to_string(record->band);
+    if (!inApp) {
+        std::string message;
+        auto readOptions = gdalOptions(warpFor(run), config.gdalBin, 0);
+        if (rawUnits) {   // (GDAL reads the particles' mass density as a temperature and subtracts 273.15, which a float does not survive: the values as the file has them)
+            readOptions.extra << "--config" << "GRIB_NORMALIZE_UNITS" << "NO";
+        }
+        if (!GdalRaster::translate(gribPath, config.cacheFolder + "/" + scratch, readOptions, message)) {
+            error = "gdal_translate failed on " + want.variable + " " + want.level + ": " + message;
+            if (message.find("libaec") != std::string::npos) {   // ECMWF's CCSDS compression: only a GDAL built with libaec reads it
+                error = "this GDAL cannot read CCSDS (AEC) compressed GRIB, which ECMWF's IFS and AIFS use: it was built without libaec (" + want.variable + " " + want.level + ")";
+            }
+            cleanup();
+            return false;
+        }
+        tmark("gdal");
+        int bands = 0;
+        std::vector<float> all;
+        const bool read = GdalRaster::readEnvi(rawPath, hdrPath, g, bands, all, error);
         cleanup();
-        return false;
+        tmark("read");
+        if (!read) {
+            return false;
+        }
+        const size_t cells = static_cast<size_t>(g.columns) * static_cast<size_t>(g.rows);
+        const size_t skip = static_cast<size_t>(std::max(1, record->band) - 1) * cells;   // a message of several fields (U and V together): the band of this one
+        if (all.size() < skip + cells) {
+            error = "the message of " + want.variable + " " + want.level + " has no field " + std::to_string(record->band);
+            cleanup();
+            return false;
+        }
+        g.values.assign(all.begin() + static_cast<std::ptrdiff_t>(skip), all.begin() + static_cast<std::ptrdiff_t>(skip + cells));
     }
-    g.values.assign(all.begin() + static_cast<std::ptrdiff_t>(skip), all.begin() + static_cast<std::ptrdiff_t>(skip + cells));
     if (!record->codes.empty()) {   // a field of classes read as a yes or no (the precipitation type: is it snow?)
         std::vector<int> yes;
         for (const auto& piece : QString::fromStdString(record->codes).split(',')) {
