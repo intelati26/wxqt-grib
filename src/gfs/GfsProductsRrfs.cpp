@@ -601,31 +601,42 @@ void rrfsProducts(std::vector<Product>& p, const std::string& model) {
         const auto meanWind = [levels] (Grids& g) {
             auto u = g["u10"], v = g["v10"];
             const auto& field_hp = valuesOf(g, "hp");   // (looked up once, not at every point)
-            for (size_t i = 0; i < u.values.size(); i++) {
-                double su = 0.0, sv = 0.0;
-                int n = 0;
-                const double top = field_hp[i];
-                for (const auto& [level, key] : levels) {
-                    (void) level;
-                    const double height = std::atof(key);
-                    if (n > 0 && height > top) {
-                        break;
-                    }
-                    su += g[std::string{"u"} + key].values[i];
-                    sv += g[std::string{"v"} + key].values[i];
-                    n++;
-                }
-                for (const char * level : {"925", "850"}) {
-                    const double metres = std::string{level} == "925" ? 750.0 : 1500.0;
-                    if (top > metres) {
-                        su += g[std::string{"u"} + level].values[i];
-                        sv += g[std::string{"v"} + level].values[i];
+            std::vector<double> heights;                 // the levels' grids and heights, looked up once
+            std::vector<const float *> lu, lv;
+            for (const auto& [level, key] : levels) {
+                (void) level;
+                heights.push_back(std::atof(key));
+                lu.push_back(g[std::string{"u"} + key].values.data());
+                lv.push_back(g[std::string{"v"} + key].values.data());
+            }
+            const float * u925 = g["u925"].values.data(), * v925 = g["v925"].values.data(), * u850 = g["u850"].values.data(), * v850 = g["v850"].values.data();
+            GfsGrid::forPoints(u.values.size(), [&] (size_t from, size_t to) {   // (each point on its own: on every core)
+                for (size_t i = from; i < to; i++) {
+                    double su = 0.0, sv = 0.0;
+                    int n = 0;
+                    const double top = field_hp[i];
+                    for (size_t l = 0; l < heights.size(); l++) {
+                        if (n > 0 && heights[l] > top) {
+                            break;
+                        }
+                        su += lu[l][i];
+                        sv += lv[l][i];
                         n++;
                     }
+                    if (top > 750.0) {   // 925 mb
+                        su += u925[i];
+                        sv += v925[i];
+                        n++;
+                    }
+                    if (top > 1500.0) {   // 850 mb
+                        su += u850[i];
+                        sv += v850[i];
+                        n++;
+                    }
+                    u.values[i] = n ? static_cast<float>(su / n) : std::nanf("");
+                    v.values[i] = n ? static_cast<float>(sv / n) : std::nanf("");
                 }
-                u.values[i] = n ? static_cast<float>(su / n) : std::nanf("");
-                v.values[i] = n ? static_cast<float>(sv / n) : std::nanf("");
-            }
+            });
             g["mu"] = u;
             g["mv"] = v;
         };

@@ -51,6 +51,10 @@
 #include "util/UtilityIO.h"
 #include "cfs/CfsArchiveIndex.h"
 
+// the kept frames (the screens' play, tiles, ready bar): a light PNG compression, about 4 times faster to make than Qt's default (35 ms, not 150) and a fifth larger; the same picture.
+// A picture saved to a file is written again at full compression (the export adds its footer line).
+static constexpr int framePngQuality = 80;
+
 namespace {
     // a model that follows a storm: the hurricane model
     bool isHafs(const std::string& model) {
@@ -1918,7 +1922,7 @@ QByteArray GfsRender::png(Session& session, const std::string& model, const std:
             }
         }
         stage("cut");
-        cut.save(&buffer, "PNG");
+        cut.save(&buffer, "PNG", framePngQuality);
         stage("png");
         return bytes;
     }
@@ -1928,7 +1932,7 @@ QByteArray GfsRender::png(Session& session, const std::string& model, const std:
             return QByteArray{"drawn"};
         }
     }
-    image.save(&buffer, "PNG");
+    image.save(&buffer, "PNG", framePngQuality);
     stage("png");
     return bytes;
     } catch (const std::exception& problem) {   // (a chart's own code that looks up a grid the data did not have: said, not the end of the program)
