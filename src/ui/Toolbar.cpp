@@ -73,6 +73,7 @@
 #include "util/To.h"
 #include "vis/GoesGlobal.h"
 #include "vis/GoesViewer.h"
+#include "outages/OutageDashboard.h"
 #include "wpc/NationalImages.h"
 #include "wpc/NationalText.h"
 #include "wpc/RainfallOutlookSummary.h"
@@ -162,6 +163,7 @@ Toolbar::Toolbar(Window * parent, const function<void()>& reloadFn)
     routeItems.emplace_back("rtma.png", "NWS analysis (RTMA / URMA loop)", [parent] { AnalysisLoop::openLatest(parent, "2m_temp_10m_wnd"); });
     routeItems.emplace_back("ncep.png", "RRFS / HRRR subhourly (15 minute surface fields)", [parent] { SubhourlyViewer::openNewest(parent, "RRFS"); });
     routeItems.emplace_back("mcd_tile.png", "MRMS verification (a model's radar against MRMS)", [parent] { new MrmsVerifyViewer{parent, "RRFS", "sim_radar_comp", "CONUS", QDateTime{}}; });
+    routeItems.emplace_back("baseline_warning_black_48dp.png", "Power outages reported to ODIN (customers out by county and utility, sortable)", [parent] { new OutageDashboard{parent}; });   // (last: a second use of an icon takes the next number, and none after it moves)
 
     // a repeated icon (CAMs / NSSL WRF, the two thunderstorm items) still needs its own id
     vector<string> seen;

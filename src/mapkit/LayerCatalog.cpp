@@ -34,6 +34,7 @@
 #include "mapkit/MrmsLayer.h"
 #include "mapkit/MrmsOverlayLayers.h"
 #include "mapkit/ProbSevereLayer.h"
+#include "mapkit/OutageLayer.h"
 #include "mapkit/ObsLayers.h"
 #include "mapkit/RiverLayers.h"
 #include "mapkit/SevereAreasLayers.h"
@@ -84,6 +85,7 @@ vector<std::unique_ptr<MapLayer>> MapCatalog::makeLayers() {
     layers.push_back(std::make_unique<MrmsOverlayLayer>(MrmsOverlayLayer::Kind::Lightning));
     layers.push_back(std::make_unique<MrmsOverlayLayer>(MrmsOverlayLayer::Kind::Flash));
     layers.push_back(std::make_unique<ProbSevereLayer>());
+    layers.push_back(std::make_unique<OutageLayer>());
     layers.push_back(std::make_unique<AuroraLayer>());
     layers.push_back(std::make_unique<StationLayer>(true));
     layers.push_back(std::make_unique<StationLayer>(false));

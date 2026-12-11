@@ -13,6 +13,7 @@
 #include <QFile>
 #include <QKeyEvent>
 #include <QWheelEvent>
+#include "outages/OutageDashboard.h"
 #include "settings/PlaceSearch.h"
 #include "cfs/CfsArchiveIndex.h"
 #include "cfs/CfsPlumeViewer.h"
@@ -455,6 +456,8 @@ int main(int argc, char * argv[]) {
                 if (route.startsWith("sunviewer:")) {
                     sun->choose(route.section(':', 1, 1).toInt());
                 }
+            } else if (route == "outages") {   // WXQT_OPEN=outages: the power outage table (ODIN)
+                new OutageDashboard{&w};
             } else if (route == "tooltip") {   // WXQT_OPEN=tooltip WXQT_GRAB=<file.png>: a long tooltip as it is shown (a hover is sent to a label), the tip saved
                 auto * label = new QLabel{"Pointer here", &w};
                 label->setToolTip("POD: the observed echoes the model had. FAR: the model's echoes that were not observed. CSI: hits over hits, misses and false alarms. Bias: the model's echo area over the observed one. FSS: Fractions Skill Score over a window of that size (1 is perfect; a storm a little off still counts).");
