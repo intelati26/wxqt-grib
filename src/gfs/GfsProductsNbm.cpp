@@ -6,6 +6,8 @@
 // The National Blend of Models (NBM), and the real-time and unrestricted mesoscale analyses (RTMA, URMA) that share its way of reading the files.
 #include "gfs/GfsChartInternal.h"
 #include <array>
+#include <atomic>
+#include <thread>
 #include <QTimeZone>
 #include "gfs/AirNowLoader.h"
 #include "gfs/GrossScore.h"
@@ -421,8 +423,23 @@ for (const std::string source : {"NBM"}) {
             }
         }
         });
-        for (auto * v : {&cT, &cR, &cD, &cC, &cW, &cA, &cS, &cG, &cHt, &cHi, &cTx, &cTr, &cRc, &cPp, &cRm, &cRawCloud, &cRawDew, &cRawWind, &cRawGust}) {   // the smoothing: the mean of the cells within 50 miles
-            smoothMiles(*v, shape.rows, shape.columns, shape.lat0, shape.step);
+        {   // the smoothing: the mean of the cells within 50 miles, the grids side by side on the cores (each on its own: the same values as one after another)
+            const std::vector<std::vector<float> *> smoothed{&cT, &cR, &cD, &cC, &cW, &cA, &cS, &cG, &cHt, &cHi, &cTx, &cTr, &cRc, &cPp, &cRm, &cRawCloud, &cRawDew, &cRawWind, &cRawGust};
+            std::atomic<size_t> next{0};
+            const auto work = [&] {
+                for (size_t k = next++; k < smoothed.size(); k = next++) {
+                    smoothMiles(*smoothed[k], shape.rows, shape.columns, shape.lat0, shape.step);
+                }
+            };
+            std::vector<std::thread> running;
+            const size_t helpers = std::min<size_t>(smoothed.size(), std::max(1u, std::thread::hardware_concurrency())) - 1;
+            for (size_t t = 0; t < helpers; t++) {
+                running.emplace_back(work);
+            }
+            work();
+            for (auto& thread : running) {
+                thread.join();
+            }
         }
         // AirNow's air quality (the reporting areas, the cities and their surroundings) for the day: the worst category within 50 miles caps a place (Good: nothing, but an index known to be over 35
         // is not for Perfect; Moderate: Beautiful; Unhealthy for Sensitive Groups: Fair; Unhealthy and worse: no level). Where the file has nothing for the day (the forecasts go about five days
@@ -466,7 +483,8 @@ for (const std::string source : {"NBM"}) {
         GfsGrid::Grid gate = level, gateValue = level;   // what sets each cell's level, and its score (for the hover)
         std::array<GfsGrid::Grid, 8> parts{level, level, level, level, level, level, level, level};   // the ingredient scores and the weighted base (of 100) and the smoke, for the hover and for fitting the marks
         const double thP = 0.92, thB = 0.805, thN = 0.76, thF = 0.45, thD = 0.20;   // (his scale: Beautiful from about 82 of 100, as at Huntsville; the shares of his day 1: 10% Beautiful, 17% Nice, 60% Fair)
-        for (size_t at = 0; at < cells; at++) {
+        GfsGrid::forPoints(cells, [&] (size_t fromCell, size_t toCell) {   // (each cell writes only its own place in the grids)
+        for (size_t at = fromCell; at < toCell; at++) {
             double lonAt = shape.lon0 + static_cast<double>(at % static_cast<size_t>(shape.columns)) * shape.step;
             if (lonAt > 180.0) {
                 lonAt -= 360.0;
@@ -552,6 +570,7 @@ for (const std::string source : {"NBM"}) {
             gateValue.values[at] = static_cast<float>(gateScore);
             level.values[at] = static_cast<float>(value);
         }
+        });
         {
             auto normalHighGrid = level;
             normalHighGrid.values.assign(cN.begin(), cN.end());
@@ -668,7 +687,21 @@ for (const std::string source : {"NBM"}) {
             // own unsmoothed score if that is more, so that a real danger is not averaged away; the smoke's 35 points go on after, from the particles already smoothed.
             auto score = level;
             std::vector<float> danger(level.values.size(), std::nanf(""));   // the unsmoothed score (the extremes in) of the cells that had a dangerous hour
-            for (int row = 0; row < level.rows; row++) {
+            // each hour's grids looked up once (not by name at every point), the rows on every core
+            const auto gridOf = [&g] (const std::string& key) -> const std::vector<float> * { const auto found = g.find(key); return found == g.end() || found->second.values.empty() ? nullptr : &found->second.values; };
+            struct HourGrids {
+                int f;
+                const std::vector<float> * a, * d, * u, * p, * zr, * ip;
+            };
+            std::vector<HourGrids> hourGrids;
+            for (const int f : hours) {
+                const std::string n = std::to_string(f);
+                hourGrids.push_back({f, gridOf("a" + n), gridOf("d" + n), gridOf("u" + n), gridOf("p" + n), gridOf("zr" + n), gridOf("ip" + n)});
+            }
+            const auto normalFound = g.find("normal_high");
+            const std::vector<float> * normals = normalFound == g.end() ? nullptr : &normalFound->second.values;
+            GfsGrid::forRows(level.rows, level.values.size(), [&] (int fromRow, int toRow) {
+            for (int row = fromRow; row < toRow; row++) {
                 for (int column = 0; column < level.columns; column++) {
                     const size_t at = static_cast<size_t>(row) * static_cast<size_t>(level.columns) + static_cast<size_t>(column);
                     if (std::isnan(level.values[at])) {
@@ -682,23 +715,22 @@ for (const std::string source : {"NBM"}) {
                     const double zone = lon / 15.0;
                     // the hot and cold lines moved half as far as the place's normal high is from 70 F (a little of the normal: the user, 2026-11-16); feels like over 100 is
                     // always hot, whatever is normal (the hot line never above 100)
-                    const double normal = g.count("normal_high") ? static_cast<double>(g.at("normal_high").values[at]) : std::nan("");
+                    const double normal = normals ? static_cast<double>((*normals)[at]) : std::nan("");
                     double coldLine = 45.0, hotLine = 85.0;
                     GrossScore::lines(normal, coldLine, hotLine);
                     double worst = -1.0, worstDanger = -1.0;
                     bool dangerous = false;
-                    for (const int f : hours) {
-                        const double local = runHours + f + zone;
+                    for (const auto& hg : hourGrids) {
+                        const double local = runHours + hg.f + zone;
                         const double dayIndex = std::floor(local / 24.0), hourOfDay = local - 24.0 * dayIndex;
                         if (dayIndex != target || hourOfDay < 9.0 || hourOfDay > 19.0) {
                             continue;
                         }
-                        const std::string n = std::to_string(f);
-                        const auto value = [&] (const std::string& key) { const auto found = g.find(key + n); return found == g.end() || found->second.values.empty() ? std::nan("") : static_cast<double>(found->second.values[at]); };
-                        const double feels = value("a") * 1.8 + 32.0, dew = value("d") * 1.8 + 32.0;
-                        const double wind = value("u") * 2.23694, chance = value("p");
+                        const auto value = [at] (const std::vector<float> * grid) { return grid ? static_cast<double>((*grid)[at]) : std::nan(""); };
+                        const double feels = value(hg.a) * 1.8 + 32.0, dew = value(hg.d) * 1.8 + 32.0;
+                        const double wind = value(hg.u) * 2.23694, chance = value(hg.p);
                         const double temp = GrossScore::temperatureFrom(feels, wind), rh = GrossScore::humidityFrom(temp, dew);   // (not fetched: see GrossScore.h)
-                        const double icy = (std::isnan(value("zr")) ? 0.0 : value("zr")) + (std::isnan(value("ip")) ? 0.0 : value("ip"));
+                        const double icy = (std::isnan(value(hg.zr)) ? 0.0 : value(hg.zr)) + (std::isnan(value(hg.ip)) ? 0.0 : value(hg.ip));
                         if (std::isnan(feels) || std::isnan(dew)) {
                             continue;
                         }
@@ -726,6 +758,7 @@ for (const std::string source : {"NBM"}) {
                     }
                 }
             }
+            });
             smoothMiles(score.values, score.rows, score.columns, score.lat0, score.step);
             // Rain over what the place knows (the user, 2026-12-01, the flooding in California: "a certain amount of rain over climate should be miserable+", "percentile rain, 95+"): the day's forecast rain
             // (the blend's 6 hour amounts from local 6 o'clock to 6 o'clock) at or over the 95th percentile of the wet days of the month there (GfsRainClimate, CPC gauges 1991-2020) is Miserable, at or over
@@ -738,7 +771,18 @@ for (const std::string source : {"NBM"}) {
                 const int month = QDate{1970, 1, 1}.addDays(static_cast<int>(target)).month();
                 const auto rainFields = rainHours(day);
                 const auto& climate = GfsRainClimate::shared();
-                for (int row = 0; row < score.rows; row++) {
+                // each window's grids looked up once: the 1 hour amounts to 36 hours, then the 6 hour ones (an empty list where one is not there: that window does not count)
+                std::vector<std::pair<int, std::vector<const std::vector<float> *>>> windows;
+                for (const int f : rainFields) {
+                    std::vector<const std::vector<float> *> parts;
+                    for (int h = (f <= 36 ? f - 5 : f); h <= f; h++) {
+                        const auto found = g.find((f <= 36 ? "q" : "Q") + std::to_string(h));
+                        parts.push_back(found == g.end() ? nullptr : &found->second.values);
+                    }
+                    windows.emplace_back(f, std::move(parts));
+                }
+                GfsGrid::forRows(score.rows, score.values.size(), [&] (int fromRow, int toRow) {
+                for (int row = fromRow; row < toRow; row++) {
                     for (int column = 0; column < score.columns; column++) {
                         const size_t at = static_cast<size_t>(row) * static_cast<size_t>(score.columns) + static_cast<size_t>(column);
                         if (std::isnan(score.values[at])) {
@@ -751,11 +795,10 @@ for (const std::string source : {"NBM"}) {
                         const double zone = lon / 15.0;
                         double total = 0.0;
                         int found = 0;
-                        const auto amount = [&] (const std::string& key) {   // millimeters; NaN where the field is not there
-                            const auto grid = g.find(key);
-                            return grid == g.end() || grid->second.values.size() <= at ? std::nan("") : static_cast<double>(grid->second.values[at]);
+                        const auto amount = [at] (const std::vector<float> * grid) {   // millimeters; NaN where the field is not there
+                            return grid == nullptr || grid->size() <= at ? std::nan("") : static_cast<double>((*grid)[at]);
                         };
-                        for (const int f : rainFields) {
+                        for (const auto& [f, parts] : windows) {
                             const double local = runHours + f + zone;
                             if (local <= 24.0 * target + 6.0 || local > 24.0 * target + 30.0) {
                                 continue;
@@ -763,12 +806,12 @@ for (const std::string source : {"NBM"}) {
                             double sum = 0.0;
                             bool whole = true;   // a window counts when all of it is there
                             if (f <= 36) {
-                                for (int h = f - 5; h <= f; h++) {
-                                    const double v = amount("q" + std::to_string(h));
+                                for (const auto * part : parts) {
+                                    const double v = amount(part);
                                     std::isnan(v) ? whole = false : sum += std::max(v, 0.0);
                                 }
                             } else {
-                                const double v = amount("Q" + std::to_string(f));
+                                const double v = amount(parts.front());
                                 std::isnan(v) ? whole = false : sum = std::max(v, 0.0);
                             }
                             if (whole) {
@@ -788,6 +831,7 @@ for (const std::string source : {"NBM"}) {
                         }
                     }
                 }
+                });
             }
             const auto& field_s_smoke = valuesOf(g, "s_smoke");   // (looked up once, not at every point)
             for (size_t i = 0; i < score.values.size(); i++) {
