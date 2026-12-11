@@ -1,7 +1,7 @@
 # Offline background map under the Master Map
 
-A background map drawn from a file on the computer, under the weather layers. Started 2026-12-04. The trial is in `tools/maplibre-trial/` with its workflow
-`.github/workflows/maplibre-trial.yml`; the first Master Map layer is on the branch `offline-map` (2026-12-04), not on main.
+A background map drawn from a file on the computer, under the weather layers. Started 2026-12-04. The trial is in `tools/maplibre-trial/` (its own workflow was removed on
+2026-12-11: `build.yml` builds MapLibre from `tools/maplibre-trial/mln` for the packages, and `style.py` there writes the light and dark styles); the layer is in `src/mapkit/OfflineMapLayer.cpp`.
 
 ## Using it (developers, Linux)
 
@@ -25,7 +25,7 @@ a bad area, cancelling in the middle, no network. **Not tried:** Windows, and cl
 
 ## Layer so far
 
-- Light style only; drawn on the flat map; wxqt's own borders stay on top.
+- Light and dark styles (Options: Map style); drawn on the flat map; wxqt's own borders stay on top.
 - Checked on Linux: roads and state lines sit within about a pixel of wxqt's borders at the two scales looked at.
 - Not checked: scaled (HiDPI) screens, a machine without OpenGL, exports, panning by hand.
 

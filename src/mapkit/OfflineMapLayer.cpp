@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <QComboBox>
 #include <QDir>
 #include <QGuiApplication>
 #include <QLabel>
@@ -16,6 +17,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QStorageInfo>
+#include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -38,6 +40,14 @@ namespace {
     const char * const lightStyle =
 #include "mapkit/OfflineMapStyle.inc"
     ;
+    const char * const darkStyle =
+#include "mapkit/OfflineMapStyleDark.inc"
+    ;
+
+    // the style the map is drawn in: "light" (pale ground, for the analysis maps' black lines) or "dark" (for a dark map or a night screen); MM_OFFLINE_MAP_STYLE
+    bool darkChosen() {
+        return Utility::readPref("MM_OFFLINE_MAP_STYLE", "light") == "dark";
+    }
 
     QString folder() {
         const auto chosen = QString::fromStdString(Utility::readPref("MM_OFFLINE_MAP_DIR", ""));
@@ -282,7 +292,7 @@ void OfflineMapLayer::draw(MapHost& host) {
         });
         map->createRenderer(nullptr);
         map->updateRenderer(size, v.ratio, engine->frame->handle());
-        auto style = QString::fromUtf8(lightStyle);
+        auto style = QString::fromUtf8(darkChosen() ? darkStyle : lightStyle);
         // "file://C:/dir" and not file:///C:/dir: this MapLibre keeps the slash before a drive letter and Windows then cannot open the file (path not found: /C:/Users/...)
         style.replace("{{FONTS}}", "file://" + dir + "/fonts");
         style.replace("{{AREA}}", "file://" + file);
@@ -443,6 +453,20 @@ QWidget * OfflineMapLayer::options(QWidget * parent, const std::function<void()>
     layout->addWidget(text);
     layout->addWidget(get);
     layout->addWidget(drop);
+    auto * styleRow = new QHBoxLayout;
+    styleRow->addWidget(new QLabel{"Map style:", widget});
+    auto * styleBox = new QComboBox{widget};
+    styleBox->addItem("Light", "light");
+    styleBox->addItem("Dark", "dark");
+    styleBox->setCurrentIndex(darkChosen() ? 1 : 0);
+    styleBox->setToolTip("Light: a pale ground, for the black lines of the analysis maps. Dark: a dark ground and pale letters, for a dark map or a screen at night");
+    styleRow->addWidget(styleBox, 1);
+    layout->addLayout(styleRow);
+    QObject::connect(styleBox, &QComboBox::currentIndexChanged, widget, [this, styleBox, changed] (int) {
+        Utility::writePref("MM_OFFLINE_MAP_STYLE", styleBox->currentData().toString().toStdString());
+        forget();   // (the pictures and the renderers made in the other style are dropped: the next drawing makes them anew)
+        changed();
+    });
     const auto show = [this, text = QPointer{text}, get = QPointer{get}, drop = QPointer{drop}] {
         if (!text || !get || !drop) {
             return;
