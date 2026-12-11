@@ -1441,10 +1441,17 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
             }
             if (tar) {   // the hour's file out of the tar: by range, unpacked once for all the fields of the hour
                 std::string why;
-                if (!TarReader::extract(url, source.tarMember(run, hour), config.cacheFolder + "/" + QString::fromStdString(source.id + "_" + run.id()) + "_tar.txt", wholePath, "GRIB", why)) {
+                // read only as far as the field: the messages unpacked so far are asked whether they hold it (GDAL's band names, as below)
+                const auto enough = [&] (const QString& part) {
+                    std::string unused;
+                    return GdalRaster::bandOf(QString::fromStdString(config.gdalBin), part, want.variable, want.level, unused) > 0;
+                };
+                QString used;
+                if (!TarReader::extract(url, source.tarMember(run, hour), config.cacheFolder + "/" + QString::fromStdString(source.id + "_" + run.id()) + "_tar.txt", wholePath, "GRIB", why, enough, &used)) {
                     failed = why;
                     continue;
                 }
+                input = used;
                 have = true;
                 break;
             }
@@ -1488,7 +1495,7 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
         QFile::remove(rawPath + ".aux.xml");
     };
     if (tar) {   // the band that has the field
-        band = GdalRaster::bandOf(QString::fromStdString(config.gdalBin), wholePath, want.variable, want.level, error);
+        band = GdalRaster::bandOf(QString::fromStdString(config.gdalBin), input, want.variable, want.level, error);
         if (band <= 0) {
             error = source.id + ": " + error;
             return false;

@@ -8,7 +8,9 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSaveFile>
 #include <QTextStream>
 #include <algorithm>
@@ -70,8 +72,15 @@ namespace {
         }
         QByteArray add;
         bool done = false;
+        // the headers read 64 KB at a time: the empty entries a tar can start with (NSSL's 49 "_ready" files) lie one after another, a request each was 300 ms each
+        QByteArray block;
+        long long blockStart = -1;
         for (int guard = 0; guard < 400 && !done; guard++) {
-            const auto header = URL::getBytesRange(url, next, next + 511);
+            if (blockStart < 0 || next < blockStart || next + 512 > blockStart + block.size()) {
+                block = URL::getBytesRange(url, next, next + 65535);
+                blockStart = next;
+            }
+            const auto header = block.mid(static_cast<qsizetype>(next - blockStart), 512);
             if (header.size() < 512 || header[0] == '\0') {
                 break;
             }
@@ -111,8 +120,38 @@ namespace {
     }
 }
 
-bool TarReader::extract(const std::string& url, const std::string& name, const QString& indexPath, const QString& path, const std::string& expect, std::string& error) {
+namespace {
+    // the end of the last whole GRIB message of `plain` (0: none; -1: it does not start with a GRIB message)
+    long long wholeMessages(const std::string& plain) {
+        size_t at = 0;
+        while (at + 16 <= plain.size()) {
+            if (plain.compare(at, 4, "GRIB") != 0) {
+                return at == 0 ? -1 : static_cast<long long>(at);
+            }
+            unsigned long long length = 0;
+            for (size_t k = 8; k < 16; k++) {
+                length = (length << 8) | static_cast<unsigned char>(plain[at + k]);
+            }
+            if (length < 16 || at + length > plain.size()) {
+                break;
+            }
+            at += length;
+        }
+        return static_cast<long long>(at);
+    }
+
+    bool saveFile(const QString& path, const char * data, qint64 size) {
+        QSaveFile save{path};
+        return save.open(QIODevice::WriteOnly) && save.write(data, size) == size && save.commit();
+    }
+}
+
+bool TarReader::extract(const std::string& url, const std::string& name, const QString& indexPath, const QString& path, const std::string& expect, std::string& error,
+                        const std::function<bool(const QString& part)>& enough, QString * used) {
     std::lock_guard lock{lockFor(path)};
+    if (used != nullptr) {
+        *used = path;
+    }
     if (QFile::exists(path)) {
         return true;
     }
@@ -141,28 +180,110 @@ bool TarReader::extract(const std::string& url, const std::string& name, const Q
         error = name + " has a size that can not be right";
         return false;
     }
-    const auto packed = URL::getBytesRange(url, member.offset, member.offset + member.size - 1);
-    if (packed.size() != member.size) {
-        error = "could not download " + name;
-        return false;
-    }
-    std::string plain;
-    if (name.size() > 3 && name.compare(name.size() - 3, 3, ".gz") == 0) {
-        if (!UtilityGzip::gunzip(std::string{packed.constData(), static_cast<size_t>(packed.size())}, plain)) {
+    const bool gz = name.size() > 3 && name.compare(name.size() - 3, 3, ".gz") == 0;
+    const auto unpack = [&] (const QByteArray& packed, std::string& plain, bool whole) {   // whole: every byte must unpack; else what a cut off stream gives (all but its last piece)
+        plain.clear();
+        if (!gz) {
+            plain.assign(packed.constData(), static_cast<size_t>(packed.size()));
+            return true;
+        }
+        if (whole) {
+            return UtilityGzip::gunzip(std::string{packed.constData(), static_cast<size_t>(packed.size())}, plain);
+        }
+        UtilityGzip::gunzipStream(std::string{packed.constData(), static_cast<size_t>(packed.size())}, 65536, [&plain] (const char * data, size_t size) {
+            plain.append(data, size);
+            return true;
+        });
+        return true;
+    };
+    const auto finish = [&] (const QByteArray& packed) {   // the whole member: kept for every field of the hour
+        std::string plain;
+        if (!unpack(packed, plain, true)) {
             error = "could not unpack " + name;
             return false;
         }
-    } else {
-        plain.assign(packed.constData(), static_cast<size_t>(packed.size()));
+        if (!expect.empty() && plain.compare(0, expect.size(), expect) != 0) {
+            error = name + " is not what it should be (" + expect + ")";
+            return false;
+        }
+        if (!saveFile(path, plain.data(), static_cast<qint64>(plain.size()))) {
+            error = "could not write " + path.toStdString();
+            return false;
+        }
+        return true;
+    };
+    const QFileInfo target{path};
+    const auto removeParts = [&] {
+        QFile::remove(path + ".part");
+        for (const auto& head : QDir{target.absolutePath()}.entryList({target.fileName() + ".head*"}, QDir::Files)) {
+            QFile::remove(target.absolutePath() + "/" + head);
+        }
+    };
+    if (!enough) {
+        const auto packed = URL::getBytesRange(url, member.offset, member.offset + member.size - 1);
+        if (packed.size() != member.size) {
+            error = "could not download " + name;
+            return false;
+        }
+        return finish(packed);
     }
-    if (!expect.empty() && plain.compare(0, expect.size(), expect) != 0) {
-        error = name + " is not what it should be (" + expect + ")";
-        return false;
+    QByteArray packed;
+    if (QFile part{path + ".part"}; part.open(QIODevice::ReadOnly)) {
+        packed = part.readAll();
+        if (packed.size() > member.size) {
+            packed.clear();
+        }
     }
-    QSaveFile save{path};
-    if (!save.open(QIODevice::WriteOnly) || save.write(plain.data(), static_cast<qint64>(plain.size())) != static_cast<qint64>(plain.size()) || !save.commit()) {
-        error = "could not write " + path.toStdString();
-        return false;
+    QString lastHead;
+    while (true) {
+        if (packed.size() == member.size) {
+            if (!finish(packed)) {
+                return false;
+            }
+            removeParts();
+            return true;
+        }
+        if (!packed.isEmpty()) {
+            std::string plain;
+            unpack(packed, plain, false);
+            const long long cut = wholeMessages(plain);
+            if (cut < 0 || (!expect.empty() && plain.size() >= expect.size() && plain.compare(0, expect.size(), expect) != 0)) {
+                error = name + " is not what it should be (" + expect + ")";
+                return false;
+            }
+            if (cut > 0) {
+                const QString head = path + ".head" + QString::number(cut) + ".grb2";   // (named by its size: a file another field is reading is never written over)
+                if (head != lastHead) {
+                    if (!QFile::exists(head) && !saveFile(head, plain.data(), static_cast<qint64>(cut))) {
+                        error = "could not write " + head.toStdString();
+                        return false;
+                    }
+                    lastHead = head;
+                    for (const auto& older : QDir{target.absolutePath()}.entryList({target.fileName() + ".head*"}, QDir::Files)) {   // (the smaller ones: this one has all they have)
+                        if (target.absolutePath() + "/" + older != head) {
+                            QFile::remove(target.absolutePath() + "/" + older);
+                        }
+                    }
+                    if (enough(head)) {
+                        if (used != nullptr) {
+                            *used = head;
+                        }
+                        return true;
+                    }
+                }
+            }
+        }
+        const long long have = packed.size();
+        const long long next = std::min<long long>(member.size, std::max<long long>(2 * have, 1 << 20));
+        const auto more = URL::getBytesRange(url, member.offset + have, member.offset + next - 1);
+        if (more.size() != next - have) {
+            error = "could not download " + name;
+            return false;
+        }
+        packed += more;
+        if (packed.size() < member.size && !saveFile(path + ".part", packed.constData(), packed.size())) {
+            error = "could not write " + path.toStdString() + ".part";
+            return false;
+        }
     }
-    return true;
 }
