@@ -7,6 +7,7 @@
 #define ODINOUTAGES_H
 
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 #include <QByteArray>
@@ -45,6 +46,7 @@ namespace OdinOutages {
         bool ok{false};
         std::string error;
         int reportingWithin(int minutes) const;   // the utilities whose last report is that recent
+        std::set<std::string> reportingIds(int minutes) const;   // their EIA numbers (those that have one)
     };
 
     // the county view of the public feed (/odi?format=json&view=county): one row a utility and county, summed here to one a county

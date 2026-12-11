@@ -19,6 +19,7 @@
 #include <QVBoxLayout>
 #include "mapkit/MasterMapViewer.h"
 #include "objects/FutureVoid.h"
+#include "outages/UtilityCounties.h"
 #include "ui/UiStandards.h"
 
 namespace {
@@ -112,22 +113,25 @@ OutageDashboard::OutageDashboard(Window * parent) : Window{parent} {
     big.setBold(true);
     totals->setFont(big);
     column->addWidget(totals);
-    auto * coverage = new QLabel{"Only the utilities that report to ODIN (the Department of Energy's Outage Data Initiative Nationwide, Oak Ridge National Laboratory) are counted: "
+    auto * coverNote = new QLabel{"Only the utilities that report to ODIN (the Department of Energy's Outage Data Initiative Nationwide, Oak Ridge National Laboratory) are counted: "
                                  "about 170 at a time, most of them cooperatives and city utilities; many large companies do not report. A place with no outages here may still "
                                  "have them - the Utilities tab shows who reports and when they last did.", body};
-    coverage->setWordWrap(true);
-    coverage->setStyleSheet("color: #b06000;");
-    column->addWidget(coverage);
+    coverNote->setWordWrap(true);
+    coverNote->setStyleSheet("color: #b06000;");
+    column->addWidget(coverNote);
     status = new QLabel{"Reading ODIN's outage feed...", body};
     column->addWidget(status);
     tabs = new QTabWidget{body};
     counties = makeTable(tabs, {"County", "State", "Customers out", "Utilities out there"});
     states = makeTable(tabs, {"State", "Customers out", "Counties", "Utilities with outages"});
     utilities = makeTable(tabs, {"Utility", "Customers out", "Counties", "Last report", "Minutes ago", "Reports by", "Vendor", "Problem"});
+    coverage = makeTable(tabs, {"County", "State", "Coverage", "Utilities serving it", "Reporting to ODIN", "Not reporting"});
+    coverage->setToolTip("Whether the outages of each county can be seen here: the utilities serving it (EIA-861, 2024) against those reporting to ODIN");
     counties->setToolTip("Double-click a county to open the Master Map there with the outages on");
     tabs->addTab(counties, "Counties");
     tabs->addTab(states, "States");
     tabs->addTab(utilities, "Utilities (who reports)");
+    tabs->addTab(coverage, "Coverage (can it be seen?)");
     column->addWidget(tabs, 1);
     setCentralWidget(body);
     setSize(1100, 760);
@@ -136,8 +140,9 @@ OutageDashboard::OutageDashboard(Window * parent) : Window{parent} {
     QObject::connect(site, &QPushButton::clicked, this, [] { QDesktopServices::openUrl(QUrl{OdinOutages::feedPage}); });
     QObject::connect(statePick, &QComboBox::currentIndexChanged, this, [this] { fill(); });
     QObject::connect(filter, &QLineEdit::textChanged, this, [this] { fill(); });
-    QObject::connect(counties, &QTableWidget::cellDoubleClicked, this, [this] (int row, int) {
-        const auto * item = counties->item(row, 0);
+    for (auto * table : {counties, coverage}) {
+    QObject::connect(table, &QTableWidget::cellDoubleClicked, this, [this, table] (int row, int) {
+        const auto * item = table->item(row, 0);
         if (item == nullptr || shapes == nullptr) {
             return;
         }
@@ -149,6 +154,7 @@ OutageDashboard::OutageDashboard(Window * parent) : Window{parent} {
         auto * map = new MasterMapViewer{this};
         map->openAt(QDateTime::currentDateTimeUtc(), (a.south + a.north) / 2.0, (a.west + a.east) / 2.0, 120.0, {"power/odin", "severe/warnings"}, true);
     });
+    }
     QWidget::show();
     load();
     auto * again = new QTimer{this};   // ODIN updates every 5 to 15 minutes
@@ -294,6 +300,54 @@ void OutageDashboard::fill() {
         utilities->setItem(r, 7, new QTableWidgetItem{u.error ? QString{"its last report had an error"} : minutes > 60 ? QString{"quiet over an hour"} : QString{}});
     }
     end(utilities, 1, Qt::DescendingOrder);
+    // the coverage: every county, by whether the utilities serving it report
+    {
+        const auto& table = UtilityCounties::get();
+        const auto reportingIds = snapshot->reportingIds(180);
+        struct Row { std::string fips; UtilityCounties::Coverage c; };
+        std::vector<Row> all;
+        for (const auto& [fips, ids] : table.utilitiesIn) {
+            if (!state.empty() && OdinOutages::stateOf(fips) != state) {
+                continue;
+            }
+            auto c = UtilityCounties::coverageOf(table, fips, reportingIds);
+            const auto join = [&table] (const std::vector<std::string>& v) {
+                QStringList l;
+                for (const auto& id : v) { l << QString::fromStdString(UtilityCounties::nameOf(table, id)); }
+                return l.join("; ");
+            };
+            const auto county = QString::fromStdString(CountyShapes::nameOf(shapes.get(), fips));
+            if (!matches(county) && !matches(join(c.reporting)) && !matches(join(c.silent))) {
+                continue;
+            }
+            all.push_back({fips, std::move(c)});
+        }
+        begin(coverage, static_cast<int>(all.size()));
+        for (int r = 0; r < static_cast<int>(all.size()); r++) {
+            const auto& row = all[static_cast<size_t>(r)];
+            const int serving = static_cast<int>(row.c.reporting.size() + row.c.silent.size());
+            auto name = QString::fromStdString(CountyShapes::nameOf(shapes.get(), row.fips));
+            if (name.isEmpty()) {
+                name = QString::fromStdString(row.fips);
+            }
+            name = name.left(name.lastIndexOf(", ") > 0 ? name.lastIndexOf(", ") : name.size());
+            auto * first = new QTableWidgetItem{name};
+            first->setData(Qt::UserRole + 1, QString::fromStdString(row.fips));
+            coverage->setItem(r, 0, first);
+            coverage->setItem(r, 1, new QTableWidgetItem{QString::fromStdString(OdinOutages::stateOf(row.fips))});
+            const int level = static_cast<int>(row.c.level);   // None 1, Some 2, All 3
+            coverage->setItem(r, 2, sorted(level, level == 3 ? "all report" : level == 2 ? QString::number(row.c.reporting.size()) + " of " + QString::number(serving) + " report" : "none report"));
+            coverage->setItem(r, 3, numberItem(serving));
+            const auto join = [&table] (const std::vector<std::string>& v) {
+                QStringList l;
+                for (const auto& id : v) { l << QString::fromStdString(UtilityCounties::nameOf(table, id)); }
+                return l.join("; ");
+            };
+            coverage->setItem(r, 4, new QTableWidgetItem{join(row.c.reporting)});
+            coverage->setItem(r, 5, new QTableWidgetItem{join(row.c.silent)});
+        }
+        end(coverage, 2, Qt::AscendingOrder);
+    }
     const int reporting = snapshot->reportingWithin(60);
     totals->setText(count(out) + " customers out   in " + count(static_cast<long>(rows.size())) + " counties" + (state.empty() ? QString{} : QString::fromStdString(" of " + state)) +
                     "      " + QString::number(reporting) + " of " + QString::number(snapshot->utilities.size()) + " utilities reported in the last hour");

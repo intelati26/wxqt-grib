@@ -33,7 +33,7 @@ private:
     QLabel * totals{};
     QLabel * status{};
     QTabWidget * tabs{};
-    QTableWidget * counties{}, * states{}, * utilities{};
+    QTableWidget * counties{}, * states{}, * utilities{}, * coverage{};
     std::shared_ptr<const OdinOutages::Snapshot> snapshot;
     std::shared_ptr<const CountyShapes::Set> shapes;
     int generation{0};

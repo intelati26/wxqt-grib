@@ -12,10 +12,13 @@
 #include "mapkit/MapLayer.h"
 #include "outages/CountyShapes.h"
 #include "outages/OdinOutages.h"
+#include "outages/UtilityCounties.h"
 
 // Power outages reported to ODIN (the Department of Energy's Outage Data Initiative Nationwide, odin.ornl.gov): each county shaded by the
 // customers out there, the number on it when the view is close enough, and under the pointer the utilities that make it up. Only the utilities
-// that report to ODIN are counted: a county left clear may have outages from one that does not (the layer's line and its tip say so).
+// that report to ODIN are counted, so under the outages the coverage is drawn too (EIA-861's utilities of each county against ODIN's list): a
+// grey hatch where no utility serving the county reports, a faint tint where only some do; clear and unhatched is "none of its utilities
+// report an outage".
 class OutageLayer : public MapLayer {
 public:
     OutageLayer();
@@ -34,16 +37,21 @@ public:
     string summary() const override;
     bool working() const override { return loading && snapshot == nullptr; }
 
-    struct Shaded {
-        const OdinOutages::County * county{};
+    struct Area {
+        std::string fips;
         QPainterPath path;             // longitude, Mercator latitude (MapView::mercator)
         double west{0}, east{0}, south{0}, north{0};
         double labelLat{0}, labelLon{0};
+        const OdinOutages::County * out{};      // its outages (null: none reported)
+        UtilityCounties::Coverage coverage;
     };
     struct Loaded {
         std::shared_ptr<const OdinOutages::Snapshot> snapshot;
         std::shared_ptr<const CountyShapes::Set> counties;
-        std::vector<Shaded> shaded;
+        std::vector<Area> areas;               // every county
+        std::vector<const Area *> shaded;      // those with customers out, the fewest first
+        QPainterPath none, some;               // the counties no utility of which reports, those only some of which do
+        int counts[4]{};                       // counties by UtilityCounties::Level
     };
 
 protected:
@@ -51,6 +59,7 @@ protected:
 
 private:
     bool labels{true};
+    bool coverageShown{true};
     int lowest{1};       // counties with fewer customers out are left clear
     bool loading{false};
     std::shared_ptr<const OdinOutages::Snapshot> snapshot;

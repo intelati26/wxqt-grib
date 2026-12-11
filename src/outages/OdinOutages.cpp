@@ -128,6 +128,17 @@ void OdinOutages::combine(Snapshot& s) {
     }
 }
 
+std::set<std::string> OdinOutages::Snapshot::reportingIds(int minutes) const {
+    std::set<std::string> ids;
+    const auto since = read.addSecs(-60LL * minutes);
+    for (const auto& u : utilities) {
+        if (!u.eiaId.empty() && u.received.isValid() && u.received >= since) {
+            ids.insert(u.eiaId);
+        }
+    }
+    return ids;
+}
+
 int OdinOutages::Snapshot::reportingWithin(int minutes) const {
     const auto since = read.addSecs(-60LL * minutes);
     return static_cast<int>(std::count_if(utilities.begin(), utilities.end(), [&since] (const Utility& u) { return u.received.isValid() && u.received >= since; }));
