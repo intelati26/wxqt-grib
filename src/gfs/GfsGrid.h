@@ -85,6 +85,7 @@ namespace GfsGrid {
     // A fine grid (3 km: 3 million cells) block-averaged by a whole number so it has at most about `maxCells`, for drawing lines: contouring every level over all of it costs seconds, and the lines
     // of a field that is smooth at the scale of the picture are smoother from the average. A grid under `maxCells` or already coarser than 0.1 degree is returned as it is.
     Grid reducedForLines(const Grid& in, size_t maxCells = 600000);
+    Grid blockAverage(const Grid& in, int factor);   // each factor x factor block of points averaged (a block mostly over the edge of the data stays empty)
     // the same grid, smoothed by a 3 x 3 average repeated passes times
     Grid smoothed(const Grid& in, int passes);
 

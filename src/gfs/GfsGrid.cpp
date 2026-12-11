@@ -696,8 +696,7 @@ Grid cropped(const Grid& in, double west, double south, double east, double nort
     return sampledOnto(in, out);
 }
 
-namespace {
-    Grid blockAverage(const Grid& in, int factor) {
+Grid blockAverage(const Grid& in, int factor) {
         Grid out;
         out.columns = (in.columns + factor - 1) / factor;
         out.rows = (in.rows + factor - 1) / factor;
@@ -726,7 +725,6 @@ namespace {
         }
         return out;
     }
-}
 
 Grid reducedTo(const Grid& in, size_t maxCells) {
     if (in.values.size() <= maxCells) {

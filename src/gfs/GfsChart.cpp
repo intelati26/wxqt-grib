@@ -2999,8 +2999,19 @@ void drawTracksMarkerAndTicks(Frame& f, const Label& drawLabel, const Halo& halo
 // The grid a set's lines are drawn from: the field smoothed over a radius (smoothKm), or reduced to about 8 km when it is finer, or as it is
 GfsGrid::Grid linesGrid(const ContourSet& set, const Grids& grids) {
     if (set.smoothKm > 0.0) {   // a 3 x 3 average n times spreads as sqrt(2n/3) cells: the passes that reach the radius (at most 60)
-        const double cells = set.smoothKm / (std::max(grids.at(set.key).step, 0.001) * 111.0);
-        return GfsGrid::smoothed(grids.at(set.key), std::clamp(static_cast<int>(std::lround(1.5 * cells * cells)), 1, 60));
+        const auto& field = grids.at(set.key);
+        const double cellKm = std::max(field.step, 0.001) * 111.0;
+        // (60 passes reach about 6.3 cells: on a 3 km grid the lines were smoothed over about 19 km, whatever the set asked. That radius is kept; the grid is first averaged to a third of it,
+        // as the other 3 km lines are, so that the passes are fewer and over a quarter of the points: the HRRR analysis maps' lines 1.1 s to about 0.1)
+        const double radiusKm = std::min(set.smoothKm, std::sqrt(2.0 * 60.0 / 3.0) * cellKm);
+        const int block = static_cast<int>(std::floor(radiusKm / 3.0 / cellKm));
+        if (block >= 2) {
+            const auto coarse = GfsGrid::blockAverage(field, block);
+            const double cells = radiusKm / (std::max(coarse.step, 0.001) * 111.0);
+            return GfsGrid::smoothed(coarse, std::clamp(static_cast<int>(std::lround(1.5 * cells * cells)), 1, 60));
+        }
+        const double cells = set.smoothKm / cellKm;
+        return GfsGrid::smoothed(field, std::clamp(static_cast<int>(std::lround(1.5 * cells * cells)), 1, 60));
     }
     auto fine = GfsGrid::reducedForLines(grids.at(set.key));   // a 3 km grid is averaged to about 8 km for its lines
     return fine.empty() ? grids.at(set.key) : fine;
