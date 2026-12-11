@@ -57,6 +57,7 @@ bool SurfaceData::loadMetars(vector<SurfaceStation>& stations, string& error) {
             if (found != names.end()) {
                 s.name = found->second.name;
                 s.state = found->second.state;
+                s.rank = found->second.rank;
             }
         }
         cache = stations;

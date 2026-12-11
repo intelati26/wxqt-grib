@@ -25,6 +25,7 @@ public:
     struct Name {
         string name;
         string state;
+        int rank{99};   // as SurfaceStation::rank: an airport with a TAF first, then the priority the Aviation Weather Center gives the site (1 the busiest)
     };
     // the site names (aviationweather.gov/data/cache/stations.cache.json.gz), by station id and by ICAO id
     static std::map<string, Name> parseNames(const string& json);

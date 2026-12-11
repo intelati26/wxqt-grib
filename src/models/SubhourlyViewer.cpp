@@ -4,6 +4,10 @@
 // *****************************************************************************
 
 #include "models/SubhourlyViewer.h"
+#include "gfs/StationPlot.h"
+#include "obs/SurfaceData.h"
+#include "settings/UIPreferences.h"
+#include "util/Utility.h"
 #include <algorithm>
 #include <QTimeZone>
 #include "gfs/GfsChart.h"
@@ -82,6 +86,19 @@ SubhourlyViewer::SubhourlyViewer(Window * parent, const std::string& modelId, co
     topLayout->addWidget(step);
     topLayout->addWidget(panes);
     topLayout->addWidget(resolution);
+    stationsButton = new QPushButton{"Stations", top};
+    stationsButton->setCheckable(true);
+    stationsButton->setChecked(Utility::readPref("SUBHOURLY_STATIONS", "false") == "true");
+    stationsButton->setToolTip("The airports' reports on the analysis: each one's temperature over its dew point and its wind, as many as fit without touching (the coldest and warmest first, then the busiest airports), and the analysis' own wind where no airport is.\n"
+                               "The reports are the newest ones, so they are drawn on the times of the loop within 40 minutes of them; the others keep the analysis' barbs only.");
+    QObject::connect(stationsButton, &QPushButton::toggled, this, [this] (bool on) {
+        Utility::writePref("SUBHOURLY_STATIONS", on ? "true" : "false");
+        if (!frames.empty()) {
+            build();
+        }
+    });
+    topLayout->addWidget(stationsButton);
+    stationsButton->setVisible(analysis());
     topLayout->addWidget(buildButton);
     topLayout->addStretch(1);
     grid->setMessage("Looking for the newest run...");
@@ -127,6 +144,9 @@ bool SubhourlyViewer::analysis() const {
 
 void SubhourlyViewer::fitToModel() {
     const bool past = analysis();
+    if (stationsButton != nullptr) {
+        stationsButton->setVisible(past);
+    }
     fromLead->setRange(past ? 0 : 15, past ? 1440 : 1080);
     toLead->setRange(past ? 0 : 15, past ? 1440 : 1080);
     fromLead->setValue(past ? 0 : 15);
@@ -297,9 +317,11 @@ void SubhourlyViewer::renderFrame(size_t index, int mine, bool again) {
     const auto flag = cancel;
     const auto id = model, area0 = sector, run = runId;
     const double scale = ChartResolution::scale();   // (read here, on the screen's thread)
+    const bool stations = analysis() && stationsButton != nullptr && stationsButton->isChecked();
+    const bool fahrenheit = UIPreferences::unitsF;
     auto result = std::make_shared<std::vector<Cell>>();
     auto error = std::make_shared<std::string>();
-    new FutureVoid{this, [result, error, charts, barbs, lead, flag, id, area0, run, scale] {
+    new FutureVoid{this, [result, error, charts, barbs, lead, flag, id, area0, run, scale, stations, fahrenheit] {
                        if (flag->load()) {
                            return;
                        }
@@ -311,11 +333,25 @@ void SubhourlyViewer::renderFrame(size_t index, int mine, bool again) {
                            GfsRender::Variant variant;
                            variant.minutes = lead;
                            variant.scale = scale;
+                           variant.noBarbs = stations;   // (the station plot draws the analysis' wind where no airport is)
                            Cell cell;
                            cell.probe = std::make_shared<GfsChart::Probe>();
                            cell.bytes = GfsRender::png(session, id, chart, area0, run, (lead + 59) / 60, barbs[pane].empty() ? std::vector<std::string>{} : std::vector<std::string>{barbs[pane]}, problem, cell.probe.get(), variant);
                            if (cell.bytes.isEmpty()) {
                                break;
+                           }
+                           if (stations && cell.probe->valid()) {
+                               std::vector<SurfaceStation> reports;
+                               std::string ignored;
+                               SurfaceData::loadMetars(reports, ignored);   // (kept two minutes: the frames share one read)
+                               StationPlot::Options options;
+                               options.textPx = 13.0 * scale;   // (the window usually shows the chart a little smaller than drawn)
+                               options.validTime = cell.probe->validUtc.isValid() ? cell.probe->validUtc.toSecsSinceEpoch() : 0;
+                               options.toleranceSeconds = 40 * 60;
+                               options.fahrenheit = fahrenheit;
+                               if (auto drawn = StationPlot::drawOnPng(cell.bytes, *cell.probe, reports, options); !drawn.isEmpty()) {
+                                   cell.bytes = std::move(drawn);
+                               }
                            }
                            cells.push_back(std::move(cell));
                        }

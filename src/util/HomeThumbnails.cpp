@@ -21,6 +21,9 @@
 #include "gfs/GfsModels.h"
 #include "gfs/GfsChart.h"
 #include "gfs/GfsRender.h"
+#include "gfs/StationPlot.h"
+#include "obs/SurfaceData.h"
+#include "settings/UIPreferences.h"
 #include "gfs/WpcPppLoader.h"
 #include "mapkit/GlobeMapView.h"
 #include "mapkit/WorldRender.h"
@@ -487,14 +490,34 @@ QByteArray HomeThumbnails::fetch(const string& token) {
         GfsRender::Session session;
         string error, run;
         int minutes = 0;
-        if (GfsRender::newestAnalysis(session, "RTMA-RU", chart, 0, run, minutes)) {
-            GfsRender::Variant variant;
-            variant.minutes = minutes;
-            if (const auto bytes = GfsRender::png(session, "RTMA-RU", chart, GfsChart::areaFor("RTMA-RU", saved), run, 0, {}, error, nullptr, variant); !bytes.isEmpty()) {
+        // the temperature and wind picture: the airports' temperature, dew point and wind on it, and the analysis' own wind where no airport is (in place of its barbs)
+        const bool stations = token == "RTMA_AREA" && Utility::readPref("RTMA_AREA_STATIONS", "true") == "true";
+        GfsChart::Probe probe;
+        GfsRender::Variant variant;
+        variant.noBarbs = stations;
+        const auto withStations = [&] (const QByteArray& bytes) {
+            if (!stations || bytes.isEmpty() || !probe.valid()) {
                 return bytes;
             }
+            vector<SurfaceStation> reports;
+            string problem;
+            SurfaceData::loadMetars(reports, problem);   // (none: the analysis' barbs only)
+            StationPlot::Options options;
+            options.textPx = std::max(9.0, QImage::fromData(bytes).width() * 6.75 / 400.0);   // shown about 350 to 525 wide
+            options.validTime = probe.validUtc.isValid() ? probe.validUtc.toSecsSinceEpoch() : 0;
+            options.fahrenheit = UIPreferences::unitsF;
+            const auto drawn = StationPlot::drawOnPng(bytes, probe, reports, options);
+            return drawn.isEmpty() ? bytes : drawn;
+        };
+        if (GfsRender::newestAnalysis(session, "RTMA-RU", chart, 0, run, minutes)) {
+            variant.minutes = minutes;
+            if (const auto bytes = GfsRender::png(session, "RTMA-RU", chart, GfsChart::areaFor("RTMA-RU", saved), run, 0, {}, error, &probe, variant); !bytes.isEmpty()) {
+                return withStations(bytes);
+            }
         }
-        return GfsRender::png(session, "RTMA", chart, GfsChart::areaFor("RTMA", saved), "", 0, {}, error);
+        variant.minutes = 0;
+        probe = GfsChart::Probe{};
+        return withStations(GfsRender::png(session, "RTMA", chart, GfsChart::areaFor("RTMA", saved), "", 0, {}, error, &probe, variant));
     }
     if (token == "GRIB_LATEST") {
         // the model screen's last model, chart and area, drawn from the newest run (the model's first forecast hour after the start)

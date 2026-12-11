@@ -19,6 +19,7 @@ struct SurfaceStation {
     std::string network;      // "METAR" for the airports, else the MADIS data provider (MesoWest, HADS, APRSWXNET, RAWS ...)
     std::string state;
     bool airport{false};
+    int rank{99};             // the airports' importance, lower first: 0-9 an airport with a forecast (TAF), 10-19 one without, by the Aviation Weather Center's priority; 99 not known
     double lat{0.0};
     double lon{0.0};          // east positive
     double mercator{0.0};     // for the map

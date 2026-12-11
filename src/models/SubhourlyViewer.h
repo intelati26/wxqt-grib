@@ -54,6 +54,7 @@ private:
     QSpinBox * fromLead{}, * toLead{};
     QComboBox * step{};
     QPushButton * newestButton{};
+    QPushButton * stationsButton{};        // an analysis: the airports' reports on its charts (StationPlot), the frames near their time
     int done{0}, failed{0};
     bool drawWhenReady{false};             // draw as soon as the newest analysis and its charts are found
     std::string firstError;

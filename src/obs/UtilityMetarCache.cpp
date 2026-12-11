@@ -186,7 +186,13 @@ std::map<string, UtilityMetarCache::Name> UtilityMetarCache::parseNames(const st
         }
         const auto object = json.substr(pos, end - pos + 1);
         pos = end + 1;
-        const Name name{field(object, "site"), field(object, "state")};
+        Name name{field(object, "site"), field(object, "state")};
+        int priority = 9;
+        if (const auto at = object.find("\"priority\":"); at != string::npos) {
+            const int value = std::atoi(object.c_str() + at + 11);
+            priority = value >= 1 && value <= 9 ? value : 9;
+        }
+        name.rank = (object.find("\"TAF\"") != string::npos ? 0 : 10) + priority;
         for (const char * key : {"id", "icaoId"}) {
             const auto id = field(object, key);
             if (!id.empty()) {
