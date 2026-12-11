@@ -82,6 +82,8 @@ public:
     const QPaintDevice * drawingOn{nullptr};            // the picture the GPU surface is having drawn (paintsOn)
     // Wind particles on the GPU surface (GpuParticles), about 30 frames a second while there is a wind: the map's picture is not drawn again for them. nullptr: none.
     void setGpuWind(std::shared_ptr<const GpuParticles::Wind> wind);
+    // what draws the moving wind here, in words: the GPU that OpenGL is on, "software OpenGL" when that is the processor pretending (the case that is slow), or the processor's own particles
+    static std::string particleBackend();
     bool gpuParticlesFailed() const { return gpuParticlesBroken; }   // the GPU could not do them (the owner draws its own on the processor)
     bool gpuParticlesBroken{false};
     std::function<std::pair<double, double>(const QPointF&)> pixelToLatLon;   // (the owner's: latitude, longitude under a pixel, the longitude unwrapped)

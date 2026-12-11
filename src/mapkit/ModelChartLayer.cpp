@@ -1204,6 +1204,13 @@ QWidget * ModelChartLayer::controls(QWidget * parent, const std::function<void()
     particleBox->setToolTip("The chart's wind as moving particles over the map: the wind its barbs show, or the first wind ticked onto it (a chart with no wind has none)");
     particleBox->setChecked(particlesOn);
     ownWidget(particleBox);
+    {
+        auto * where = new QLabel{QString::fromStdString("Drawn by " + MapWidget::particleBackend()), widget};
+        where->setWordWrap(true);
+        where->setStyleSheet("color: gray; font-size: 9pt;");
+        where->setToolTip("What OpenGL is running on in this program. A name with Software, llvmpipe, GDI Generic or WARP in it means no graphics driver is in use");
+        ownWidget(where);
+    }
     QObject::connect(particleBox, &QCheckBox::toggled, [this, changed] (bool on) {
         particlesOn = on;
         Utility::writePrefInt("MM_MODELCHART_PARTICLES", on ? 1 : 0);

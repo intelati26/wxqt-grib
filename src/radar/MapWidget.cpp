@@ -308,6 +308,8 @@ private:
 };
 
 namespace {
+    std::string glRenderer;   // what OpenGL is on here (set when the first context is made)
+
     bool openGLWorks() {   // a context can be made and used here (a computer or a remote session without OpenGL: the widget paints as before)
         static const bool works = [] {
             const auto platform = QGuiApplication::platformName();   // (the platforms with no OpenGL widgets: a test run's offscreen screen, VNC, the bare framebuffer)
@@ -320,14 +322,27 @@ namespace {
             if (!context.create() || !surface.isValid() || !context.makeCurrent(&surface)) {
                 return false;
             }
+            const auto * renderer = reinterpret_cast<const char *>(context.functions()->glGetString(GL_RENDERER));
+            glRenderer = renderer != nullptr ? renderer : "";
             if (qEnvironmentVariable("WXQT_MAPTIMES") == "1") {   // (which GPU the map got)
-                std::fprintf(stderr, "map: OpenGL on %s\n", reinterpret_cast<const char *>(context.functions()->glGetString(GL_RENDERER)));
+                std::fprintf(stderr, "map: OpenGL on %s\n", glRenderer.c_str());
             }
             context.doneCurrent();
             return true;
         }();
         return works;
     }
+}
+
+std::string MapWidget::particleBackend() {
+    if (!openGLWorks()) {
+        return "the processor (OpenGL is not available here)";
+    }
+    QString name = QString::fromStdString(glRenderer);
+    const bool software = name.contains("llvmpipe", Qt::CaseInsensitive) || name.contains("softpipe", Qt::CaseInsensitive) || name.contains("swrast", Qt::CaseInsensitive) ||
+                          name.contains("GDI Generic", Qt::CaseInsensitive) || name.contains("Microsoft Basic", Qt::CaseInsensitive) || name.contains("Software", Qt::CaseInsensitive) ||
+                          name.contains("WARP", Qt::CaseInsensitive);
+    return software ? "SOFTWARE OpenGL (" + glRenderer + "): the processor is pretending to be a GPU, which is slow - the graphics driver's OpenGL is not in use" : "the GPU: " + glRenderer;
 }
 
 void MapWidget::setGpuWind(std::shared_ptr<const GpuParticles::Wind> wind) {

@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <QOpenGLBuffer>
 #include <QOpenGLContext>
+#include <chrono>
 #include <QOpenGLExtraFunctions>
 #include <QOpenGLShaderProgram>
 #include <QOpenGLVertexArrayObject>
@@ -266,7 +267,22 @@ void GpuParticles::step(const View& view, bool moved, double scale, double dx, d
         f->glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, wind->columns, wind->rows, GL_RGB, GL_FLOAT, texels.data());
         windUploaded = true;
     }
-    const int wanted = std::clamp(view.width * view.height / pixelsPerParticle, 1000, 262144);
+    {   // how the frames are keeping up (a frame that waits for the first one, or after a pause, is not counted)
+        const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        const double ms = (now - lastFrameNs) / 1e6;
+        lastFrameNs = now;
+        if (ms > 5.0 && ms < 400.0) {
+            frameMs += 0.1 * (ms - frameMs);
+            slowFrames = frameMs > 48.0 ? slowFrames + 1 : 0;
+            if (slowFrames >= 20 && density > 0.2) {   // about two seconds of lag: a third fewer particles
+                density = std::max(0.2, density * 0.67);
+                slowFrames = 0;
+                frameMs = 33.0;
+                std::fprintf(stderr, "GPU particles: frames are slow, now %d%% of the particles\n", static_cast<int>(density * 100.0));
+            }
+        }
+    }
+    const int wanted = std::clamp(static_cast<int>(view.width * view.height / (pixelsPerParticle / density)), 1000, 262144);
     const int side = static_cast<int>(std::ceil(std::sqrt(static_cast<double>(wanted))));
     if (side != g.side) {   // the particles anew (all start again at the first step)
         g.freeState();

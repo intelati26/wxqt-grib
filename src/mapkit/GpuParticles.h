@@ -50,6 +50,11 @@ private:
     bool ok{false};
     bool trailsCleared{false};
     unsigned frameCount{0};
+    // the load follows the machine: frames that come slower than the 30 a second asked for (a small integrated GPU) thin the particles, a step at a time, down to a fifth
+    double density{1.0};
+    double frameMs{33.0};          // the frames' interval, smoothed
+    long long lastFrameNs{0};
+    int slowFrames{0};
 };
 
 #endif  // GPUPARTICLES_H
