@@ -29,7 +29,7 @@ namespace MrmsOverlays {
         bool ok{false};
     };
     // the cloud-to-ground strikes of the last 1, 5, 15 and 30 minutes as far as `periods` (1 to 4) goes: each cell with a strike, as a point of the shortest period it is in
-    Lightning lightning(int periods);
+    Lightning lightning(int periods, const QDateTime& at = {});   // (at: the archive's scan at or before that time; invalid: the newest)
 
     struct ChanceLine {   // one contour segment: the level (percent) and its two ends
         unsigned char level;
@@ -42,10 +42,11 @@ namespace MrmsOverlays {
     struct Chance {
         std::vector<ChanceLine> lines;
         std::vector<ChanceCell> cells;   // for the shaded bands under the lines
+        QDateTime utc;
         bool ok{false};
     };
     // the chance of lightning in the next 30 (which 1) or 60 (2) minutes, contoured at 10, 30, 50 and 70 percent
-    Chance chance(int which);
+    Chance chance(int which, const QDateTime& at = {});
 
     // FLASH (flash flooding) as contours to lay over another product: the fields that can be drawn, with their marks of significance in the units shown
     struct FlashField {
@@ -62,7 +63,7 @@ namespace MrmsOverlays {
         bool ok{false};
     };
     // the newest scan of field `which` (1 ..), contoured from `from` (units shown; 0 or less: the field's first mark). Over 3 km blocks, areas under 3 blocks left out.
-    Flash flash(int which, double from);
+    Flash flash(int which, double from, const QDateTime& at = {});
 
     struct Band {
         double from;
@@ -79,10 +80,10 @@ namespace MrmsOverlays {
         bool ok{false};
     };
     // the largest hail size of a period: which 1 .. 5 is the last 30 minutes, 1 hour, 2, 6 and 24 hours
-    Swath hail(int which);
+    Swath hail(int which, const QDateTime& at = {});
     // where the strongest rotation passed in a period: which 1 .. 5 the 0-2 km track of the last 30 min, 1 h, 2 h, 6 h, 24 h; 6 .. 8 the 3-6 km track of 1 h, 2 h, 6 h
     // (cleaned of the weak shear, the radars' poor quality areas and the other side of the border)
-    Swath rotation(int which);
+    Swath rotation(int which, const QDateTime& at = {});
 }
 
 #endif  // MRMSOVERLAYS_H

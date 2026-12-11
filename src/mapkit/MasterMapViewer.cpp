@@ -945,6 +945,9 @@ void MasterMapViewer::setLayerOn(const string& id, bool on) {
         }
         layer->enable(*this);
         refreshed[id] = std::time(nullptr);
+        if (layer->followsTime() && !live) {   // (a map at a time of the past: shown at the bar's time, not the newest)
+            showLayerAt(*layer, barTime());
+        }
     } else {
         layer->disable();
         if (hidden.erase(id) > 0) {   // switched on again it shows
@@ -2035,6 +2038,9 @@ QString MasterMapViewer::timeNoteOf(const MapLayer& layer, bool& behind) const {
     const auto span = [] (long seconds) {
         return seconds >= 2 * 86400 ? QString::number(seconds / 86400) + " days" : seconds >= 5400 ? QString::number(std::lround(seconds / 3600.0)) + " h" : QString::number(std::max(1L, seconds / 60)) + " min";
     };
+    if (layer.followsTime()) {
+        return {};
+    }
     if (!layer.timeAware()) {
         return ticks.size() > 1 ? QString{"not on the time bar: shows its newest"} : QString{};
     }
@@ -2213,7 +2219,7 @@ void MasterMapViewer::goLive() {
     playTimer.stop();
     playButton->setText("Loop");
     for (auto& layer : layers) {
-        if (layer->enabled() && layer->timeAware()) {
+        if (layer->enabled() && (layer->timeAware() || layer->followsTime())) {
             showLayerAt(*layer, 0);
         }
     }
@@ -2228,7 +2234,7 @@ void MasterMapViewer::goTo(int index) {
     const long t = ticks[static_cast<size_t>(index)];
     wantedTime = t;   // (a chart changed under the bar keeps this hour)
     for (auto& layer : layers) {
-        if (layer->enabled() && layer->timeAware()) {
+        if (layer->enabled() && (layer->timeAware() || layer->followsTime())) {
             showLayerAt(*layer, t);
         }
     }

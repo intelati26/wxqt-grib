@@ -53,8 +53,20 @@ namespace {
         }
     }
 
-    // the product (known or discovered on the server), its newest scan at a level folder
-    bool newest(const string& wanted, const char * level, UtilityMrms::Product& product, UtilityMrms::Frame& frame) {
+    // the scans of a product: the newest (on the open data bucket, else the NCEP server), or with `at` valid the archive's last one at or before that time (within 20 minutes)
+    bool listScans(const UtilityMrms::Product& product, const char * level, const QDateTime& at, vector<UtilityMrms::Scan>& scans, string& error) {
+        if (at.isValid()) {
+            return UtilityMrms::scansAwsAt(product, level, at, 20, 0, scans, error);
+        }
+        bool listed = UtilityMrms::scansAws(product, level, scans, error);   // the open data bucket first
+        if (!listed) {
+            listed = UtilityMrms::scans(product, scans, error);
+        }
+        return listed;
+    }
+
+    // the product (known or discovered on the server), its newest scan at a level folder (or the one at `at`)
+    bool newest(const string& wanted, const char * level, UtilityMrms::Product& product, UtilityMrms::Frame& frame, const QDateTime& at) {
         vector<UtilityMrms::Product> list = UtilityMrms::products();
         string error;
         if (std::none_of(list.begin(), list.end(), [&wanted] (const auto& p) { return p.id == wanted; })) {
@@ -68,11 +80,7 @@ namespace {
         }
         product = *found;
         vector<UtilityMrms::Scan> scans;
-        bool listed = UtilityMrms::scansAws(product, level, scans, error);   // the open data bucket first
-        if (!listed) {
-            listed = UtilityMrms::scans(product, scans, error);
-        }
-        return listed && !scans.empty() && UtilityMrms::frame(product, scans.back(), frame, error);
+        return listScans(product, level, at, scans, error) && !scans.empty() && UtilityMrms::frame(product, scans.back(), frame, error);
     }
 
     // marching squares: the segments of the line at `t` through a field of blocks of `cell` degrees laid from the grid's north-west corner
@@ -128,7 +136,7 @@ const std::vector<Band>& rotationBands() {
     return bands;
 }
 
-Lightning lightning(int periods) {
+Lightning lightning(int periods, const QDateTime& at) {
     static const char * ids[] = {"NLDN_CG_001min_AvgDensity", "NLDN_CG_005min_AvgDensity", "NLDN_CG_015min_AvgDensity", "NLDN_CG_030min_AvgDensity"};
     Lightning out;
     periods = std::clamp(periods, 1, 4);
@@ -149,15 +157,12 @@ Lightning lightning(int periods) {
             continue;
         }
         const auto product = *found;
-        pending.push_back(std::async(std::launch::async, [product] {
+        pending.push_back(std::async(std::launch::async, [product, at] {
             Period out;
             string e;
             vector<UtilityMrms::Scan> list;
             // the open data bucket on AWS first (the lightning products are on one level), the NCEP server when it gives nothing
-            bool listed = UtilityMrms::scansAws(product, "00.00", list, e);
-            if (!listed) {
-                listed = UtilityMrms::scans(product, list, e);
-            }
+            const bool listed = listScans(product, "00.00", at, list, e);
             out.ok = listed && !list.empty() && UtilityMrms::frame(product, list.back(), out.frame, e);
             return out;
         }));
@@ -197,16 +202,17 @@ Lightning lightning(int periods) {
     return out;
 }
 
-Chance chance(int which) {
+Chance chance(int which, const QDateTime& at) {
     static const char * ids[] = {"", "LightningProbabilityNext30min", "LightningProbabilityNext60min"};
     Chance out;
     const string wanted = ids[std::clamp(which, 1, 2)];
     UtilityMrms::Product product;
     UtilityMrms::Frame frame;
-    if (!newest(wanted, "Grid_scale_1", product, frame)) {
+    if (!newest(wanted, "Grid_scale_1", product, frame, at)) {
         return out;
     }
     out.ok = true;
+    out.utc = frame.utc;
     const int block = 5;
     const auto& grid = frame.grid;
     const int columns = grid.columns / block, rows = grid.rows / block;
@@ -256,12 +262,12 @@ const vector<FlashField>& flashFields() {
     return fields;
 }
 
-Flash flash(int which, double from) {
+Flash flash(int which, double from, const QDateTime& at) {
     const auto& chosen = flashFields()[static_cast<size_t>(std::clamp(which, 1, static_cast<int>(flashFields().size())) - 1)];
     Flash out;
     UtilityMrms::Product product;
     UtilityMrms::Frame frame;
-    if (!newest(chosen.id, "00.00", product, frame)) {
+    if (!newest(chosen.id, "00.00", product, frame, at)) {
         return out;
     }
     const double lowest = from > 0.0 ? from : chosen.levels.front();
@@ -327,12 +333,12 @@ Flash flash(int which, double from) {
     return out;
 }
 
-Swath hail(int which) {
+Swath hail(int which, const QDateTime& at) {
     static const char * ids[] = {"", "MESH_Max_30min", "MESH_Max_60min", "MESH_Max_120min", "MESH_Max_360min", "MESH_Max_1440min"};
     Swath out;
     UtilityMrms::Product product;
     UtilityMrms::Frame frame;
-    if (!newest(ids[std::clamp(which, 1, 5)], "00.50", product, frame)) {
+    if (!newest(ids[std::clamp(which, 1, 5)], "00.50", product, frame, at)) {
         return out;
     }
     // only 1 in and up (25.4 mm): the indices rise with the value, so the first index at or above it is the cut
@@ -363,13 +369,13 @@ static double rotationMinimum() {
     return wanted > 0.0 ? wanted : rotationBands().front().from;
 }
 
-Swath rotation(int which) {
+Swath rotation(int which, const QDateTime& at) {
     static const char * ids[] = {"", "RotationTrack30min", "RotationTrack60min", "RotationTrack120min", "RotationTrack360min", "RotationTrack1440min",
                                  "RotationTrackML60min", "RotationTrackML120min", "RotationTrackML360min"};
     Swath result;
     UtilityMrms::Product product;
     UtilityMrms::Frame frame;
-    if (!newest(ids[std::clamp(which, 1, 8)], "00.50", product, frame)) {
+    if (!newest(ids[std::clamp(which, 1, 8)], "00.50", product, frame, at)) {
         return result;
     }
     // strong rotation only where the radars see well: MRMS's radar quality index (0 to 1) masks the beam-blocked and far-range areas, where clutter and the

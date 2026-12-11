@@ -13,6 +13,7 @@
 #include <QLineEdit>
 #include <QPainter>
 #include <QPainterPath>
+#include <QTimeZone>
 #include <QVBoxLayout>
 #include "radar/MapView.h"
 #include "ui/UiStandards.h"
@@ -89,60 +90,135 @@ string MrmsOverlayLayer::summary() const {
     return "MRMS " + utc.toString("HH:mm").toStdString() + "Z";
 }
 
+struct MrmsOverlayLayer::Loaded {
+    MrmsOverlays::Lightning lightning;
+    MrmsOverlays::Chance chance;
+    MrmsOverlays::Swath swath;
+    MrmsOverlays::Flash flash;
+    bool ok{false};
+    QDateTime utc;
+};
+
+void MrmsOverlayLayer::show(const Loaded& loaded) {
+    have = loaded.ok;
+    utc = loaded.utc;
+    switch (kind) {
+        case Kind::Lightning: strikes = loaded.lightning.points; break;
+        case Kind::Chance: {
+            lines = loaded.chance.lines;
+            chanceCells = loaded.chance.cells;
+            // the bands merged here, not at every painting (thousands of blocks on a day of storms: 60 ms a painting): touching blocks become one shape, so they do not double the
+            // shading. Each block a hair larger, so that neighbours overlap and merge
+            QPainterPath bands[4];
+            for (const auto& block : chanceCells) {
+                const int step = block.percent >= 70 ? 3 : block.percent >= 50 ? 2 : block.percent >= 30 ? 1 : 0;
+                const double h = block.size / 2.0 * 1.02;
+                bands[step].addRect(QRectF{QPointF{block.lon - h, MapView::mercator(block.lat + h)}, QPointF{block.lon + h, MapView::mercator(block.lat - h)}}.normalized());
+            }
+            for (int step = 0; step < 4; step++) {
+                bands[step].setFillRule(Qt::WindingFill);
+                chanceBands[step] = bands[step].simplified();
+            }
+            break;
+        }
+        case Kind::Flash: flash = loaded.flash; break;
+        default: swath = loaded.swath; break;
+    }
+}
+
+// a scan read before that is the one at or before the time wanted: the scans come every two minutes
+bool MrmsOverlayLayer::fromFrames() {
+    if (!wanted.isValid()) {
+        return false;
+    }
+    const long at = static_cast<long>(wanted.toSecsSinceEpoch());
+    auto found = frames.upper_bound(at);
+    if (found == frames.begin()) {
+        return false;
+    }
+    --found;
+    if (at - found->first >= 120) {
+        return false;
+    }
+    if (!have || utc != found->second->utc) {
+        show(*found->second);
+    }
+    return true;
+}
+
+void MrmsOverlayLayer::setAsOf(const QDateTime& when, MapHost& host) {
+    asOf = when;
+    wanted = when;
+    frames.clear();
+    have = false;
+    if (enabled()) {
+        refresh(host);
+    }
+}
+
+void MrmsOverlayLayer::showTime(long seconds, MapHost& host) {
+    const QDateTime next = seconds == 0 ? asOf : QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::utc());   // ("latest" of a map at a time of the past is that time)
+    if (next == wanted) {
+        return;
+    }
+    wanted = next;
+    if (fromFrames()) {
+        host.redraw();
+        return;
+    }
+    refresh(host);
+}
+
 void MrmsOverlayLayer::refresh(MapHost& host) {
+    if (wanted.isValid() && fromFrames()) {   // a time of the past does not change: a scan read stays (the two-minute refresh reads nothing)
+        host.redraw();
+        return;
+    }
     if (loading) {
+        again = true;
         return;
     }
     loading = true;
+    again = false;
     const int mine = ++generation;
     const int which = choice;
     const Kind what = kind;
     const double lowest = from;
-    struct Loaded {
-        MrmsOverlays::Lightning lightning;
-        MrmsOverlays::Chance chance;
-        MrmsOverlays::Swath swath;
-        MrmsOverlays::Flash flash;
-    };
+    const QDateTime at = wanted;
     auto result = std::make_shared<Loaded>();
     host.background(
-        [what, which, lowest, result] {
+        [what, which, lowest, at, result] {
             switch (what) {
-                case Kind::Lightning: result->lightning = MrmsOverlays::lightning(which); break;
-                case Kind::Chance: result->chance = MrmsOverlays::chance(which); break;
-                case Kind::Hail: result->swath = MrmsOverlays::hail(which); break;
-                case Kind::Flash: result->flash = MrmsOverlays::flash(which, lowest); break;
-                default: result->swath = MrmsOverlays::rotation(which); break;
+                case Kind::Lightning: result->lightning = MrmsOverlays::lightning(which, at); result->ok = result->lightning.ok; result->utc = result->lightning.utc; break;
+                case Kind::Chance: result->chance = MrmsOverlays::chance(which, at); result->ok = result->chance.ok; result->utc = result->chance.utc; break;
+                case Kind::Hail: result->swath = MrmsOverlays::hail(which, at); result->ok = result->swath.ok; result->utc = result->swath.utc; break;
+                case Kind::Flash: result->flash = MrmsOverlays::flash(which, lowest, at); result->ok = result->flash.ok; result->utc = result->flash.utc; break;
+                default: result->swath = MrmsOverlays::rotation(which, at); result->ok = result->swath.ok; result->utc = result->swath.utc; break;
             }
         },
-        [this, &host, result, mine] {
+        [this, &host, result, mine, at] {
             loading = false;
             if (mine != generation) {
                 return;
             }
-            switch (kind) {
-                case Kind::Lightning:
-                    have = result->lightning.ok;
-                    strikes = std::move(result->lightning.points);
-                    utc = result->lightning.utc;
-                    break;
-                case Kind::Chance:
-                    have = result->chance.ok;
-                    lines = std::move(result->chance.lines);
-                    chanceCells = std::move(result->chance.cells);
-                    break;
-                case Kind::Flash:
-                    have = result->flash.ok;
-                    utc = result->flash.utc;
-                    flash = std::move(result->flash);
-                    break;
-                default:
-                    have = result->swath.ok;
-                    utc = result->swath.utc;
-                    swath = std::move(result->swath);
-                    break;
+            if (at.isValid() && result->ok) {
+                frames[static_cast<long>(result->utc.toSecsSinceEpoch())] = result;
+                while (frames.size() > 60) {
+                    frames.erase(frames.begin());
+                }
+            }
+            if (at == wanted) {
+                show(*result);
+                if (at.isValid() && result->ok && static_cast<long>(at.toSecsSinceEpoch() - result->utc.toSecsSinceEpoch()) >= 120) {   // (a gap in the archive: the scan before it, remembered under the time wanted)
+                    frames[static_cast<long>(at.toSecsSinceEpoch())] = result;
+                }
+            } else {
+                again = true;
             }
             host.redraw();
+            if (again) {
+                refresh(host);
+            }
         });
 }
 
@@ -190,20 +266,44 @@ void MrmsOverlayLayer::paintSwath(QPainter& painter, MapHost& host) {
         const QImage filled = image.copy();
         const int edge = std::max(1, static_cast<int>(std::lround(ratio)));
         const bool halo = kind == Kind::Rotation;
-        const auto filledAt = [&] (int i, int j) { return i >= 0 && i < pixelWidth && j >= 0 && j < pixelHeight && qAlpha(reinterpret_cast<const QRgb *>(filled.constScanLine(j))[i]) != 0; };
+        // where the halo goes: within `edge` of a filled pixel (a square around each), found in two passes, along the rows then the columns (each a running count over a window),
+        // not by looking round every clear pixel of the screen
+        vector<unsigned char> nearShape;
+        if (halo) {
+            const size_t width = static_cast<size_t>(pixelWidth);
+            vector<unsigned char> across(width * static_cast<size_t>(pixelHeight), 0);
+            for (int j = 0; j < pixelHeight; j++) {
+                const auto * in = reinterpret_cast<const QRgb *>(filled.constScanLine(j));
+                auto * out = across.data() + static_cast<size_t>(j) * width;
+                int count = 0;
+                for (int i = 0; i < std::min(edge, pixelWidth); i++) {
+                    count += qAlpha(in[i]) != 0;
+                }
+                for (int i = 0; i < pixelWidth; i++) {
+                    if (i + edge < pixelWidth) count += qAlpha(in[i + edge]) != 0;
+                    if (i - edge - 1 >= 0) count -= qAlpha(in[i - edge - 1]) != 0;
+                    out[i] = count > 0;
+                }
+            }
+            nearShape.assign(across.size(), 0);
+            vector<int> counts(width, 0);
+            for (int j = 0; j < std::min(edge, pixelHeight); j++) {
+                for (size_t i = 0; i < width; i++) counts[i] += across[static_cast<size_t>(j) * width + i];
+            }
+            for (int j = 0; j < pixelHeight; j++) {
+                if (j + edge < pixelHeight) for (size_t i = 0; i < width; i++) counts[i] += across[static_cast<size_t>(j + edge) * width + i];
+                if (j - edge - 1 >= 0) for (size_t i = 0; i < width; i++) counts[i] -= across[static_cast<size_t>(j - edge - 1) * width + i];
+                auto * out = nearShape.data() + static_cast<size_t>(j) * width;
+                for (size_t i = 0; i < width; i++) out[i] = counts[i] > 0;
+            }
+        }
         for (int j = 0; j < pixelHeight; j++) {
             auto * out = reinterpret_cast<QRgb *>(image.scanLine(j));
             const auto * in = reinterpret_cast<const QRgb *>(filled.constScanLine(j));
             for (int i = 0; i < pixelWidth; i++) {
                 if (qAlpha(in[i]) == 0) {
                     if (halo) {   // a clear pixel next to a shape (within an edge): the halo
-                        bool near = false;
-                        for (int dy = -edge; dy <= edge && !near; dy++) {
-                            for (int dx = -edge; dx <= edge && !near; dx++) {
-                                near = (dx != 0 || dy != 0) && filledAt(i + dx, j + dy);
-                            }
-                        }
-                        if (near) {
+                        if (nearShape[static_cast<size_t>(j) * static_cast<size_t>(pixelWidth) + static_cast<size_t>(i)] != 0) {
                             out[i] = qPremultiply(qRgba(255, 255, 255, 235));
                         }
                     }
@@ -283,21 +383,15 @@ void MrmsOverlayLayer::paint(QPainter& painter, MapHost& host) {
     // the chance: the bands shaded (one path per band, so touching blocks do not double the shading), then the lines, each with a dark edge under it
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setPen(Qt::NoPen);
-    QPainterPath bands[4];
-    for (const auto& block : chanceCells) {
-        const int step = block.percent >= 70 ? 3 : block.percent >= 50 ? 2 : block.percent >= 30 ? 1 : 0;
-        const double h = block.size / 2.0;
-        const QPointF a = t(block.lat + h, block.lon - h), b = t(block.lat - h, block.lon + h);
-        if (b.x() < -520.0 || a.x() > 520.0 || b.y() < -270.0 || a.y() > bottom + 20.0) {
-            continue;
+    {   // (longitude, Mercator latitude) to window units: the map's transform is linear in both
+        painter.save();
+        painter.setTransform(QTransform{t.ax * t.zoom, 0.0, 0.0, t.ay * t.zoom, t.bx * t.zoom + t.xPos, t.by * t.zoom + t.yPos}, true);
+        for (int step = 0; step < 4; step++) {
+            QColor fill = chanceColors[step];
+            fill.setAlpha(step == 0 ? 60 : 90);
+            painter.fillPath(chanceBands[step], fill);
         }
-        bands[step].addRect(QRectF{a, b}.normalized().adjusted(-0.25 * perPixel, -0.25 * perPixel, 0.25 * perPixel, 0.25 * perPixel));
-    }
-    for (int step = 0; step < 4; step++) {
-        QColor fill = chanceColors[step];
-        fill.setAlpha(step == 0 ? 60 : 90);
-        bands[step].setFillRule(Qt::WindingFill);
-        painter.fillPath(bands[step].simplified(), fill);
+        painter.restore();
     }
     painter.setBrush(Qt::NoBrush);
     painter.setRenderHint(QPainter::Antialiasing, true);

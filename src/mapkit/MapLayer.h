@@ -89,6 +89,7 @@ public:
     // time: a layer with frames in time (radar scans, a forecast's hours) lists them, and shows the one the time bar asks for
     virtual bool forecast() const { return false; }              // its frames are the hours of a forecast: the first is "latest", the later ones are ahead
     virtual bool timeAware() const { return false; }
+    virtual bool followsTime() const { return false; }           // not on the time bar (no frames of its own) but shown at the bar's time: showTime and setAsOf reach it
     virtual vector<long> times() const { return {}; }
     virtual vector<long> readyTimes() const { return {}; }
     virtual bool tracksReady() const { return false; }                 // readyTimes() says which frames are drawn (the time bar marks a time only when every such layer that has it is ready)       // the frames already drawn / read (the time bar marks them), seconds since 1970            // seconds since 1970, ascending: the frames that can be shown now
