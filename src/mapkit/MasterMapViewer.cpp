@@ -294,6 +294,10 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     auto * map = mapView->map();
     map->dataLayer = [] (QPainter& painter) { painter.fillRect(QRectF{-1.0e6, -1.0e6, 2.0e6, 2.0e6}, QColor{16, 26, 42}); };
     map->topLayer = [this] (QPainter& painter) { paintMap(painter); paintLegend(painter); paintStamp(painter); paintCredit(painter); };
+    // shown through the GPU (Settings): a pan or zoom moves the picture there; where OpenGL cannot be started, drawn as before
+    if (Utility::readPref("MM_GPU", "false") == "true" && !map->useOpenGL(true)) {
+        std::fprintf(stderr, "master map: OpenGL could not be started, drawn without it\n");
+    }
     mapView->onPointer = [this] (const QPointF& at) {
         showHover(at);
         const auto [lat, lon] = mapView->toLatLon(at);

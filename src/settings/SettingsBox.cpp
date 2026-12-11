@@ -60,6 +60,7 @@ SettingsBox::SettingsBox(Window * parent)
     configs.push_back(std::make_unique<Switch>(parent, "Remember last GOES image", "REMEMBER_GOES", false));
     configs.push_back(std::make_unique<Switch>(parent, "Remember last Radar Mosaic image", "REMEMBER_MOSAIC", false));
     configs.push_back(std::make_unique<Switch>(parent, "Tiled Windows", "TILED_WINDOWS", false));
+    configs.push_back(std::make_unique<Switch>(parent, "Master Map shown through the GPU (OpenGL: smooth pan and zoom; off: as before; for a map opened after)", "MM_GPU", false));
     configs.push_back(std::make_unique<Switch>(parent, "Model charts in the model guidance site's color bands (where it has them)", "MAG_COLORS", true));
     configs.push_back(std::make_unique<Switch>(parent, "Join the line breaks inside the paragraphs of text products (forecast discussions and the like) so they wrap to the window", "TEXT_REFLOW", true));
 

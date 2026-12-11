@@ -22,7 +22,7 @@ from subprocess import Popen, PIPE
 from typing import Tuple, List
 
 # positioning
-proHeader: str = """QT += core gui network widgets
+proHeader: str = """QT += core gui network widgets opengl openglwidgets
 CONFIG += c++2a
 DEFINES += QT_DEPRECATED_WARNINGS
 INCLUDEPATH += src

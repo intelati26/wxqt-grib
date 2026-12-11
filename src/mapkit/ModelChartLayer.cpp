@@ -754,7 +754,7 @@ void ModelChartLayer::paint(QPainter& painter, MapHost& host) {
     painter.drawImage(QRectF{QPointF{snap(drawn.left()) - px, snap(drawn.top())}, QPointF{snap(drawn.right()) + px, snap(drawn.bottom())}}, shownImage->image);   // (a pixel wider each side: the smoothed edge of the picture is not a dark line where the world goes round)
     painter.restore();
     // the moving wind: on the screen only (not in an export or the globe's picture), once (not for each copy of the world), under the barbs and the lines
-    if (particlesOn && painter.device() == static_cast<QPaintDevice *>(host.view().map()) && host.view().worldCopyNow() == 0 && host.viewIsShown()) {
+    if (particlesOn && host.view().map()->paintsOn(painter.device()) && host.view().worldCopyNow() == 0 && host.viewIsShown()) {
         particleHost = &host;
         if (!particleTimer.isActive()) {
             particleTimer.start();

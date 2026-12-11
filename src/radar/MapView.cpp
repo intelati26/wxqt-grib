@@ -190,6 +190,7 @@ void MapView::zoomBy(double factor) {
     state.xPos = u - (u - state.xPos) * change;
     state.yPos = v - (v - state.yPos) * change;
     widget->mapTextObject.add();
+    widget->markViewMoved();
     widget->update();
 }
 
@@ -200,6 +201,7 @@ void MapView::panBy(double dx, double dy) {
     state.xPos += dx * perPixel;
     state.yPos += dy * perPixel;
     widget->mapTextObject.add();
+    widget->markViewMoved();
     widget->update();
 }
 

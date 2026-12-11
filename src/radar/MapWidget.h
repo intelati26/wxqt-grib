@@ -38,6 +38,8 @@ using std::vector;
 // The map every map screen is built on: the state, county and highway lines, cities, the location dot and the overlays (warnings, watches
 // and discussions, outlooks, fronts, observations), panned and zoomed by its owner. The owner paints what it shows on it with `dataLayer`
 // (under the lines, in map coordinates) and `topLayer` (over everything, in window units).
+class MapGlSurface;
+
 class MapWidget : public QWidget {
 public:
     // owner callbacks: zoom by a factor (wheel, pinch, click) and pan by pixels (drag); the numbers 0 / 1 / true are the pane and the
@@ -64,11 +66,25 @@ public:
     MapDraw mapDraw;
     function<void(QPainter&)> dataLayer;
     function<void(QPainter&)> topLayer;
+    // Shown through the GPU (OpenGL): the map is drawn as before, on the processor, into a picture, and a surface of its own laid over the widget shows that picture. A pan or zoom
+    // only moves and scales the picture on the GPU (no drawing); the map is drawn again a few times a second while the view moves and once when it stops, and at once for any
+    // other change. At rest it is the same picture as without. false: OpenGL could not be started here (the widget paints itself as before). Off again: as before.
+    bool useOpenGL(bool on);
+    bool usesOpenGL() const { return gl != nullptr; }
+    // paint again: with the GPU surface, the surface (the widget under it is not painted while covered, so Qt's own update of it would not reach the map). Everything that asks
+    // for the map to be painted asks this (a MapWidget's update), not QWidget's
+    void update();
+    void markViewMoved() { viewMoved = true; }          // (the owner's pan and zoom: the next painting may only move the picture)
+    bool takeViewMoved() { const bool was = viewMoved; viewMoved = false; return was; }
+    bool paintsOn(const QPaintDevice * device) const { return device == this || (device != nullptr && device == drawingOn); }   // the painter is making the map on the screen, not a picture of it (an export)
+    void paintAll(QPainter& painter, const QRect& area);   // the map, onto `painter`
+    const QPaintDevice * drawingOn{nullptr};            // the picture the GPU surface is having drawn (paintsOn)
     // when set, a plain click goes to it first (the point in widget pixels); true means it was used, and the click does not zoom
     function<bool(const QPointF&)> clickHandler;
 
 protected:
     void paintEvent(QPaintEvent *) override;
+    void resizeEvent(QResizeEvent *) override;
     bool event(QEvent *) override;
     bool gestureEvent(QGestureEvent *);
     void wheelEvent(QWheelEvent *) override;
@@ -106,6 +122,8 @@ private:
     int currentStepScaleFactor{};
     int scaleFactor{};
     Window * parent;
+    MapGlSurface * gl{nullptr};
+    bool viewMoved{false};
 };
 
 #endif  // MAPWIDGET_H

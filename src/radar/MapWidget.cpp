@@ -12,6 +12,10 @@
 #include <QApplication>
 #include <QMenu>
 #include <QPainter>
+#include <QElapsedTimer>
+#include <QOffscreenSurface>
+#include <QOpenGLContext>
+#include <QOpenGLWidget>
 #include <QTimer>
 #include <memory>
 #include "objects/Color.h"
@@ -164,8 +168,132 @@ void MapWidget::mouseReleaseEvent([[maybe_unused]] QMouseEvent * event) {
     }
 }
 
+// The GPU surface of a map: the map drawn on the processor into a picture (the widget's own painting, unchanged), shown here; while the view moves the picture is moved and
+// scaled to it (window units are pixels * 1000 / width, from -500 and -250; a point of the map is at units * zoom + position), and the map is drawn again at most every 150 ms,
+// and 120 ms after the last move.
+class MapGlSurface : public QOpenGLWidget {
+public:
+    explicit MapGlSurface(MapWidget * owner) : QOpenGLWidget{owner}, owner{owner} {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        settle.setSingleShot(true);
+        settle.setInterval(120);
+        QObject::connect(&settle, &QTimer::timeout, this, [this] { stale = true; update(); });
+    }
+    void contentChanged() { stale = true; update(); }
+
+protected:
+    void paintGL() override {
+        const qreal ratio = devicePixelRatioF();
+        const bool moved = owner->takeViewMoved();
+        const auto& state = owner->mapState;
+        if (picture.isNull() || stale || !moved || picture.size() != size() * ratio || sinceDrawn.elapsed() > 150) {
+            QImage made{size() * ratio, QImage::Format_ARGB32_Premultiplied};
+            made.setDevicePixelRatio(ratio);
+            {
+                QPainter painter{&made};
+                owner->drawingOn = &made;
+                owner->paintAll(painter, rect());
+                owner->drawingOn = nullptr;
+            }
+            picture = std::move(made);
+            zoom0 = state.zoom;
+            x0 = state.xPos;
+            y0 = state.yPos;
+            stale = false;
+            sinceDrawn.restart();
+        }
+        if (moved) {
+            settle.start();
+        }
+        QPainter painter{this};
+        const double k = width() / 1000.0;   // pixels per window unit
+        const double scale = state.zoom / zoom0;
+        const double dx = k * (state.xPos + 500.0 - scale * (x0 + 500.0)), dy = k * (state.yPos + 250.0 - scale * (y0 + 250.0));
+        if (scale != 1.0 || dx != 0.0 || dy != 0.0) {
+            painter.fillRect(rect(), picture.pixelColor(0, 0));   // (what the picture does not reach yet: the map's ground)
+        }
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, scale != 1.0);
+        painter.setTransform(QTransform{scale, 0.0, 0.0, scale, dx, dy});
+        painter.drawImage(QPointF{0.0, 0.0}, picture);
+    }
+
+private:
+    MapWidget * owner;
+    QImage picture;
+    double zoom0{1.0}, x0{0.0}, y0{0.0};   // the view the picture was drawn for
+    bool stale{true};
+    QElapsedTimer sinceDrawn;
+    QTimer settle;
+};
+
+namespace {
+    bool openGLWorks() {   // a context can be made and used here (a computer or a remote session without OpenGL: the widget paints as before)
+        static const bool works = [] {
+            const auto platform = QGuiApplication::platformName();   // (the platforms with no OpenGL widgets: a test run's offscreen screen, VNC, the bare framebuffer)
+            if (platform == "offscreen" || platform == "minimal" || platform == "vnc" || platform == "linuxfb") {
+                return false;
+            }
+            QOpenGLContext context;
+            QOffscreenSurface surface;
+            surface.create();
+            if (!context.create() || !surface.isValid() || !context.makeCurrent(&surface)) {
+                return false;
+            }
+            context.doneCurrent();
+            return true;
+        }();
+        return works;
+    }
+}
+
+bool MapWidget::useOpenGL(bool on) {
+    if (on == (gl != nullptr)) {
+        return true;
+    }
+    if (!on) {
+        delete gl;
+        gl = nullptr;
+        update();
+        return true;
+    }
+    if (!openGLWorks()) {
+        return false;
+    }
+    gl = new MapGlSurface{this};
+    gl->setGeometry(rect());
+    gl->show();
+    return true;
+}
+
+void MapWidget::resizeEvent(QResizeEvent * event) {
+    QWidget::resizeEvent(event);
+    if (gl != nullptr) {
+        gl->setGeometry(rect());
+    }
+}
+
+void MapWidget::update() {
+    if (gl == nullptr) {
+        QWidget::update();
+    } else if (viewMoved) {
+        gl->update();
+    } else {
+        gl->contentChanged();
+    }
+}
+
 void MapWidget::paintEvent(QPaintEvent * event) {
+    if (gl != nullptr) {   // the GPU surface over the widget shows the map
+        gl->contentChanged();
+        return;
+    }
     QPainter painter{this};
+    paintAll(painter, event->rect());
+}
+
+void MapWidget::paintAll(QPainter& painter, const QRect& area) {
+    QPaintEvent areaEvent{area};
+    QPaintEvent * event = &areaEvent;
     mapDraw.initSurface(&painter, event);
     if (dataLayer) {
         painter.save();
