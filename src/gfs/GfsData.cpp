@@ -586,6 +586,93 @@ namespace {
 }
 
 namespace {
+    // A field's values as they are kept on disk: in bands, each band's floats split into their four bytes (all the first bytes, then the second...), which zlib packs far better than the
+    // floats as they are, at its fastest level, the bands on threads of their own. An HRRR field of 8 MB: 60 ms on one thread and 4.8 MB, where zlib 6 of the plain floats was 200-330 ms and
+    // 6.1 MB (the time a field just downloaded waited to be drawn). An entry kept the old way (qCompress of the plain floats) is still read.
+    constexpr char packedTag[4] = {'S', 'H', 'Z', '1'};
+
+    void inBands(int bands, const std::function<void(int)>& job) {
+        std::vector<std::thread> running;
+        for (int b = 1; b < bands; b++) {
+            running.emplace_back(job, b);
+        }
+        job(0);
+        for (auto& thread : running) {
+            thread.join();
+        }
+    }
+
+    QByteArray packValues(const std::vector<float>& values) {
+        const auto cells = static_cast<uint32_t>(values.size());
+        const int bands = cells >= (1u << 18) ? 8 : 1;   // (a small grid: one band, no threads)
+        const uint32_t per = (cells + static_cast<uint32_t>(bands) - 1) / static_cast<uint32_t>(bands);
+        std::vector<QByteArray> packed(static_cast<size_t>(bands));
+        inBands(bands, [&] (int b) {
+            const uint32_t from = std::min(cells, static_cast<uint32_t>(b) * per), to = std::min(cells, from + per), n = to - from;
+            QByteArray split(static_cast<qsizetype>(n) * 4, Qt::Uninitialized);
+            const auto * in = reinterpret_cast<const unsigned char *>(values.data() + from);
+            auto * out = reinterpret_cast<unsigned char *>(split.data());
+            for (uint32_t i = 0; i < n; i++) {
+                for (int k = 0; k < 4; k++) {
+                    out[static_cast<size_t>(k) * n + i] = in[static_cast<size_t>(i) * 4 + static_cast<size_t>(k)];
+                }
+            }
+            packed[static_cast<size_t>(b)] = qCompress(split, 1);
+        });
+        QByteArray all(packedTag, 4);
+        const auto word = [&all] (uint32_t v) { all.append(reinterpret_cast<const char *>(&v), 4); };
+        word(static_cast<uint32_t>(bands));
+        word(cells);
+        for (const auto& band : packed) {
+            word(static_cast<uint32_t>(band.size()));
+            all += band;
+        }
+        return all;
+    }
+
+    // the plain floats back (either way of keeping them); empty: the entry is damaged
+    QByteArray unpackValues(const QByteArray& bytes) {
+        if (!bytes.startsWith(QByteArray(packedTag, 4))) {
+            return qUncompress(bytes);
+        }
+        const auto word = [&bytes] (qsizetype at) { uint32_t v = 0; if (at + 4 <= bytes.size()) std::memcpy(&v, bytes.constData() + at, 4); return v; };
+        const uint32_t bands = word(4), cells = word(8);
+        if (bands == 0 || bands > 64) {
+            return {};
+        }
+        const uint32_t per = (cells + bands - 1) / bands;
+        std::vector<std::pair<qsizetype, qsizetype>> where;   // each band's start and size in bytes
+        qsizetype at = 12;
+        for (uint32_t b = 0; b < bands; b++) {
+            const auto size = static_cast<qsizetype>(word(at));
+            if (at + 4 + size > bytes.size()) {
+                return {};
+            }
+            where.emplace_back(at + 4, size);
+            at += 4 + size;
+        }
+        QByteArray out(static_cast<qsizetype>(cells) * 4, Qt::Uninitialized);
+        std::atomic<bool> bad{false};
+        inBands(static_cast<int>(bands), [&] (int b) {
+            const uint32_t from = std::min(cells, static_cast<uint32_t>(b) * per), to = std::min(cells, from + per), n = to - from;
+            const auto split = qUncompress(reinterpret_cast<const uchar *>(bytes.constData() + where[static_cast<size_t>(b)].first), where[static_cast<size_t>(b)].second);
+            if (split.size() != static_cast<qsizetype>(n) * 4) {
+                bad = true;
+                return;
+            }
+            const auto * in = reinterpret_cast<const unsigned char *>(split.constData());
+            auto * dst = reinterpret_cast<unsigned char *>(out.data()) + static_cast<size_t>(from) * 4;
+            for (uint32_t i = 0; i < n; i++) {
+                for (int k = 0; k < 4; k++) {
+                    dst[static_cast<size_t>(i) * 4 + static_cast<size_t>(k)] = in[static_cast<size_t>(k) * n + i];
+                }
+            }
+        });
+        return bad ? QByteArray{} : out;
+    }
+}
+
+namespace {
     // set on the threads of the first pass of loadFields: a field is read only when it is kept on disk (one() and oneWhole() stop where they would go to the network)
     thread_local bool keptOnly = false;
     constexpr const char * notKept = "(not kept)";
@@ -642,7 +729,7 @@ bool GfsData::one(const Run& run, int hour, const std::string& file, const std::
             std::memcpy(&g.lon0, all.constData() + 8, 8);
             std::memcpy(&g.lat0, all.constData() + 16, 8);
             std::memcpy(&g.step, all.constData() + 24, 8);
-            const auto floats = qUncompress(all.mid(header));
+            const auto floats = unpackValues(all.mid(header));
             if (g.columns > 0 && g.rows > 0 && floats.size() == static_cast<qsizetype>(g.columns) * g.rows * 4) {
                 g.values.resize(static_cast<size_t>(g.columns) * static_cast<size_t>(g.rows));
                 std::memcpy(g.values.data(), floats.constData(), static_cast<size_t>(floats.size()));
@@ -656,7 +743,11 @@ bool GfsData::one(const Run& run, int hour, const std::string& file, const std::
         return false;
     }
     const auto url = fileUrl(run, hour, file);
+    auto tlap = std::chrono::steady_clock::now();
+    std::string tlog;
+    const auto tmark = [&] (const char * what) { const auto now = std::chrono::steady_clock::now(); tlog += std::string{" "} + what + " " + std::to_string(static_cast<int>(std::chrono::duration<double, std::milli>(now - tlap).count())); tlap = now; };
     const auto slice = config.bytes(url, record->start, record->end);
+    tmark("download");
     if (slice.size() < 100 || !slice.startsWith("GRIB")) {
         error = "could not download " + want.variable + " " + want.level;
         return false;
@@ -694,11 +785,13 @@ bool GfsData::one(const Run& run, int hour, const std::string& file, const std::
         cleanup();
         return false;
     }
+    tmark("gdal");
     GfsGrid::Grid g;
     int bands = 0;
     std::vector<float> all;
     const bool read = GdalRaster::readEnvi(rawPath, hdrPath, g, bands, all, error);
     cleanup();
+    tmark("read");
     if (!read) {
         return false;
     }
@@ -740,12 +833,15 @@ bool GfsData::one(const Run& run, int hour, const std::string& file, const std::
     std::memcpy(store.data() + 24, &g.step, 8);
     std::memcpy(store.data() + 32, &record->start, 8);
     std::memcpy(store.data() + 40, &record->end, 8);
-    store += qCompress(QByteArray::fromRawData(reinterpret_cast<const char *>(g.values.data()), static_cast<qsizetype>(g.values.size() * 4)), 6);
+    store += packValues(g.values);
+    tmark("compress");
     QSaveFile keep{cachePath};
     if (keep.open(QIODevice::WriteOnly)) {
         keep.write(store);
         keep.commit();
     }
+    tmark("write");
+    if (qEnvironmentVariableIsSet("WXQT_TIMING")) std::fprintf(stderr, "field %s:%s (%d bytes)\n", want.variable.c_str(), tlog.c_str(), static_cast<int>(slice.size()));
     out = std::move(g);
     return true;
 }
@@ -919,7 +1015,7 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
                 std::memcpy(&g.lon0, all.constData() + 8, 8);
                 std::memcpy(&g.lat0, all.constData() + 16, 8);
                 std::memcpy(&g.step, all.constData() + 24, 8);
-                const auto floats = qUncompress(all.mid(header));
+                const auto floats = unpackValues(all.mid(header));
                 if (g.columns > 0 && g.rows > 0 && floats.size() == static_cast<qsizetype>(g.columns) * g.rows * 4) {
                     g.values.resize(static_cast<size_t>(g.columns) * static_cast<size_t>(g.rows));
                     std::memcpy(g.values.data(), floats.constData(), static_cast<size_t>(floats.size()));
@@ -1072,7 +1168,7 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
         std::memcpy(store.data() + 8, &g.lon0, 8);
         std::memcpy(store.data() + 16, &g.lat0, 8);
         std::memcpy(store.data() + 24, &g.step, 8);
-        store += qCompress(QByteArray::fromRawData(reinterpret_cast<const char *>(g.values.data()), static_cast<qsizetype>(g.values.size() * 4)), 6);
+        store += packValues(g.values);
         QSaveFile keep{cachePath};
         if (keep.open(QIODevice::WriteOnly)) {
             keep.write(store);
@@ -1234,7 +1330,7 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
         std::memcpy(store.data() + 8, &g.lon0, 8);
         std::memcpy(store.data() + 16, &g.lat0, 8);
         std::memcpy(store.data() + 24, &g.step, 8);
-        store += qCompress(QByteArray::fromRawData(reinterpret_cast<const char *>(g.values.data()), static_cast<qsizetype>(g.values.size() * 4)), 6);
+        store += packValues(g.values);
         QSaveFile keep{cachePath};
         if (keep.open(QIODevice::WriteOnly)) {
             keep.write(store);
@@ -1259,7 +1355,7 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
             std::memcpy(store.data() + 8, &g.lon0, 8);
             std::memcpy(store.data() + 16, &g.lat0, 8);
             std::memcpy(store.data() + 24, &g.step, 8);
-            store += qCompress(QByteArray::fromRawData(reinterpret_cast<const char *>(g.values.data()), static_cast<qsizetype>(g.values.size() * 4)), 6);
+            store += packValues(g.values);
             QSaveFile keep{cachePath};
             if (keep.open(QIODevice::WriteOnly)) {
                 keep.write(store);
@@ -1292,7 +1388,7 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
         std::memcpy(store.data() + 8, &g.lon0, 8);
         std::memcpy(store.data() + 16, &g.lat0, 8);
         std::memcpy(store.data() + 24, &g.step, 8);
-        store += qCompress(QByteArray::fromRawData(reinterpret_cast<const char *>(g.values.data()), static_cast<qsizetype>(g.values.size() * 4)), 6);
+        store += packValues(g.values);
         QSaveFile keep{cachePath};
         if (keep.open(QIODevice::WriteOnly)) {
             keep.write(store);
@@ -1490,7 +1586,7 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
     std::memcpy(store.data() + 8, &g.lon0, 8);
     std::memcpy(store.data() + 16, &g.lat0, 8);
     std::memcpy(store.data() + 24, &g.step, 8);
-    store += qCompress(QByteArray::fromRawData(reinterpret_cast<const char *>(g.values.data()), static_cast<qsizetype>(g.values.size() * 4)), 6);
+    store += packValues(g.values);
     QSaveFile keep{cachePath};
     if (keep.open(QIODevice::WriteOnly)) {
         keep.write(store);
@@ -1908,7 +2004,7 @@ namespace {
         std::memcpy(&g.lon0, all.constData() + 8, 8);
         std::memcpy(&g.lat0, all.constData() + 16, 8);
         std::memcpy(&g.step, all.constData() + 24, 8);
-        const auto floats = qUncompress(all.mid(header));
+        const auto floats = unpackValues(all.mid(header));
         if (g.columns <= 0 || g.rows <= 0 || floats.size() != static_cast<qsizetype>(g.columns) * g.rows * 4) {
             return false;
         }
@@ -1925,7 +2021,7 @@ namespace {
         std::memcpy(store.data() + 8, &g.lon0, 8);
         std::memcpy(store.data() + 16, &g.lat0, 8);
         std::memcpy(store.data() + 24, &g.step, 8);
-        store += qCompress(QByteArray::fromRawData(reinterpret_cast<const char *>(g.values.data()), static_cast<qsizetype>(g.values.size() * 4)), 6);
+        store += packValues(g.values);
         QSaveFile keep{path};
         if (keep.open(QIODevice::WriteOnly)) {
             keep.write(store);
