@@ -2162,7 +2162,7 @@ source cycleHours=1 lagHours=2 probeHour=0 probeFile=2dfld.3km cyclesToTry=8 max
 2026101118 f120 cref||m001 file=2dfld.3km url=https://noaa-rrfs-ops-pds.s3.amazonaws.com/rrfs.20261011/18/rrfs.t18z.2dfld.3km.f120.conus.grib2 candidates=https://noaa-rrfs-ops-pds.s3.amazonaws.com/rrfs.20261011/18/rrfs.t18z.2dfld.3km.f120.conus.grib2 https://noaa-rrfs-ops-pds.s3.us-east-1.amazonaws.com/rrfs.20261011/18/rrfs.t18z.2dfld.3km.f120.conus.grib2 
 2026101118 f120 cref||.zgroup file=2dfld.3km url=https://noaa-rrfs-ops-pds.s3.amazonaws.com/rrfs.20261011/18/rrfs.t18z.2dfld.3km.f120.conus.grib2 candidates=https://noaa-rrfs-ops-pds.s3.amazonaws.com/rrfs.20261011/18/rrfs.t18z.2dfld.3km.f120.conus.grib2 https://noaa-rrfs-ops-pds.s3.us-east-1.amazonaws.com/rrfs.20261011/18/rrfs.t18z.2dfld.3km.f120.conus.grib2 
 == GEPS
-label=ECCC GEPS 21 member ensemble, 0.5 degree source.id=GEPS source.label=ECCC GEPS 21 member ensemble, 0.5 degree
+label=Canadian ECCC GEPS 21 member ensemble, 0.5 degree source.id=GEPS source.label=Canadian ECCC GEPS 21 member ensemble, 0.5 degree
 sectors=0 hourlyRuns=0 cycleStep=12 overlays=1 recipeList=1 onMissing=0 preloadHours=24 storm=0
 members=c00,p01,p02,p03,p04,p05,p06,p07,p08,p09,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19,p20, label=Member {n} choices=mean pool= chances=rain_over,rain_under,temp_under,temp_over,wind_over,mslp_under,mslp_over, forecast=any precip=total 0-*
 hours=0-192/3,198-384/6,

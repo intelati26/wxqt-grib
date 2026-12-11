@@ -583,7 +583,7 @@ clone_skip = precip_p01, precip_p03, 1000_500_thick, 1000_850_thick, 850_700_thi
 # 6 hours to 48 hours, from Environment and Climate Change Canada's Datamart. A file for each field and hour (3 to 4 MB); only the last day or two are kept there.
 id = HRDPS
 alternate = RRFS-NA | NOAA's 3 km North America model, from NOAA's AWS bucket (a different model)
-label = ECCC HRDPS 2.5 km (Canada)
+label = Canadian ECCC HRDPS 2.5 km (Canada and the northern US)
 kind = whole
 url = {@msc-datamart}/{date}/WXO-DD/model_hrdps/continental/2.5km/{cycle}/{hour3}/{date}T{cycle}Z_MSC_HRDPS_{file}_RLatLon0.0225_PT{hour3}H.grib2
 file = when level~"^[0-9]+ mb$" => {variable}_ISBL_{mb4}
@@ -1028,7 +1028,7 @@ clone_pieces = false
 id = GDPS
 alternate = GFS | NOAA's global model, from NOAA's AWS bucket (a different model)
 group = Global
-label = CMC GDPS global 15 km (via Open-Meteo)
+label = Canadian CMC GDPS global 15 km (via Open-Meteo)
 source_label = CMC GDPS global 15 km, data by Open-Meteo.com
 kind = om
 om_grid = regular
@@ -1310,7 +1310,7 @@ chance_fields = rain_over, rain_under, temp_under, temp_over, wind_over, mslp_un
 member_forecast = any
 member_precip = total 0-*
 alternate = GEFS | NOAA's ensemble, from NOAA's AWS bucket (a different model)
-label = ECCC GEPS 21 member ensemble, 0.5 degree
+label = Canadian ECCC GEPS 21 member ensemble, 0.5 degree
 kind = whole
 url = {@msc-datamart}/{date}/WXO-DD/ensemble/geps/grib2/raw/{cycle}/{hour3}/CMC_geps-raw_{file}_latlon0p5x0p5_{date}{cycle}_P{hour3}_allmbrs.grib2
 file = when level~"^[0-9]+ mb$" => {variable}_ISBL_{mb4}
