@@ -18,6 +18,8 @@
 #include <QOpenGLWidget>
 #include <QTimer>
 #include <memory>
+#include <cmath>
+#include <cstdio>
 #include "objects/Color.h"
 #include "objects/FutureVoid.h"
 #include "objects/PolygonWarning.h"
@@ -177,16 +179,43 @@ public:
         setAttribute(Qt::WA_TransparentForMouseEvents);
         settle.setSingleShot(true);
         settle.setInterval(120);
+        ticker.setInterval(33);
+        QObject::connect(&ticker, &QTimer::timeout, this, [this] {
+            if (window() != nullptr && window()->isVisible() && !window()->isMinimized()) {
+                update();
+            }
+        });
         QObject::connect(&settle, &QTimer::timeout, this, [this] { stale = true; update(); });
     }
     void contentChanged() { stale = true; update(); }
+    void setWind(std::shared_ptr<const GpuParticles::Wind> next) {
+        windGiven = next != nullptr;
+        if (particles.started() || !windGiven) {
+            makeCurrent();
+            particles.setWind(next);
+            if (!windGiven) {
+                particles.stop();
+            }
+            doneCurrent();
+        }
+        pendingWind = std::move(next);
+        if (windGiven) {
+            ticker.start();
+        } else {
+            ticker.stop();
+        }
+        update();
+    }
 
 protected:
+    void initializeGL() override {   // (the particles' GL objects let go while their context is still there)
+        QObject::connect(context(), &QOpenGLContext::aboutToBeDestroyed, this, [this] { makeCurrent(); particles.stop(); doneCurrent(); });
+    }
     void paintGL() override {
         const qreal ratio = devicePixelRatioF();
         const bool moved = owner->takeViewMoved();
         const auto& state = owner->mapState;
-        if (picture.isNull() || stale || !moved || picture.size() != size() * ratio || sinceDrawn.elapsed() > 150) {
+        if (picture.isNull() || stale || picture.size() != size() * ratio || (moved && sinceDrawn.elapsed() > 150)) {
             QImage made{size() * ratio, QImage::Format_ARGB32_Premultiplied};
             made.setDevicePixelRatio(ratio);
             {
@@ -215,10 +244,60 @@ protected:
         painter.setRenderHint(QPainter::SmoothPixmapTransform, scale != 1.0);
         painter.setTransform(QTransform{scale, 0.0, 0.0, scale, dx, dy});
         painter.drawImage(QPointF{0.0, 0.0}, picture);
+        if (windGiven && !owner->gpuParticlesBroken && owner->pixelToLatLon) {
+            painter.beginNativePainting();
+            moveParticles(ratio);
+            painter.endNativePainting();
+        }
     }
 
 private:
+    // the particles one frame on, and over the map: the view as it is now (a pixel's longitude and Mercator latitude, from two corners: a Mercator map is linear in both), and how
+    // far the view has moved since the last frame (as the picture's own move)
+    void moveParticles(qreal ratio) {
+        if (!particles.started()) {
+            if (!particles.start(context())) {
+                owner->gpuParticlesBroken = true;   // (the owner's processor particles take over at its next painting)
+                std::fprintf(stderr, "map: wind particles on the processor (the GPU could not do them)\n");
+                owner->update();
+                return;
+            }
+            particles.setWind(pendingWind);
+        }
+        const auto& state = owner->mapState;
+        GpuParticles::View view;
+        view.width = width();
+        view.height = height();
+        view.ratio = ratio;
+        const auto a = owner->pixelToLatLon(QPointF{0.0, 0.0}), b = owner->pixelToLatLon(QPointF{static_cast<double>(width()), static_cast<double>(height())});
+        const auto mercator = [] (double lat) { return 180.0 / M_PI * std::log(std::tan(M_PI / 4.0 + std::clamp(lat, -89.0, 89.0) * M_PI / 360.0)); };
+        view.lonPerPixel = (b.second - a.second) / std::max(1, width());
+        view.lonAtZero = a.second;
+        view.mercPerPixel = (mercator(b.first) - mercator(a.first)) / std::max(1, height());
+        view.mercAtZero = mercator(a.first);
+        const bool moved = state.zoom != lastZoom || state.xPos != lastX || state.yPos != lastY || width() != lastWidth || height() != lastHeight;
+        const double k = width() / 1000.0;
+        const double scale = lastZoom > 0.0 ? state.zoom / lastZoom : 1.0;
+        const double dx = k * (state.xPos + 500.0 - scale * (lastX + 500.0)), dy = k * (state.yPos + 250.0 - scale * (lastY + 250.0));
+        particles.step(view, moved && width() == lastWidth && height() == lastHeight, scale, dx, dy);
+        if (moved && (width() != lastWidth || height() != lastHeight)) {
+            particles.restart();
+        }
+        lastZoom = state.zoom;
+        lastX = state.xPos;
+        lastY = state.yPos;
+        lastWidth = width();
+        lastHeight = height();
+        particles.paint(defaultFramebufferObject(), view);
+    }
+
     MapWidget * owner;
+    GpuParticles particles;
+    std::shared_ptr<const GpuParticles::Wind> pendingWind;
+    bool windGiven{false};
+    QTimer ticker;   // the particles' frames (the map's picture stays as it is)
+    double lastZoom{0.0}, lastX{0.0}, lastY{0.0};
+    int lastWidth{0}, lastHeight{0};
     QImage picture;
     double zoom0{1.0}, x0{0.0}, y0{0.0};   // the view the picture was drawn for
     bool stale{true};
@@ -243,6 +322,12 @@ namespace {
             return true;
         }();
         return works;
+    }
+}
+
+void MapWidget::setGpuWind(std::shared_ptr<const GpuParticles::Wind> wind) {
+    if (gl != nullptr) {
+        gl->setWind(std::move(wind));
     }
 }
 

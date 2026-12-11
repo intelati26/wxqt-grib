@@ -754,7 +754,28 @@ void ModelChartLayer::paint(QPainter& painter, MapHost& host) {
     painter.drawImage(QRectF{QPointF{snap(drawn.left()) - px, snap(drawn.top())}, QPointF{snap(drawn.right()) + px, snap(drawn.bottom())}}, shownImage->image);   // (a pixel wider each side: the smoothed edge of the picture is not a dark line where the world goes round)
     painter.restore();
     // the moving wind: on the screen only (not in an export or the globe's picture), once (not for each copy of the world), under the barbs and the lines
-    if (particlesOn && host.view().map()->paintsOn(painter.device()) && host.view().worldCopyNow() == 0 && host.viewIsShown()) {
+    auto * map = host.view().map();
+    if (particlesOn && map->usesOpenGL() && !map->gpuParticlesFailed()) {   // the GPU surface moves them: it is given the wind of the hour on view (the processor's are not run)
+        if (map->paintsOn(painter.device()) && host.viewIsShown() && (shownImage.get() != gpuWindFrame || shownImage->key != gpuWindKey)) {
+            gpuWindFrame = shownImage.get();
+            gpuWindKey = shownImage->key;
+            std::shared_ptr<GpuParticles::Wind> wind;
+            if (!shownImage->probe.windU.empty() && !shownImage->probe.windV.empty()) {
+                const auto& u = shownImage->probe.windU;
+                wind = std::make_shared<GpuParticles::Wind>();
+                wind->columns = u.columns;
+                wind->rows = u.rows;
+                wind->lon0 = u.lon0;
+                wind->lat0 = u.lat0;
+                wind->step = u.step;
+                wind->u = u.values;
+                wind->v = shownImage->probe.windV.values;
+            }
+            gpuMap = map;
+            map->setGpuWind(wind);
+        }
+        particleTimer.stop();
+    } else if (particlesOn && map->paintsOn(painter.device()) && host.view().worldCopyNow() == 0 && host.viewIsShown()) {
         particleHost = &host;
         if (!particleTimer.isActive()) {
             particleTimer.start();
@@ -939,6 +960,12 @@ std::shared_ptr<ModelChartLayer::Rendered> ModelChartLayer::windShown() const {
 void ModelChartLayer::stopParticles() {
     particleTimer.stop();
     particles.reset();
+    if (gpuMap != nullptr) {
+        gpuMap->setGpuWind(nullptr);
+        gpuMap = nullptr;
+    }
+    gpuWindFrame = nullptr;
+    gpuWindKey.clear();
 }
 
 // the wind (m/s) of the chart on view at a place; false where the chart has none (no barbs on this chart, outside its box, the picture not drawn yet)

@@ -24,6 +24,7 @@ MapView::MapView(Window * parent, int side) {
     widget->mapDraw.initGeom();
     widget->setMouseTracking(true);
     widget->installEventFilter(this);
+    widget->pixelToLatLon = [this] (const QPointF& pixels) { return toLatLonRaw(pixels); };   // (the GPU surface's particles: where a pixel is)
     setParent(widget);
 }
 

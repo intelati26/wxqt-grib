@@ -166,6 +166,9 @@ private:
     WindParticles particles;
     QTimer particleTimer;
     MapHost * particleHost{nullptr};
+    MapWidget * gpuMap{nullptr};               // the map whose GPU surface moves them (given the wind of each hour shown)
+    const void * gpuWindFrame{nullptr};
+    string gpuWindKey;
     std::shared_ptr<Rendered> windShown() const;   // the picture on view, whose wind the particles take
     void stopParticles();
     std::shared_ptr<bool> alive{std::make_shared<bool>(true)};

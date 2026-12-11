@@ -23,6 +23,7 @@
 #include "radar/JobGuard.h"
 #include "objects/LatLon.h"
 #include "radar/MapDraw.h"
+#include "mapkit/GpuParticles.h"
 #include "radar/MapTextObject.h"
 #include "radar/MapState.h"
 #include "radar/PolygonType.h"
@@ -79,6 +80,11 @@ public:
     bool paintsOn(const QPaintDevice * device) const { return device == this || (device != nullptr && device == drawingOn); }   // the painter is making the map on the screen, not a picture of it (an export)
     void paintAll(QPainter& painter, const QRect& area);   // the map, onto `painter`
     const QPaintDevice * drawingOn{nullptr};            // the picture the GPU surface is having drawn (paintsOn)
+    // Wind particles on the GPU surface (GpuParticles), about 30 frames a second while there is a wind: the map's picture is not drawn again for them. nullptr: none.
+    void setGpuWind(std::shared_ptr<const GpuParticles::Wind> wind);
+    bool gpuParticlesFailed() const { return gpuParticlesBroken; }   // the GPU could not do them (the owner draws its own on the processor)
+    bool gpuParticlesBroken{false};
+    std::function<std::pair<double, double>(const QPointF&)> pixelToLatLon;   // (the owner's: latitude, longitude under a pixel, the longitude unwrapped)
     // when set, a plain click goes to it first (the point in widget pixels); true means it was used, and the click does not zoom
     function<bool(const QPointF&)> clickHandler;
 
