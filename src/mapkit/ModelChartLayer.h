@@ -17,6 +17,8 @@
 class Window;
 #include "gfs/ChartHours.h"
 #include "mapkit/MapLayer.h"
+#include "mapkit/WindParticles.h"
+#include <QTimer>
 
 // Any chart of the Model Viewer (any model, any of its charts: the fill, the lines, the barbs) as a layer of the scrollable master map: the chart is drawn for the part of the world in view (a
 // little more, and finer as the map is zoomed) without its header, legend or frame, and moves with the map until the view leaves it, when it is drawn again. The time bar steps through the
@@ -86,6 +88,7 @@ public:
 
 protected:
     void onEnable(MapHost& host) override { refresh(host); }
+    void onDisable() override { stopParticles(); }
 
 private:
     struct Rendered {
@@ -158,6 +161,13 @@ private:
     int aheadTotal{0};                         // hours asked for in all (for the 'N of M ready' line)
     std::shared_ptr<Rendered> previous;        // the chart before this hour or view, drawn until the new one is in
     GfsRender::Session session;
+    // the chart's wind as moving particles (the wind its barbs show, or the first wind ticked onto it), 30 frames a second while on
+    bool particlesOn{false};
+    WindParticles particles;
+    QTimer particleTimer;
+    MapHost * particleHost{nullptr};
+    std::shared_ptr<Rendered> windShown() const;   // the picture on view, whose wind the particles take
+    void stopParticles();
     std::shared_ptr<bool> alive{std::make_shared<bool>(true)};
 };
 

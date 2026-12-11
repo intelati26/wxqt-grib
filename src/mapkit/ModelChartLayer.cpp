@@ -58,6 +58,40 @@ ModelChartLayer::ModelChartLayer() {
         param = "500_wnd_ht";
     }
     opacity = std::clamp(Utility::readPrefInt("MM_MODELCHART_OPACITY", 90), 20, 100);
+    particlesOn = Utility::readPrefInt("MM_MODELCHART_PARTICLES", 0) != 0;
+    particleTimer.setInterval(33);
+    QObject::connect(&particleTimer, &QTimer::timeout, [this] {
+        if (!enabled() || !particlesOn || particleHost == nullptr) {
+            stopParticles();
+            return;
+        }
+        const auto * window = particleHost->hostWindow();
+        if (window == nullptr || !window->isVisible() || !particleHost->viewIsShown()) {   // (a screen out of sight: no frames)
+            return;
+        }
+        const auto shownImage = windShown();
+        if (!shownImage) {
+            return;
+        }
+        const auto& u = shownImage->probe.windU;
+        const auto& v = shownImage->probe.windV;
+        particles.step(particleHost->view(), [&] (double lon, double lat, double& uu, double& vv) {
+            for (const double shift : {0.0, -360.0, 360.0}) {
+                const double x = lon + shift;
+                if (x < shownImage->west - 0.01 || x > shownImage->east + 0.01 || lat < shownImage->south || lat > shownImage->north) {
+                    continue;
+                }
+                const float a = u.sample(x, lat), b = v.sample(x, lat);
+                if (!std::isnan(a) && !std::isnan(b)) {
+                    uu = a;
+                    vv = b;
+                    return true;
+                }
+            }
+            return false;
+        });
+        particleHost->redraw();
+    });
     overlays = splitList(Utility::readPref("MM_MODELCHART_OVERLAYS", ""));
     overlayModels = splitList(Utility::readPref("MM_MODELCHART_OVERLAYMODELS", ""));
     crossFill = Utility::readPref("MM_MODELCHART_CROSS", "");
@@ -719,6 +753,14 @@ void ModelChartLayer::paint(QPainter& painter, MapHost& host) {
     const QRectF drawn = QRectF{a, b}.normalized();
     painter.drawImage(QRectF{QPointF{snap(drawn.left()) - px, snap(drawn.top())}, QPointF{snap(drawn.right()) + px, snap(drawn.bottom())}}, shownImage->image);   // (a pixel wider each side: the smoothed edge of the picture is not a dark line where the world goes round)
     painter.restore();
+    // the moving wind: on the screen only (not in an export or the globe's picture), once (not for each copy of the world), under the barbs and the lines
+    if (particlesOn && painter.device() == static_cast<QPaintDevice *>(host.view().map()) && host.view().worldCopyNow() == 0 && host.viewIsShown()) {
+        particleHost = &host;
+        if (!particleTimer.isActive()) {
+            particleTimer.start();
+        }
+        particles.paint(painter);
+    }
     if (!barbsByOwner) {   // the barbs are the background: under the lines and their numbers
         if (shownImage->vectors.windSets.empty() || shownImage->vectors.ownBarbs) {   // (the first ticked wind is the chart's barbs when it has none of its own: drawn with the others, in its color)
             paintBarbs(painter, host, {this});
@@ -886,6 +928,17 @@ void ModelChartLayer::paintStackedBarbs(QPainter& painter, MapHost& host, const 
         }
     });
     painter.restore();
+}
+
+std::shared_ptr<ModelChartLayer::Rendered> ModelChartLayer::windShown() const {
+    const auto here = frames.find(keyFor(hourShown()));
+    const auto shownImage = here != frames.end() ? here->second : (current && current->key == keyFor(hourShown()) ? current : (current ? current : previous));
+    return shownImage && !shownImage->probe.windU.empty() && !shownImage->probe.windV.empty() ? shownImage : nullptr;
+}
+
+void ModelChartLayer::stopParticles() {
+    particleTimer.stop();
+    particles.reset();
 }
 
 // the wind (m/s) of the chart on view at a place; false where the chart has none (no barbs on this chart, outside its box, the picture not drawn yet)
@@ -1120,6 +1173,18 @@ QWidget * ModelChartLayer::controls(QWidget * parent, const std::function<void()
     layout->addWidget(memberBox);
     auto * sigmaBox = new QCheckBox{"In standard deviations from the normal", widget};
     layout->addWidget(sigmaBox);
+    auto * particleBox = new QCheckBox{"Moving wind (particles)", widget};
+    particleBox->setToolTip("The chart's wind as moving particles over the map: the wind its barbs show, or the first wind ticked onto it (a chart with no wind has none)");
+    particleBox->setChecked(particlesOn);
+    ownWidget(particleBox);
+    QObject::connect(particleBox, &QCheckBox::toggled, [this, changed] (bool on) {
+        particlesOn = on;
+        Utility::writePrefInt("MM_MODELCHART_PARTICLES", on ? 1 : 0);
+        if (!on) {
+            stopParticles();
+        }
+        changed();
+    });
     ownWidget(new QLabel{"Opacity:", widget});
     auto * slider = new QSlider{Qt::Horizontal, widget};
     slider->setRange(20, 100);

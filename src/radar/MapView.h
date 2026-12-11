@@ -34,6 +34,7 @@ public:
     // The world repeats east and west, as a web map's does: a screen that draws the same world more than once sets the copy it is drawing (0 is the middle one, 1 the next east): transform() and
     // toPixels() then put everything in that copy. Set back to 0 after.
     void setWorldCopy(int copy) { worldCopy = copy; }
+    int worldCopyNow() const { return worldCopy; }
     double worldWidthUnits() const;                                   // the width of the world (360 degrees) in window units at this zoom
     std::pair<double, double> toLatLonRaw(const QPointF& pixels) const;   // the longitude as it falls, beyond -180 .. 180 when the map is scrolled round the world
     QPointF toUnits(double lat, double lon) const;
