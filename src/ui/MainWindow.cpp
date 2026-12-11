@@ -642,7 +642,7 @@ void MainWindow::launchImageScreen(const string& token) {
         toolbar.launchModelViewer()->applySelection(chosen);   // the Model Viewer on the portal's median chart of that period
     } else if (token == "VORTEX_10MB" || token == "VORTEX_THETA") {
         // the master map with the same chart of the GFS, over the pole (the polar area); its Export has the history and the section of the vortex
-        MasterMapViewer::openModels(this, "GFS", token == "VORTEX_10MB" ? "10_wnd_ht" : "850K_pv", "POLAR");
+        MasterMapViewer::openModels(this, "GFS", token == "VORTEX_10MB" ? "10_wnd_ht" : "850K_pv", "NPOLE");
     } else if (token == "RTMA_SECOND" || token == "RTMA_AREA") {
         // the 15 minute viewer on the chart of the picture, in the area last used: the last hour of Rapid Update analyses (the hourly RTMA / URMA loop is the Model Viewer's Range button)
         SubhourlyViewer::openLatestAnalysis(this, token == "RTMA_AREA" ? string{"2m_temp_10m_wnd"} : HomeThumbnails::rtmaSecondChart());

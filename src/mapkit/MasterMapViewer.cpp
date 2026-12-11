@@ -1845,6 +1845,14 @@ void MasterMapViewer::updateWorking() {
     workingLabel->adjustSize();
     workingLabel->show();
     workingLabel->raise();
+    placeWorking();
+}
+
+// the Working box under the time lines of the top left corner (the chart's run and hour), not over them; the pointer's card under both
+void MasterMapViewer::placeWorking() {
+    if (workingLabel != nullptr) {
+        workingLabel->move(10, stampBottom > 0 ? stampBottom + 4 : 10);
+    }
     placeHover();
 }
 
@@ -1852,7 +1860,7 @@ void MasterMapViewer::updateWorking() {
 void MasterMapViewer::placeHover() {
     if (hoverLabel != nullptr) {
         const bool below = workingLabel != nullptr && !workingLabel->isHidden();
-        hoverLabel->move(12, below ? workingLabel->geometry().bottom() + 6 : 12);
+        hoverLabel->move(12, below ? workingLabel->geometry().bottom() + 6 : stampBottom > 0 ? stampBottom + 4 : 12);
     }
 }
 
@@ -4294,6 +4302,11 @@ MasterMapViewer * MasterMapViewer::openModels(Window * parent, const string& mod
         const double degrees = km / 111.0 / 2.0;
         const double lonDegrees = degrees / std::max(0.2, std::cos(lat * 3.14159265358979 / 180.0));
         map->mapView->showRegion(lat - degrees, lat + degrees, lon - lonDegrees, lon + lonDegrees);
+    } else if (sector == "NPOLE" || sector == "SPOLE") {   // the polar views (the polar vortex): the globe over the pole, out to 30 degrees, 0 degrees down as the model screen's polar pictures
+        const bool north = sector == "NPOLE";
+        map->mapView->showRegion(north ? 30.0 : -85.0, north ? 85.0 : -30.0, -180.0, 180.0);
+        map->setGlobe(true);
+        map->globeView->showAt(north ? 90.0 : -90.0, 0.0, 0.92 / std::sin(60.0 * 3.14159265358979 / 180.0));
     } else if (const auto * found = GfsChart::sector(sector)) {
         map->mapView->showRegion(found->south, found->north, found->west, found->east);
     } else {
@@ -4612,6 +4625,7 @@ void MasterMapViewer::paintStamp(QPainter& painter) {
         }
     }
     if (lines.isEmpty()) {
+        stampBottom = 0;
         return;
     }
     const double px = mapView->unitsPerPixel();
@@ -4627,6 +4641,10 @@ void MasterMapViewer::paintStamp(QPainter& painter) {
     }
     const int rowHeight = metrics.height() + 1;
     const QRectF box{(-500.0) / px + 6.0, -250.0 / px + 6.0, width + 10.0, rowHeight * lines.size() + 4.0};
+    if (const int bottom = static_cast<int>(std::ceil(6.0 + box.height())); bottom != stampBottom) {
+        stampBottom = bottom;
+        QTimer::singleShot(0, this, [this] { placeWorking(); });   // (not while painting)
+    }
     painter.setPen(Qt::NoPen);
     painter.setBrush(QColor{255, 255, 255, 190});
     painter.drawRoundedRect(box, 3, 3);

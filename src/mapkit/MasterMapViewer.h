@@ -97,6 +97,7 @@ private:
     void saveOrder();                              // the painting order and the hidden layers
     bool drawn(const MapLayer&) const;             // on, and not hidden
     void placeHover();
+    void placeWorking();
     void updateStatus();
     void paintMap(QPainter&);
     void paintMapCopy(QPainter&);
@@ -229,6 +230,7 @@ private:
     QLabel * workingLabel{};   // on the map: what is being downloaded (a layer that is working says so, with its own progress text)
     QTimer workingTimer;
     int workingTick{0};
+    int stampBottom{0};   // where the time lines painted in the top left corner end (pixels): the Working box goes under them
     QWidget * sidePanel{};
     QWidget * analysisBox{};
     string analysisSignature;

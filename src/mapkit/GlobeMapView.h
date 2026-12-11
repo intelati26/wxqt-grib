@@ -6,6 +6,7 @@
 #ifndef GLOBEMAPVIEW_H
 #define GLOBEMAPVIEW_H
 
+#include <algorithm>
 #include <functional>
 #include <string>
 #include <vector>
@@ -61,6 +62,7 @@ public:
     void setPreview(const std::string& name, double west, double south, double east, double north);
     void clearPreview();
     void rotateTo(double lat, double lon, double newZoom = -1.0);   // zoom: -1 keeps it
+    void showAt(double lat, double lon, double newZoom) { lat0 = std::clamp(lat, -90.0, 90.0); lon0 = lon; zoom = std::clamp(newZoom, 0.8, 12.0); scheduleSkin(); update(); }   // at once, not turning there
     // the zoom that shows an area (degrees) whole
     static double zoomFor(double west, double south, double east, double north);
     // With areas set, the area under the pointer is previewed as it moves over the globe and a click chooses it (empty list: off)
