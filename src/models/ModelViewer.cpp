@@ -78,6 +78,26 @@
 #include "ui/UiStandards.h"
 
 namespace {
+// a chart drawn for the screen's frames: the picture packed (PackedPicture), no PNG made (the renderer stops at the picture). An early hand-off of the picture, if the variant has one, still comes.
+PackedPicture drawFrame(GfsRender::Session& session, const string& model, const string& param, const string& sector, const string& cycle, int hour, const std::vector<string>& overlays, string& error,
+                        GfsChart::Probe * probe, GfsRender::Variant variant) {
+    QImage picture;
+    const auto early = variant.imageReady;
+    variant.imageReady = [&picture, early] (const QImage& drawn) {
+        picture = drawn;
+        if (early) {
+            early(drawn);
+        }
+    };
+    variant.imageOnly = true;
+    if (GfsRender::png(session, model, param, sector, cycle, hour, overlays, error, probe, variant).isEmpty() || picture.isNull()) {
+        return {};
+    }
+    return PackedPicture::pack(picture);
+}
+}  // namespace
+
+namespace {
     // calls back when a caption's width changes (its text wraps differently)
     class WidthWatcher : public QObject {
     public:
@@ -502,8 +522,8 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
     image.setCrosshairMode(true);   // click a point, then Sounding
     image.setSaveLoopHandler([this] { saveLoop(); });   // right-click > more formats, or the loop: the same save as the Save... button
     QObject::connect(&image, &ZoomImage::doubleClicked, this, [this] {
-        if (!shownBytes.isEmpty()) {
-            new ImageViewer{this, withGlyphs(shownBytes, shownProbe), objectModel.model + " " + objectModel.param};
+        if (!shownPicture.isNull()) {
+            new ImageViewer{this, withGlyphs(shownPng(), shownProbe), objectModel.model + " " + objectModel.param};
         }
     });
     QObject::connect(&image, &ZoomImage::clicked, this, [this] (double fx, double fy) {
@@ -545,8 +565,8 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
             QObject::connect(tiles[i]->barbs, &QPushButton::clicked, this, [this, index] { chooseTileBarbs(index); });
             QObject::connect(tiles[i]->image, &ZoomImage::clicked, this, [this, index] (double fx, double fy) { pickFromTiles(index, fx, fy); });
             QObject::connect(tiles[i]->image, &ZoomImage::doubleClicked, this, [this, i] {
-                if (!tiles[i]->shownBytes.isEmpty()) {
-                    new ImageViewer{this, tiles[i]->shownBytes, tiles[i]->caption->text().toStdString()};
+                if (!tiles[i]->shownPicture.isNull()) {
+                    new ImageViewer{this, tiles[i]->shownPicture.png(), tiles[i]->caption->text().toStdString()};
                 }
             });
         }
@@ -984,7 +1004,7 @@ void ModelViewer::applyView(const std::array<string, 5>& view) {
 
 // the hours drawn so far of the chart on view, as a loop; or the picture
 void ModelViewer::saveLoop() {
-    if (shownBytes.isEmpty()) {
+    if (shownPicture.isNull()) {
         return;
     }
     if (tileCount() > 0) {   // the tiles side by side, as one picture
@@ -1045,7 +1065,7 @@ void ModelViewer::saveLoop() {
         const int hour = std::atoi(t.c_str());
         const auto found = frames.find(frameKey(hour));
         if (found != frames.end()) {
-            drawn.emplace_back(hour, withGlyphs(found->second.bytes, found->second.probe));
+            drawn.emplace_back(hour, withGlyphs(found->second.picture.png(), found->second.probe));
         }
     }
     std::vector<QByteArray> loop;
@@ -1159,12 +1179,12 @@ void ModelViewer::saveLoop() {
             return;
         }
     }
-    UtilityAnimationExport::saveWithDialog(this, loop.size() >= 2 ? loop : std::vector<QByteArray>{}, strip->intervalMs(), withGlyphs(shownBytes, shownProbe), name, QByteArray{}, false, name);
+    UtilityAnimationExport::saveWithDialog(this, loop.size() >= 2 ? loop : std::vector<QByteArray>{}, strip->intervalMs(), withGlyphs(shownPng(), shownProbe), name, QByteArray{}, false, name);
 }
 
 // The chart on view drawn again at a larger size: the whole chart, or the box of the part in view (the sector is then that exact box, so the map is drawn for it and not enlarged)
 void ModelViewer::saveHighRes() {
-    if (shownBytes.isEmpty() || !shownProbe || !shownProbe->valid()) {
+    if (shownPicture.isNull() || !shownProbe || !shownProbe->valid()) {
         return;
     }
     // dev aid: WXQT_HIRES=<area 0|1>:<size index 0-3>:<out.png> goes through the same steps without the dialogs, and says how long the screen stayed deaf meanwhile
@@ -1419,18 +1439,16 @@ void ModelViewer::showFrame(const Frame& frame) {
     if (objectModel.model == "SPCREFS") {
         refreshMembers();   // the members' names are known once a run has been read
     }
-    shownBytes = frame.bytes;
+    shownPicture = frame.picture;
     shownProbe = frame.probe;
     string chart = objectModel.model + "|" + objectModel.param + "|" + objectModel.sector;
     for (const auto& id : picked.overlays) {
         chart += "|" + id;
     }
-    if (!frame.picture.isNull() && frame.bytes.isEmpty()) {   // drawn a moment ago and not yet encoded: shown as it is
+    if (frame.picture.isNull()) {   // drawn a moment ago and not yet packed: shown as it is
+        image.setPicture(frame.early, chart == lastChart && image.hasImage());
+    } else {   // (another hour of the chart on view: the zoom and the place stay)
         image.setPicture(frame.picture, chart == lastChart && image.hasImage());
-    } else if (chart == lastChart && image.hasImage()) {   // another hour of the chart on view: the zoom and the place stay
-        image.setBytesKeepView(frame.bytes);
-    } else {
-        image.setBytes(frame.bytes);
     }
     lastChart = chart;
     hover->set(frame.probe);
@@ -1693,7 +1711,7 @@ void ModelViewer::startPlaying(bool on) {
 
 // Draws the hours ahead of the one shown, one at a time, so that play runs from drawn frames; it stops when everything is drawn or the chart changes.
 void ModelViewer::storeFrame(const string& key, const Frame& frame) {
-    const auto size = [] (const Frame& f) { return static_cast<size_t>(f.bytes.size()) + (f.probe ? f.probe->memory() : 0); };
+    const auto size = [] (const Frame& f) { return f.picture.memory() + (f.probe ? f.probe->memory() : 0); };
     if (const auto old = frames.find(key); old != frames.end()) {
         frameBytes -= std::min(frameBytes, size(old->second));
     } else {
@@ -1812,22 +1830,22 @@ void ModelViewer::prefetch(int generation) {
                 gfsSession = std::make_shared<GfsRender::Session>();
             }
             auto session = gfsSession;
-            auto result = std::make_shared<std::pair<QByteArray, string>>();
+            auto result = std::make_shared<std::pair<PackedPicture, string>>();
             auto probe = std::make_shared<GfsChart::Probe>();
             new FutureVoid{this, [=, this] {
                                const NetManager::Scope aheadScope{NetManager::Priority::Ahead};   // behind whatever the user is waiting for
-                               result->first = GfsRender::png(*session, job.model, job.param, job.sector, job.cycle, job.hour, job.overlays, result->second, probe.get(), job.variant);
+                               result->first = drawFrame(*session, job.model, job.param, job.sector, job.cycle, job.hour, job.overlays, result->second, probe.get(), job.variant);
                            },
                            [this, result, probe, key, generation] {
                                inFlight.erase(key);
-                               if (result->first.isEmpty()) {   // no chart at this hour (or the request was dropped as the view changed): not asked for again until the view changes
+                               if (result->first.isNull()) {   // no chart at this hour (or the request was dropped as the view changed): not asked for again until the view changes
                                    failedAhead.insert(key);
                                    if (playing && generation == prefetchGeneration && inFlight.empty()) {
                                        startPlaying(false);
                                        strip->stop();
                                    }
                                } else {
-                                   storeFrame(key, {result->first, probe});
+                                   storeFrame(key, {result->first, probe, {}});
                                }
                                refreshLoaded();
                                prefetch(prefetchGeneration);
@@ -2273,9 +2291,9 @@ void ModelViewer::reload() {
             return;
         }
         const auto key = frameKey(hour);
-        auto result = std::make_shared<std::pair<QByteArray, string>>();
+        auto result = std::make_shared<std::pair<PackedPicture, string>>();
         auto probe = std::make_shared<GfsChart::Probe>();
-        // the picture is shown as soon as it is drawn; the PNG made from it (the frame kept for play, saves and the other screens) follows on the same thread without holding it up
+        // the picture is shown as soon as it is drawn; it is packed (the frame kept for play, saves and the other screens) on the same thread without holding it up
         auto shownEarly = std::make_shared<bool>(false);
         // (this runs on the drawing thread, which a closed screen does not wait for: postToGui looks for the screen on its own thread)
         QPointer<ModelViewer> self{this};
@@ -2285,18 +2303,18 @@ void ModelViewer::reload() {
                     *shownEarly = true;
                     Frame early;
                     early.probe = probe;
-                    early.picture = picture;
+                    early.early = picture;
                     self->showFrame(early);
                 }
             });
         };
-        new FutureVoid{this, [=, this] { result->first = GfsRender::png(*session, model, param, sector, run, hour, overlayIds, result->second, probe.get(), shownVariant); },
+        new FutureVoid{this, [=, this] { result->first = drawFrame(*session, model, param, sector, run, hour, overlayIds, result->second, probe.get(), shownVariant); },
                        [this, result, mine, probe, key, shownEarly] {
-                           if (mine == drawing && !result->first.isEmpty()) {
+                           if (mine == drawing && !result->first.isNull()) {
                                storeFrame(key, {result->first, probe, {}});
-                               if (*shownEarly) {   // already on screen: it only gets its bytes (the save menu, the exports)
-                                   shownBytes = result->first;
-                                   image.setSourceBytes(result->first);
+                               if (*shownEarly) {   // already on screen: it only gets its packed picture (the save menu, the exports)
+                                   shownPicture = result->first;
+                                   image.setSourcePicture(result->first);
                                } else {
                                    showFrame(frames[key]);
                                }
@@ -3553,26 +3571,26 @@ void ModelViewer::renderTile(int index) {
         gfsSession = std::make_shared<GfsRender::Session>();
     }
     auto session = gfsSession;
-    auto result = std::make_shared<std::pair<QByteArray, string>>();
+    auto result = std::make_shared<std::pair<PackedPicture, string>>();
     auto probe = std::make_shared<GfsChart::Probe>();
     auto latest = std::make_shared<bool>(false);
     const auto start = runTime(objectModel.run);
     const auto valid = job.latestIfMissing && start.isValid() ? start.addSecs(3600LL * mainHour).toString("yyyyMMddHH").toStdString() : string{};
     new FutureVoid{this, [=, this] {
-                       result->first = GfsRender::png(*session, job.model, job.param, job.sector, job.cycle, job.hour, job.overlays, result->second, probe.get(), job.variant);
-                       if (result->first.isEmpty() && !valid.empty()) {   // no run of that time (the MPAS-RN is 00Z and 12Z only), or not posted yet: the newest, at the same valid time
+                       result->first = drawFrame(*session, job.model, job.param, job.sector, job.cycle, job.hour, job.overlays, result->second, probe.get(), job.variant);
+                       if (result->first.isNull() && !valid.empty()) {   // no run of that time (the MPAS-RN is 00Z and 12Z only), or not posted yet: the newest, at the same valid time
                            auto variant = job.variant;
                            variant.validTime = valid;
                            string why;   // (the first reason stays when this fails too)
-                           result->first = GfsRender::png(*session, job.model, job.param, job.sector, string{}, job.hour, job.overlays, why, probe.get(), variant);
-                           *latest = !result->first.isEmpty();
+                           result->first = drawFrame(*session, job.model, job.param, job.sector, string{}, job.hour, job.overlays, why, probe.get(), variant);
+                           *latest = !result->first.isNull();
                        }
                    },
                    [this, result, probe, job, index, mine, latest] {
                        if (mine != tileGeneration[static_cast<size_t>(index) - 1] || index > tileCount()) {
                            return;
                        }
-                       if (result->first.isEmpty()) {
+                       if (result->first.isNull()) {
                            tiles[static_cast<size_t>(index) - 1]->setMessage(QString::fromStdString(result->second.empty() ? string{"Could not draw this chart."} : result->second));
                            return;
                        }
@@ -3581,7 +3599,7 @@ void ModelViewer::renderTile(int index) {
                        } else {
                            fromLatestRun.erase(job.key);
                        }
-                       storeFrame(job.key, {result->first, probe});
+                       storeFrame(job.key, {result->first, probe, {}});
                        showTile(index, job, frames[job.key]);
                        prefetch(prefetchGeneration);
                    }, true};
@@ -3589,7 +3607,7 @@ void ModelViewer::renderTile(int index) {
 
 void ModelViewer::showTile(int index, const Job& job, const Frame& frame) {
     auto * tile = tiles[static_cast<size_t>(index) - 1];
-    tile->setChart(frame.bytes, frame.probe, job.chart);
+    tile->setChart(frame.picture, frame.probe, job.chart);
     if (fromLatestRun.count(job.key) > 0) {   // (the picture's own heading has the run and the hour)
         auto other = job;
         other.cycle.clear();
@@ -3829,10 +3847,10 @@ QByteArray ModelViewer::compositePicture(const std::vector<QByteArray>& drawnAga
         return job.ok && GfsRender::drawsModel(job.model);
     };
     std::vector<Cell> cells;
-    cells.push_back({QImage::fromData(drawnAgain.size() > 0 && !drawnAgain[0].isEmpty() ? drawnAgain[0] : shownBytes), mainCaption->text(), titledPicture(0)});
+    cells.push_back({(drawnAgain.size() > 0 && !drawnAgain[0].isEmpty() ? QImage::fromData(drawnAgain[0]) : shownPicture.image()), mainCaption->text(), titledPicture(0)});
     for (int i = 0; i < tileCount(); i++) {
         const auto at = static_cast<size_t>(i) + 1;
-        cells.push_back({QImage::fromData(at < drawnAgain.size() && !drawnAgain[at].isEmpty() ? drawnAgain[at] : tiles[static_cast<size_t>(i)]->shownBytes), tiles[static_cast<size_t>(i)]->caption->text(), titledPicture(i + 1)});
+        cells.push_back({(at < drawnAgain.size() && !drawnAgain[at].isEmpty() ? QImage::fromData(drawnAgain[at]) : tiles[static_cast<size_t>(i)]->shownPicture.image()), tiles[static_cast<size_t>(i)]->caption->text(), titledPicture(i + 1)});
     }
     const int headFull = std::max(30, cellWidth / 30);   // (the caption grows with a larger picture)
     const int columns = tileCount() == 3 ? 2 : tileCount() + 1;

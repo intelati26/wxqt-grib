@@ -94,8 +94,8 @@ PaneGrid::PaneGrid(QWidget * parent)
             }
         });
         QObject::connect(tile->image, &ZoomImage::doubleClicked, this, [this, tile] {
-            if (!tile->shownBytes.isEmpty()) {
-                new ImageViewer{dynamic_cast<Window *>(window()), tile->shownBytes, tile->caption->text().toStdString()};
+            if (!tile->shownPicture.isNull()) {
+                new ImageViewer{dynamic_cast<Window *>(window()), tile->shownPicture.png(), tile->caption->text().toStdString()};
             }
         });
     }

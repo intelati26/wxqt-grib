@@ -42,17 +42,16 @@ public:
         message->hide();
     }
     // a drawn chart: a new picture of the same chart keeps the zoom
-    void setChart(const QByteArray& bytes, std::shared_ptr<GfsChart::Probe> newProbe, const std::string& chartKey) {
+    void setChart(const PackedPicture& picture, std::shared_ptr<GfsChart::Probe> newProbe, const std::string& chartKey) {
         probe = newProbe;
         message->hide();
-        if (chartKey == shownChart && image->hasImage()) {
-            image->setBytesKeepView(bytes);
-        } else {
-            image->setBytes(bytes);
-        }
+        image->setPicture(picture, chartKey == shownChart && image->hasImage());
         shownChart = chartKey;
-        shownBytes = bytes;
+        shownPicture = picture;
         hover->set(newProbe);
+    }
+    void setChart(const QByteArray& png, std::shared_ptr<GfsChart::Probe> newProbe, const std::string& chartKey) {   // (a picture that came as a PNG)
+        setChart(PackedPicture::fromPng(png), std::move(newProbe), chartKey);
     }
     // nothing to show (the chart is not in that model, or the run has no such hour): the reason, over the picture that was
     void setMessage(const QString& text) {
@@ -72,7 +71,7 @@ public:
     ZoomImage * image;
     std::unique_ptr<ChartHover> hover;
     std::shared_ptr<GfsChart::Probe> probe;
-    QByteArray shownBytes;
+    PackedPicture shownPicture;   // (its PNG made when a save or another window asks)
     std::string shownChart;
 
 private:

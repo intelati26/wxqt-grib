@@ -98,11 +98,11 @@ ZoomImage::ZoomImage(Window * parent)
     label->installEventFilter(this);
     label->setContextMenuPolicy(Qt::CustomContextMenu);
     QObject::connect(label, &QLabel::customContextMenuRequested, this, [this] (const QPoint& point) {
-        if (!saveMenu || sourceBytes.isEmpty()) {
+        if (!saveMenu || (sourceBytes.isEmpty() && sourcePicture.isNull())) {
             return;
         }
         ChartExport::Capabilities caps;   // the one menu (PNG, PDF, the clipboard, more formats); a screen with a loop gives its own save for the last item
-        caps.still = sourceBytes;
+        caps.still = sourceBytes.isEmpty() ? sourcePicture.png() : sourceBytes;
         QString name = window()->windowTitle();
         name.replace(QRegularExpression{"[^A-Za-z0-9]+"}, "_");
         caps.title = name.left(60).isEmpty() ? QString{"image"} : name.left(60);
@@ -346,7 +346,13 @@ namespace {
     }
 }
 
+void ZoomImage::setPicture(const PackedPicture& picture, bool keepView) {
+    setPicture(picture.image(), keepView);
+    sourcePicture = picture;
+}
+
 void ZoomImage::setBytes(const QByteArray& bytes) {
+    sourcePicture = {};
     sourceBytes = bytes;
     source = pixmapOf(bytes);
     userZoomed = false;
@@ -361,6 +367,7 @@ void ZoomImage::setPicture(const QImage& picture, bool keepView) {
         return;
     }
     sourceBytes.clear();
+    sourcePicture = {};
     if (!keepView || previous.isNull() || previous.size() != source.size()) {
         userZoomed = false;
         fitToViewport();
@@ -381,6 +388,7 @@ void ZoomImage::setBytesKeepView(const QByteArray& bytes) {
         return;
     }
     sourceBytes = bytes;
+    sourcePicture = {};
     // keep the same magnification and scroll offsets across frames
     if (previous.isNull() || previous.size() != source.size()) {
         userZoomed = false;

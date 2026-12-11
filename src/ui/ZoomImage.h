@@ -6,6 +6,7 @@
 #ifndef ZOOMIMAGE_H
 #define ZOOMIMAGE_H
 
+#include "objects/PackedPicture.h"
 #include <functional>
 #include <QLabel>
 #include <QPixmap>
@@ -28,6 +29,8 @@ public:
     // a picture that is already decoded (a chart just drawn: shown before its PNG is made); the bytes a save writes come with setSourceBytes
     void setPicture(const QImage&, bool keepView);
     void setSourceBytes(const QByteArray& bytes) { sourceBytes = bytes; }
+    void setPicture(const PackedPicture&, bool keepView);
+    void setSourcePicture(const PackedPicture& picture) { sourcePicture = picture; sourceBytes.clear(); }   // (the picture on view, now packed: what a save makes its PNG from)   // a kept frame: shown unpacked; a save makes its PNG then (PackedPicture)
     // a right-click "Save image..." for the picture shown, as every other screen's pictures have (on by default; a screen with its own save of the picture turns it off)
     void setSaveMenu(bool on) { saveMenu = on; }
     void setSaveLoopHandler(std::function<void()> handler) { saveLoopHandler = std::move(handler); }   // the screen's own save (its loop, its names and headers): the last item of the right-click menu
@@ -110,7 +113,8 @@ private:
     double linkedFx{0.0};
     double linkedFy{0.0};
     QPixmap source;
-    QByteArray sourceBytes;   // the picture as it came (what a save writes)
+    QByteArray sourceBytes;
+    PackedPicture sourcePicture;   // (or the frame it came from: its PNG made only for a save)   // the picture as it came (what a save writes)
     bool saveMenu{true};
     std::function<void()> saveLoopHandler;
     double scale{1.0};

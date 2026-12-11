@@ -22,6 +22,7 @@
 #include "ui/FlowBox.h"
 #include "ui/HBox.h"
 #include "ui/Photo.h"
+#include "objects/PackedPicture.h"
 #include "ui/ZoomImage.h"
 #include <deque>
 #include <map>
@@ -67,7 +68,7 @@ public:
     void showPicker();
     void showChecks();   // the same charts as checks (ChecksPicker), beside the Charts... picker
     void openSubhourly();
-    QSize shownPictureSize() const { return QImage::fromData(shownBytes).size(); }   // (a development aid: the size of the chart on view)
+    QSize shownPictureSize() const { return shownPicture.size(); }   // (a development aid: the size of the chart on view)
     void setOverlays(const std::vector<string>& ids);   // as ticking them in the chart picker does
     // the chart on view in the form the master map's model layer has too (gfs/ChartSelection), and the variants of one taken from there: its ticked lines, the other models' lines,
     // standard deviations, the change since an older run and the member (the member once the model's list of them is known). The model, chart, area and time are set as before
@@ -107,9 +108,9 @@ private:
     void refreshProductButton();
     // the timeline: frames drawn ahead (play loops through them) and the strip that runs it
     struct Frame {
-        QByteArray bytes;
+        PackedPicture picture;   // the pixels packed (PackedPicture): a PNG is made only for a save, an export or another window
         std::shared_ptr<GfsChart::Probe> probe;
-        QImage picture;   // a frame shown before its bytes were made: the picture itself (bytes empty until the PNG is done)
+        QImage early;            // a frame shown the moment it is drawn, before it is packed (picture null until then)
     };
     string frameKey(int hour) const;
     bool hourReady(int hour) const;   // the chart of every tile for that hour is drawn (a tile that cannot draw it does not hold the others back)
@@ -278,7 +279,8 @@ private:
     SoundingPick soundingPick;
     GfsRender::Variant variant;
     string variantKey;                   // the variant as part of a frame's key
-    QByteArray shownBytes;
+    PackedPicture shownPicture;          // the chart on view (shownPng(): its PNG, made when asked for)
+    QByteArray shownPng() const { return shownPicture.png(); }
     std::shared_ptr<GfsChart::Probe> shownProbe;
     std::vector<std::array<string, 5>> views;   // name, model, chart, area, extras (comma separated)
     std::array<string, 5> pendingView;          // a saved view of another model: applied when its runs are in
