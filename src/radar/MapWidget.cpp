@@ -19,6 +19,7 @@
 #include <QTimer>
 #include <memory>
 #include <cmath>
+#include <numbers>
 #include <cstdio>
 #include "objects/Color.h"
 #include "objects/FutureVoid.h"
@@ -270,7 +271,7 @@ private:
         view.height = height();
         view.ratio = ratio;
         const auto a = owner->pixelToLatLon(QPointF{0.0, 0.0}), b = owner->pixelToLatLon(QPointF{static_cast<double>(width()), static_cast<double>(height())});
-        const auto mercator = [] (double lat) { return 180.0 / M_PI * std::log(std::tan(M_PI / 4.0 + std::clamp(lat, -89.0, 89.0) * M_PI / 360.0)); };
+        const auto mercator = [] (double lat) { return 180.0 / std::numbers::pi * std::log(std::tan(std::numbers::pi / 4.0 + std::clamp(lat, -89.0, 89.0) * std::numbers::pi / 360.0)); };
         view.lonPerPixel = (b.second - a.second) / std::max(1, width());
         view.lonAtZero = a.second;
         view.mercPerPixel = (mercator(b.first) - mercator(a.first)) / std::max(1, height());

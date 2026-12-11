@@ -227,6 +227,15 @@ namespace {
     };
 }
 
+#ifdef _WIN32
+// A laptop with two GPUs (Intel and NVIDIA or AMD): the drivers give this program the strong one when it opens OpenGL (the offline background map, the Master Map shown through
+// the GPU). Windows wakes that GPU only for a program that opens OpenGL, not for the rest of it.
+extern "C" {
+__declspec(dllexport) unsigned long NvOptimusEnablement = 1;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+#endif
+
 int main(int argc, char * argv[]) {
     WxqtApplication a{argc, argv};
     bool debug = qEnvironmentVariable("WXQT_DEBUG") == "1";
