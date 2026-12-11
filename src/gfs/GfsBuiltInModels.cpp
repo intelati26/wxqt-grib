@@ -657,80 +657,92 @@ clone_skip = anom, precip_p60, 1000_500_thick, 1000_850_thick, 850_700_thick, 85
 clone_pieces = false
 )MODEL"},
         {"ICON-D2", R"MODEL(
-# DWD's ICON-D2: 2.2 km over Germany and the countries round it, a run every 3 hours to 48 hours, hourly (opendata.dwd.de). A file for each field and hour, compressed with bzip2. The upper air
-# of this model is only on its own triangular grid (not read here), so this has the surface: the 2 m temperature and dew point, the 10 m wind and gusts, the sea level pressure, the CAPE and
-# the cloud cover. Only the last day is kept.
+# DWD's ICON-D2: 2.2 km over Germany and the countries round it, a run every 3 hours to 48 hours, hourly, from DWD's open data (v1/m/icon-d2): the fields are on ICON's triangular grid, unpacked in the program and put
+# on a regular 0.02 degree grid by the nearest point (see ICON). Pressure levels 1000 to 200 hPa. The geopotential is in m2/s2 (x 0.1019716).
 id = ICON-D2
-source_check = off | source changed: DWD moved its open data and posts only the native triangular grid, which is not read
-label = DWD ICON-D2 2.2 km (Germany and central Europe), source changed Dec 2026
-group = Archive
+label = DWD ICON-D2 2.2 km (Germany and central Europe)
+group = Convection allowing
 kind = whole
-url = {@dwd-opendata}/icon-d2/grib/{cycle}/{file}/icon-d2_germany_regular-lat-lon_single-level_{date}{cycle}_{hour3}_2d_{file}.grib2.bz2
-file = when variable=TMP level="2 m above ground" => t_2m
-file = when variable=DPT level="2 m above ground" => td_2m
-file = when variable=RH level="2 m above ground" => relhum_2m
-file = when variable=UGRD level="10 m above ground" => u_10m
-file = when variable=VGRD level="10 m above ground" => v_10m
-file = when variable=GUST => vmax_10m
-file = when variable=PRMSL => pmsl
-file = when variable=CAPE => cape_ml
-file = when variable=TCDC => clct
-file = when variable=LCDC => clcl
-file = when variable=MCDC => clcm
-file = when variable=HCDC => clch
+url = {@dwd-opendata}/v1/m/icon-d2/p/{file}/r/{year}-{month}-{day}T{cycle}%3A00/s/PT{hour3}H00M.grib2
+file = when variable=HGT level~"^[0-9]+ mb$" => FI/lvt1/100/lv1/{pa}
+file = when variable=TMP level~"^[0-9]+ mb$" => T/lvt1/100/lv1/{pa}
+file = when variable=RH level~"^[0-9]+ mb$" => RELHUM/lvt1/100/lv1/{pa}
+file = when variable=UGRD level~"^[0-9]+ mb$" => U/lvt1/100/lv1/{pa}
+file = when variable=VGRD level~"^[0-9]+ mb$" => V/lvt1/100/lv1/{pa}
+file = when variable=TMP level="2 m above ground" => T_2M
+file = when variable=DPT level="2 m above ground" => TD_2M
+file = when variable=RH level="2 m above ground" => RELHUM_2M
+file = when variable=UGRD level="10 m above ground" => U_10M
+file = when variable=VGRD level="10 m above ground" => V_10M
+file = when variable=GUST => VMAX_10M
+file = when variable=PRMSL => PMSL
+file = when variable=CAPE => CAPE_ML
+file = when variable=TCDC => CLCT
+file = when variable=LCDC => CLCL
+file = when variable=MCDC => CLCM
+file = when variable=HCDC => CLCH
+file = when variable=APCP => TOT_PREC
+file = when variable=SNOD => H_SNOW
 file = none
-extra_missing = 9999
-probe_file = t_2m
+unstructured = CLAT, CLON, 0.05
+value_scale = HGT:0.1019716
+warp = 0.02, -3.9, 43.2, 20.3, 58.1
+probe_file = T_2M
 probe_hour = 0
 cycle_hours = 3
-lag_hours = 3
-cycles_to_try = 4
+lag_hours = 2
+cycles_to_try = 6
 max_parallel = 4
-sectors = world
 hours = 0-48/1
 run_every = 3
-overlays = false
+sectors = world
+overlays = true
 list = true
 clone = true
-clone_variables = TMP, DPT, RH, UGRD, VGRD, PRMSL, CAPE, TCDC, GUST, LCDC, MCDC, HCDC
-clone_levels = 1 mb
-clone_skip = anom, precip
+clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, CAPE, TCDC, GUST, SNOD, APCP, LCDC, MCDC, HCDC
+clone_levels = 1000 mb, 850 mb, 700 mb, 600 mb, 500 mb, 400 mb, 300 mb, 250 mb, 200 mb
+clone_skip = anom, 1000_500_thick, 1000_850_thick, 850_700_thick, 850_temp_mslp_precip, 10m_wnd_precip
 clone_pieces = false
 )MODEL"},
         {"ICON", R"MODEL(
-# DWD's global ICON (13 km), as Open-Meteo keeps it on its open bucket (open-meteo/om-file-format, the files of data_spatial/dwd_icon): a regular 0.125 degree grid and one file of about 170 MB for each
-# hour that holds every variable, of which a chart reads the one it needs by byte ranges (a few megabytes). Hourly to 78 hours, then 3 hourly; the 00Z and 12Z runs go to 180 hours, the others to 120.
-# The names are Open-Meteo's; the units are already degrees C, hPa (the sea level pressure is scaled to Pa as the charts have it), percent and m/s.
+# DWD's global ICON (13 km): a run every 6 hours, hourly to 78 hours and 3 hourly after, to 180 hours (00 and 12Z) or 120 (06 and 18Z). DWD's open data (opendata.dwd.de/weather/nwp/v1/m/icon) has a file for each field,
+# level and hour (3 MB) on ICON's own triangular grid, packed with CCSDS: it is unpacked in the program (libaec) and put on a regular 0.15 degree grid by the nearest point of the triangles (the places of the points are two more
+# files of the model, CLAT and CLON, read once and kept). The geopotential is in m2/s2 (the charts' heights are in meters: x 0.1019716). 18 pressure levels from 1000 to 30 hPa.
 id = ICON
-source_check = off | source changed: Open-Meteo's regular grid files stopped after 30 Nov 2026; only the native triangular grid since, which is not read
-label = DWD ICON global 13 km (via Open-Meteo), source changed Dec 2026
-group = Archive
-source_label = DWD ICON global 13 km, data by Open-Meteo.com
-kind = om
-om_grid = regular
-url = {@openmeteo-s3}/dwd_icon/{year}/{month}/{day}/{cycle}00Z/{valid_iso}.om
-nc_variable = when variable=HGT level~"^[0-9]+ mb$" => geopotential_height_{mb}hPa
-nc_variable = when variable=TMP level~"^[0-9]+ mb$" => temperature_{mb}hPa
-nc_variable = when variable=RH level~"^[0-9]+ mb$" => relative_humidity_{mb}hPa
-nc_variable = when variable=UGRD level~"^[0-9]+ mb$" => wind_u_component_{mb}hPa
-nc_variable = when variable=VGRD level~"^[0-9]+ mb$" => wind_v_component_{mb}hPa
-nc_variable = when variable=TMP level="2 m above ground" => temperature_2m
-nc_variable = when variable=RH level="2 m above ground" => relative_humidity_2m
-nc_variable = when variable=UGRD level="10 m above ground" => wind_u_component_10m
-nc_variable = when variable=VGRD level="10 m above ground" => wind_v_component_10m
-nc_variable = when variable=GUST => wind_gusts_10m
-nc_variable = when variable=PRMSL => pressure_msl
-nc_variable = when variable=CAPE => cape
-nc_variable = when variable=TCDC => cloud_cover
-nc_variable = when variable=LCDC => cloud_cover_low
-nc_variable = when variable=MCDC => cloud_cover_mid
-nc_variable = when variable=HCDC => cloud_cover_high
-value_scale = PRMSL:100
+alternate = GFS | NOAA's global model, from NOAA's AWS bucket (a different model)
+label = DWD ICON global 13 km
+group = Global
+kind = whole
+url = {@dwd-opendata}/v1/m/icon/p/{file}/r/{year}-{month}-{day}T{cycle}%3A00/s/PT{hour3}H00M.grib2
+file = when variable=HGT level~"^[0-9]+ mb$" => FI/lvt1/100/lv1/{pa}
+file = when variable=TMP level~"^[0-9]+ mb$" => T/lvt1/100/lv1/{pa}
+file = when variable=RH level~"^[0-9]+ mb$" => RELHUM/lvt1/100/lv1/{pa}
+file = when variable=UGRD level~"^[0-9]+ mb$" => U/lvt1/100/lv1/{pa}
+file = when variable=VGRD level~"^[0-9]+ mb$" => V/lvt1/100/lv1/{pa}
+file = when variable=TMP level="2 m above ground" => T_2M
+file = when variable=DPT level="2 m above ground" => TD_2M
+file = when variable=RH level="2 m above ground" => RELHUM_2M
+file = when variable=UGRD level="10 m above ground" => U_10M
+file = when variable=VGRD level="10 m above ground" => V_10M
+file = when variable=GUST => VMAX_10M
+file = when variable=PRMSL => PMSL
+file = when variable=CAPE => CAPE_ML
+file = when variable=TCDC => CLCT
+file = when variable=LCDC => CLCL
+file = when variable=MCDC => CLCM
+file = when variable=HCDC => CLCH
+file = when variable=APCP => TOT_PREC
+file = when variable=SNOD => H_SNOW
+file = none
+unstructured = CLAT, CLON, 0.5
+value_scale = HGT:0.1019716
+warp = 0.15, -180.0, -90.0, 180.0, 90.0
+probe_file = T_2M
 probe_hour = 0
 cycle_hours = 6
 lag_hours = 4
 cycles_to_try = 4
-max_parallel = 3
+max_parallel = 4
 hours = 0-78/1, 81-180/3
 run_length = 0:180, 12:180, else:120
 run_every = 6
@@ -738,9 +750,9 @@ sectors = world
 overlays = true
 list = true
 clone = true
-clone_variables = HGT, TMP, RH, UGRD, VGRD, PRMSL, CAPE, TCDC, GUST, LCDC, MCDC, HCDC
-clone_levels = 1000 mb, 925 mb, 850 mb, 700 mb, 500 mb, 400 mb, 300 mb, 250 mb, 200 mb, 100 mb, 50 mb
-clone_skip = anom, precip
+clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, CAPE, TCDC, GUST, SNOD, APCP, LCDC, MCDC, HCDC
+clone_levels = 1000 mb, 925 mb, 850 mb, 700 mb, 600 mb, 500 mb, 400 mb, 300 mb, 250 mb, 200 mb, 150 mb, 100 mb, 50 mb
+clone_skip = anom, 1000_500_thick, 1000_850_thick, 850_700_thick, 850_temp_mslp_precip, 10m_wnd_precip
 clone_pieces = false
 )MODEL"},
         {"UKMO", R"MODEL(
@@ -1678,51 +1690,52 @@ clone_pieces = false
 clone_rename = PRMSL:MSLMA
 )MODEL"},
         {"ICON-EU", R"MODEL(
-# DWD's ICON-EU: 6.5 km over Europe on a regular latitude / longitude grid, a run every 3 hours, hourly to 78 hours (opendata.dwd.de). A file for each field, hour and level, compressed with bzip2.
-# Heights come as geopotential (m2/s2), the temperatures in Kelvin (read as degrees C).
+# DWD's ICON-EU: 6.5 km over Europe, a run every 3 hours, hourly to 78 hours and 3 hourly to 120 (the 00, 06, 12 and 18Z runs; the others go to 48), from DWD's open data (v1/m/icon-eu): the fields are on ICON's
+# triangular grid, unpacked in the program and put on a regular 0.0625 degree grid by the nearest point (see ICON). The geopotential is in m2/s2 (x 0.1019716).
 id = ICON-EU
-source_check = off | source changed: DWD moved its open data and posts only the native triangular grid, which is not read
-label = DWD ICON-EU 6.5 km (Europe), source changed Dec 2026
-group = Archive
+label = DWD ICON-EU 6.5 km (Europe)
+group = Regional
 kind = whole
-url = when file~"^[a-z]+/[0-9]+_" => {@dwd-opendata}/icon-eu/grib/{cycle}/{dir}/icon-eu_europe_regular-lat-lon_pressure-level_{date}{cycle}_{hour3}_{name}.grib2.bz2
-url = {@dwd-opendata}/icon-eu/grib/{cycle}/{dir}/icon-eu_europe_regular-lat-lon_single-level_{date}{cycle}_{hour3}_{name}.grib2.bz2
-file = when variable=HGT level~"^[0-9]+ mb$" => fi/{mb}_FI
-file = when variable=TMP level~"^[0-9]+ mb$" => t/{mb}_T
-file = when variable=UGRD level~"^[0-9]+ mb$" => u/{mb}_U
-file = when variable=VGRD level~"^[0-9]+ mb$" => v/{mb}_V
-file = when variable=RH level~"^[0-9]+ mb$" => relhum/{mb}_RELHUM
-file = when variable=VVEL level~"^[0-9]+ mb$" => omega/{mb}_OMEGA
-file = when variable=TMP level="2 m above ground" => t_2m/T_2M
-file = when variable=DPT level="2 m above ground" => td_2m/TD_2M
-file = when variable=RH level="2 m above ground" => relhum_2m/RELHUM_2M
-file = when variable=UGRD level="10 m above ground" => u_10m/U_10M
-file = when variable=VGRD level="10 m above ground" => v_10m/V_10M
-file = when variable=GUST => vmax_10m/VMAX_10M
-file = when variable=PRMSL => pmsl/PMSL
-file = when variable=CAPE => cape_ml/CAPE_ML
-file = when variable=TCDC => clct/CLCT
-file = when variable=LCDC => clcl/CLCL
-file = when variable=MCDC => clcm/CLCM
-file = when variable=HCDC => clch/CLCH
-file = none/none
+url = {@dwd-opendata}/v1/m/icon-eu/p/{file}/r/{year}-{month}-{day}T{cycle}%3A00/s/PT{hour3}H00M.grib2
+file = when variable=HGT level~"^[0-9]+ mb$" => FI/lvt1/100/lv1/{pa}
+file = when variable=TMP level~"^[0-9]+ mb$" => T/lvt1/100/lv1/{pa}
+file = when variable=RH level~"^[0-9]+ mb$" => RELHUM/lvt1/100/lv1/{pa}
+file = when variable=UGRD level~"^[0-9]+ mb$" => U/lvt1/100/lv1/{pa}
+file = when variable=VGRD level~"^[0-9]+ mb$" => V/lvt1/100/lv1/{pa}
+file = when variable=TMP level="2 m above ground" => T_2M
+file = when variable=DPT level="2 m above ground" => TD_2M
+file = when variable=RH level="2 m above ground" => RELHUM_2M
+file = when variable=UGRD level="10 m above ground" => U_10M
+file = when variable=VGRD level="10 m above ground" => V_10M
+file = when variable=GUST => VMAX_10M
+file = when variable=PRMSL => PMSL
+file = when variable=CAPE => CAPE_ML
+file = when variable=TCDC => CLCT
+file = when variable=LCDC => CLCL
+file = when variable=MCDC => CLCM
+file = when variable=HCDC => CLCH
+file = when variable=APCP => TOT_PREC
+file = when variable=SNOD => H_SNOW
+file = none
+unstructured = CLAT, CLON, 0.15
 value_scale = HGT:0.1019716
-extra_missing = 9999
-probe_file = t_2m/T_2M
+warp = 0.0625, -23.5, 29.5, 62.5, 70.5
+probe_file = T_2M
 probe_hour = 0
 cycle_hours = 3
-lag_hours = 4
-cycles_to_try = 4
+lag_hours = 3
+cycles_to_try = 6
 max_parallel = 4
-sectors = world
-hours = 0-78/1
+hours = 0-78/1, 81-120/3
+run_length = 0:120, 6:120, 12:120, 18:120, else:48
 run_every = 3
+sectors = world
 overlays = true
 list = true
 clone = true
-clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, CAPE, TCDC, GUST, VVEL, LCDC, MCDC, HCDC
-clone_levels = 200 mb, 250 mb, 300 mb, 400 mb, 500 mb, 700 mb, 850 mb, 925 mb, 1000 mb
-clone_skip = anom, precip
+clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, CAPE, TCDC, GUST, SNOD, APCP, LCDC, MCDC, HCDC
+clone_levels = 1000 mb, 925 mb, 850 mb, 700 mb, 600 mb, 500 mb, 400 mb, 300 mb, 250 mb, 200 mb, 150 mb, 100 mb, 50 mb
+clone_skip = anom, 1000_500_thick, 1000_850_thick, 850_700_thick, 850_temp_mslp_precip, 10m_wnd_precip
 clone_pieces = false
 )MODEL"},
         {"HRRR", R"MODEL(

@@ -11,6 +11,7 @@ called as a separate program, or only used to check our own code, that is said.
 - **ECMWF ecCodes** (Apache License 2.0, Copyright ECMWF): the reference GRIB / BUFR decoder. The values the BUFR track reader's tests expect were read with its tools
   (`tests/hurricane/`), and the open-data GRIB reader for ECMWF's models uses its field names and index (ecCodes is not linked). https://confluence.ecmwf.int/display/ECC
 - **SHARPpy** (BSD): the sounding algorithms ported to C++, see `sharppy-notice.md`.
+- **libaec** (BSD 2-clause, Mathis Rosenhauer, Moritz Hanke, Joerg Behrens, Luis Kornblueh; its decoder only): vendored in `src/external/aec` to unpack the CCSDS-compressed GRIB2 fields of DWD's ICON, see `src/external/aec/LICENSE.txt`.
 - **zstd** (BSD / GPLv2, Meta): vendored for the Zarr reader, see `zstd-LICENSE.txt`.
 - **om-file-format** (Open-Meteo, Patrick Zippenfenig; the repository's LICENSE is GPL-2.0, and its TurboPFor compression code, Copyright (C) powturbo, is GPLv2 or later): vendored as the decoder for
   Open-Meteo's `.om` files in `src/external/omfile/`, with `LICENSE` beside it. https://github.com/open-meteo/om-file-format

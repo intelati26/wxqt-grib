@@ -9,6 +9,7 @@
 #include <QCryptographicHash>
 #include "gfs/GdalRaster.h"
 #include "gfs/GribDecode.h"
+#include "gfs/IconGrid.h"
 #include "gfs/Hdf5Range.h"
 #include "gfs/TarReader.h"
 #include "gfs/GfsModels.h"
@@ -1003,6 +1004,64 @@ namespace {
 
 // A field of a source with no index (GEPS, SPC's post-processing): the file is kept whole for the run and hour (a NetCDF one is read by range), and the field is the mean or spread of its
 // messages, or one of them (a member, a variable of a file of several).
+// the places of a triangular grid's points (the model's lat and lon files, fetched once and kept in the cache folder as floats: the grid does not change)
+bool GfsData::iconCoordinates(const Run& run, IconGrid::Coordinates& out, std::string& error) const {
+    static std::mutex lock;
+    static std::map<std::string, std::shared_ptr<IconGrid::Coordinates>> known;
+    const std::lock_guard guard{lock};
+    if (const auto found = known.find(source.id); found != known.end()) {
+        out = *found->second;
+        return true;
+    }
+    auto places = std::make_shared<IconGrid::Coordinates>();
+    QDir{}.mkpath(config.cacheFolder);
+    const QString path = config.cacheFolder + "/" + QString::fromStdString(source.id) + "_grid_points.bin";
+    if (QFile kept{path}; kept.open(QIODevice::ReadOnly)) {   // lat and lon: a count, then the floats of each
+        const auto all = kept.readAll();
+        if (all.size() > 8) {
+            qint64 count = 0;
+            std::memcpy(&count, all.constData(), 8);
+            if (count > 0 && all.size() == static_cast<qsizetype>(8 + count * 8)) {
+                places->lat.resize(static_cast<size_t>(count));
+                places->lon.resize(static_cast<size_t>(count));
+                std::memcpy(places->lat.data(), all.constData() + 8, static_cast<size_t>(count) * 4);
+                std::memcpy(places->lon.data(), all.constData() + 8 + count * 4, static_cast<size_t>(count) * 4);
+                known[source.id] = places;
+                out = *places;
+                return true;
+            }
+        }
+    }
+    for (const bool lat : {true, false}) {
+        const auto url = fileUrl(run, 0, lat ? source.unstructured.latFile : source.unstructured.lonFile);
+        const auto bytes = config.bytes(url, 0, -1);
+        std::vector<float> values;
+        Grib::Info info;
+        std::string why;
+        if (bytes.size() < 100 || !Grib::decode(reinterpret_cast<const uint8_t *>(bytes.constData()), static_cast<size_t>(bytes.size()), values, info, why)) {
+            error = source.id + ": the places of the grid's points could not be read from " + url + (why.empty() ? std::string{} : " (" + why + ")");
+            return false;
+        }
+        (lat ? places->lat : places->lon) = std::move(values);
+    }
+    if (places->lat.empty() || places->lat.size() != places->lon.size()) {
+        error = source.id + ": the files of the grid's points do not agree";
+        return false;
+    }
+    QByteArray store;
+    const qint64 count = static_cast<qint64>(places->lat.size());
+    store.append(reinterpret_cast<const char *>(&count), 8);
+    store.append(reinterpret_cast<const char *>(places->lat.data()), static_cast<qsizetype>(count * 4));
+    store.append(reinterpret_cast<const char *>(places->lon.data()), static_cast<qsizetype>(count * 4));
+    if (QSaveFile keep{path}; keep.open(QIODevice::WriteOnly)) {
+        keep.write(store);
+        keep.commit();
+    }
+    known[source.id] = places;
+    out = *places;
+    return true;
+}
+
 bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const Want& want, GfsGrid::Grid& out, std::string& error) const {
     const std::string variable = source.variableOf ? source.variableOf(want) : want.variable;   // what a NetCDF file calls the field
     const int timeBand = source.ncBand ? source.ncBand(run, hour, want) : 0;
@@ -1485,6 +1544,61 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
             error = source.id + " does not have " + (variable.empty() ? file : variable) + " for " + run.id() + " f" + pad(hour, 3) + (failed.empty() ? "" : " (" + failed + ")");
             return false;
         }
+    }
+    if (source.unstructured.enabled && source.warp.enabled) {   // a field on a triangular grid (ICON): unpacked here (GDAL cannot read it) and put on the grid of the box by the nearest point
+        QFile whole{wholePath};
+        std::vector<float> decoded;
+        Grib::Info info;
+        std::string why;
+        QByteArray bytes;
+        if (whole.open(QIODevice::ReadOnly)) {
+            bytes = whole.readAll();
+        }
+        if (bytes.size() < 100 || !Grib::decode(reinterpret_cast<const uint8_t *>(bytes.constData()), static_cast<size_t>(bytes.size()), decoded, info, why) || !info.unstructured) {
+            error = source.id + ": the field of " + want.variable + " " + want.level + " could not be read" + (why.empty() ? std::string{} : " (" + why + ")");
+            QFile::remove(wholePath);   // (a damaged file is fetched again)
+            return false;
+        }
+        IconGrid::Coordinates places;
+        if (!iconCoordinates(run, places, error) || places.lat.size() != decoded.size()) {
+            if (error.empty()) {
+                error = source.id + ": the grid has " + std::to_string(decoded.size()) + " points, its coordinate files " + std::to_string(places.lat.size());
+            }
+            return false;
+        }
+        const auto area = warpFor(run);
+        const IconGrid::Box iconBox{area.west, area.south, area.east, area.north, area.step};
+        const auto map = IconGrid::mapFor(source.id, places, iconBox, source.unstructured.reach);
+        GfsGrid::Grid g;
+        if (!IconGrid::toGrid(decoded, *map, iconBox, g)) {
+            error = source.id + ": the grid could not be made";
+            return false;
+        }
+        const bool kelvin = Grib::unstructuredUnits(info) == 1;
+        const double factor = source.valueScale ? source.valueScale(want) : 1.0;
+        const double offset = source.valueOffset ? source.valueOffset(want) : 0.0;
+        for (auto& v : g.values) {
+            if (std::isnan(v) || std::abs(v) > 1e19f || v == source.extraMissing) {
+                v = std::nanf("");
+                continue;
+            }
+            const double x = kelvin ? static_cast<double>(v) - 273.15 : static_cast<double>(v);
+            v = static_cast<float>(x * factor + offset);
+        }
+        QByteArray store(header, '\0');
+        std::memcpy(store.data(), &g.columns, 4);
+        std::memcpy(store.data() + 4, &g.rows, 4);
+        std::memcpy(store.data() + 8, &g.lon0, 8);
+        std::memcpy(store.data() + 16, &g.lat0, 8);
+        std::memcpy(store.data() + 24, &g.step, 8);
+        store += packValues(g.values);
+        QSaveFile keep{cachePath};
+        if (keep.open(QIODevice::WriteOnly)) {
+            keep.write(store);
+            keep.commit();
+        }
+        out = std::move(g);
+        return true;
     }
     const auto scratch = name + statName + "_" + QString::number(reinterpret_cast<quintptr>(QThread::currentThreadId()), 16) + "_" + QString::number(QDateTime::currentMSecsSinceEpoch(), 16);
     const auto rawPath = config.cacheFolder + "/" + scratch + ".raw";

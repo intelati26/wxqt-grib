@@ -8,6 +8,9 @@
 #include <cstring>
 #include <limits>
 #include <set>
+extern "C" {
+#include "external/aec/libaec.h"
+}
 
 namespace Grib {
     namespace {
@@ -235,6 +238,73 @@ namespace Grib {
         }
     }
 
+    // Grid template 3.101 (a general unstructured grid: octets 7-10 the number of points) with simple (5.0) or CCSDS (5.42, libaec) packing and no bitmap: the values in the grid's own order
+    static bool unpackUnstructured(const uint8_t * s3, size_t l3, const uint8_t * s5, size_t l5, const uint8_t * s6, size_t l6, const uint8_t * s7, size_t l7, std::vector<float>& out, Info& info, std::string& error) {
+        if (l3 < 14 || l5 < 21 || l6 < 6 || l7 < 6) { error = "damaged GRIB section"; return false; }
+        const uint32_t points = be32(s3 + 6);
+        const uint32_t stored = be32(s5 + 5);
+        const int tmpl = be16(s5 + 9);
+        const bool bitmap = s6[5] == 0;   // (a bitmap says which of the points have a value: the others are missing)
+        if ((s6[5] != 255 && !bitmap) || (!bitmap && stored != points) || stored > points) { error = "unsupported bitmap on an unstructured grid"; return false; }
+        if (points == 0 || points > 100000000) { error = "unreasonable GRIB grid size"; return false; }
+        const float reference = ieee32(s5 + 11);
+        const int e = sm16(s5 + 15), d = sm16(s5 + 17);
+        const int bits = s5[19];
+        const float scale = static_cast<float>(std::pow(2.0, e)), decimal = static_cast<float>(std::pow(10.0, -d));
+        const uint8_t * data = s7 + 5;
+        const size_t size = l7 - 5;
+        out.assign(stored, std::numeric_limits<float>::quiet_NaN());
+        if (tmpl == 0) {
+            Bits b{data, size};
+            for (uint32_t i = 0; i < stored; i++) {
+                const double x = bits == 0 ? 0.0 : static_cast<double>(b.read(bits));
+                out[i] = (static_cast<float>(x) * scale + reference) * decimal;
+            }
+            if (!b.ok) { error = "damaged GRIB data"; return false; }
+        } else if (tmpl == 42) {
+            if (l5 < 25 || bits < 1 || bits > 32) { error = "damaged CCSDS packing section"; return false; }
+            aec_stream strm{};
+            strm.bits_per_sample = static_cast<unsigned>(bits);
+            strm.block_size = s5[22];
+            strm.rsi = be16(s5 + 23);
+            strm.flags = s5[21];
+            const size_t bytes = bits <= 8 ? 1 : bits <= 16 ? 2 : bits <= 24 ? ((strm.flags & AEC_DATA_3BYTE) ? 3 : 4) : 4;
+            std::vector<uint8_t> raw(static_cast<size_t>(stored) * bytes);
+            strm.next_in = data;
+            strm.avail_in = size;
+            strm.next_out = raw.data();
+            strm.avail_out = raw.size();
+            if (aec_buffer_decode(&strm) != AEC_OK || strm.total_out < raw.size()) { error = "damaged CCSDS data"; return false; }
+            const bool msb = (strm.flags & AEC_DATA_MSB) != 0;
+            for (uint32_t i = 0; i < stored; i++) {
+                uint32_t x = 0;
+                for (size_t k = 0; k < bytes; k++) {
+                    x |= static_cast<uint32_t>(raw[i * bytes + k]) << (8 * (msb ? bytes - 1 - k : k));
+                }
+                out[i] = (static_cast<float>(x) * scale + reference) * decimal;
+            }
+        } else {
+            error = "unsupported data packing on an unstructured grid (need 5.0 or 5.42)";
+            return false;
+        }
+        if (bitmap) {   // the values go to the points the bitmap marks
+            if (l6 < 6 + (static_cast<size_t>(points) + 7) / 8) { error = "damaged GRIB bitmap"; return false; }
+            std::vector<float> full(points, std::numeric_limits<float>::quiet_NaN());
+            size_t next = 0;
+            for (uint32_t i = 0; i < points; i++) {
+                if ((s6[6 + i / 8] >> (7 - i % 8)) & 1) {
+                    if (next >= out.size()) { error = "the GRIB bitmap has more points than values"; return false; }
+                    full[i] = out[next++];
+                }
+            }
+            out = std::move(full);
+        }
+        info.columns = static_cast<int>(points);
+        info.rows = 1;
+        info.valuesDecoded = points;
+        return true;
+    }
+
     bool decode(const uint8_t * data, size_t size, std::vector<float>& out, Info& info, std::string& error, bool partial) {
         if (size < 20 || std::memcmp(data, "GRIB", 4) != 0) { error = "not a GRIB message"; return false; }
         if (data[7] != 2) { error = "not GRIB edition 2"; return false; }
@@ -286,6 +356,10 @@ namespace Grib {
 
         // ---- the grid (section 3) ----
         const int gridTemplate = l3 >= 14 ? be16(s3 + 12) : -1;
+        if (gridTemplate == 101) {   // DWD's ICON: the values of the points, in the order of the grid's coordinate files
+            info.unstructured = true;
+            return unpackUnstructured(s3, l3, s5, l5, s6, l6, s7, l7, out, info, error);
+        }
         if (gridTemplate == 0) return decodeLatLon(s3, l3, s5, l5, s6, l6, s7, l7, out, info, error, partial);
         if (l3 < 81 || gridTemplate != 30) { error = "unsupported grid template (need Lambert conformal 3.30 or latitude / longitude 3.0)"; return false; }
         const int shape = s3[14];
@@ -418,6 +492,10 @@ namespace Grib {
             }
         });
         return true;
+    }
+
+    int unstructuredUnits(const Info& info) {
+        return info.discipline == 0 && info.category == 0 && (info.number == 0 || info.number == 4 || info.number == 5 || info.number == 6 || info.number == 21) ? 1 : 0;   // (temperature, maximum, minimum, dew point and its relatives: as GDAL gives them)
     }
 
     int gdalUnits(const Info& info) {

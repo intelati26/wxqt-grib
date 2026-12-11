@@ -12,6 +12,7 @@
 #include <vector>
 #include "gfs/GfsGrid.h"
 
+// (Also: DWD's ICON, grid template 3.101 with CCSDS packing 5.42, unpacked with the vendored libaec decoder in src/external/aec.)
 // A GRIB2 reader of one message (from simplemodelviewer's core): a Lambert conformal grid with one standard parallel (grid template 3.30) or a regular latitude / longitude grid (3.0, GFS), and simple (5.0) or
 // complex packing, with or without spatial differencing (5.2 / 5.3). Anything else is refused with a message.
 namespace Grib {
@@ -30,6 +31,7 @@ namespace Grib {
         int category = -1, number = -1;                 // parameter category / number (section 4)
         int levelType = -1;                             // type of the first fixed surface: 100 isobaric (value in Pa), 103 height above ground (m), 101 mean sea level, 1 surface, 200 whole atmosphere
         int levelValue = 0;                             // its value, in the unit of that type
+        bool unstructured = false;                      // grid template 3.101 (DWD's ICON triangular grid): `out` of decode() is the field's values point by point (see IconGrid), not rows and columns
         int64_t valuesDecoded = 0;                      // how many of the message's values were decoded (all, unless [partial] was asked and the data stops short)
     };
 
@@ -45,6 +47,8 @@ namespace Grib {
     // what GDAL's GRIB reader does to the field's values, which the charts were made for: 1 it gives a field in kelvin in degrees Celsius (273.15 less), 0 it gives the values as they are,
     // -1 not known (a field of a kind not checked against GDAL: read it with GDAL)
     int gdalUnits(const Info& info);
+    // the same for a field on an unstructured grid, which GDAL cannot read at all: 1 kelvin to degrees Celsius (temperatures), 0 as it is
+    int unstructuredUnits(const Info& info);
 
     bool toLatLon(const Info& info, const std::vector<float>& values, double west, double south, double east, double north, double step, float missing, GfsGrid::Grid& out);
 }

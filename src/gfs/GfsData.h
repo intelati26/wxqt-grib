@@ -16,6 +16,7 @@
 #include <QByteArray>
 #include <QString>
 #include "gfs/GfsGrid.h"
+#include "gfs/IconGrid.h"
 
 // Model fields from NOAA's open data buckets (the GFS 0.25 degree, the National Blend of Models): the records wanted are cut out of the file by their byte ranges (the .idx says
 // where), decoded with GDAL (gdal_translate for a grid that is already latitude / longitude, gdalwarp for one that is not), and kept on disk as compressed float grids. What differs
@@ -114,6 +115,13 @@ public:
             double step{0.025};
             double west{-127.0}, south{22.0}, east{-65.0}, north{52.0};
         } warp;
+        // A model whose fields are on a triangular grid (DWD's ICON): the places of the points are in two files of the model (`latFile` and `lonFile`, as the `file` rule names them, read for the run's first
+        // hour and kept), and a field is put on the `warp` grid by the nearest point (IconGrid), none farther than `reach` degrees. Needs `warp`.
+        struct Unstructured {
+            bool enabled{false};
+            std::string latFile, lonFile;
+            double reach{1.0};
+        } unstructured;
         // A model whose area moves from run to run (the RRFS fire weather nest, 1.5 km, placed over a different part of the West by the forecasters): the box of a run, read from its own files (the
         // nest's centre); false when it can't be told (the fixed `warp` box, which must hold every place the area may be, is used).
         std::function<bool(const Run&, Warp&)> warpOf;
@@ -134,6 +142,7 @@ public:
 
     // the box a run's fields are warped to: the source's own, or the run's when the area moves
     Source::Warp warpFor(const Run& run) const;
+    bool iconCoordinates(const Run& run, IconGrid::Coordinates& out, std::string& error) const;   // (a triangular grid's points: see Source::unstructured)
 
     // a field at a forecast hour (a precipitation period needs the running total at two hours)
     struct Need {

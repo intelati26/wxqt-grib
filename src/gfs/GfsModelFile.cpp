@@ -95,7 +95,7 @@ namespace {
         std::map<std::string, int> memberBand;
     };
 
-    // {variable} {level} {stat} {mb} {mb4} {stat|default}
+    // {variable} {level} {stat} {mb} {mb4} {pa} {stat|default}
     std::string expandWant(const std::string& pattern, const Want& w) {
         std::string out;
         for (size_t i = 0; i < pattern.size();) {
@@ -118,9 +118,9 @@ namespace {
                 value = w.level;
             } else if (name == "stat") {
                 value = w.stat;
-            } else if (name == "mb" || name == "mb4") {
+            } else if (name == "mb" || name == "mb4" || name == "pa") {
                 const int number = std::atoi(w.level.c_str());
-                value = name == "mb" ? std::to_string(number) : padded(number, 4);
+                value = name == "mb" ? std::to_string(number) : name == "pa" ? std::to_string(number * 100) : padded(number, 4);
             }
             if (value.empty() && bar != std::string::npos) {
                 value = token.substr(bar + 1);
@@ -803,6 +803,14 @@ GfsModelFile::Parsed GfsModelFile::parse(const std::string& original, const std:
                 break;
             }
             source.warp = {true, v[0], v[1], v[2], v[3], v[4]};
+        } else if (key == "unstructured") {   // lat file, lon file, reach in degrees: the fields are on a triangular grid (DWD's ICON), the places of its points in these two files (names as `file` has them)
+            const auto parts = split(value, ',');
+            double reach = 0;
+            if (parts.size() != 3 || !toDouble(parts[2], reach) || reach <= 0) {
+                reader.fail("unstructured is lat file, lon file, reach in degrees");
+                break;
+            }
+            source.unstructured = {true, trim(parts[0]), trim(parts[1]), reach};
         } else if (key == "nest_center") {   // url of the file with the area's centre, half width km, half height km: the run's own box (the `warp` box is the fallback and must hold every place)
             const auto parts = split(value, ',');
             double halfWidth = 0, halfHeight = 0;
