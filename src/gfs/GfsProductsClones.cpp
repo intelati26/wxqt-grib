@@ -237,6 +237,127 @@ const auto adapt = [] (const Product& gfs, const char * model, bool specific, bo
             }
         }
     }
+    // WOOF-NAM (hosted): its files hold the precipitation and the snow's water as buckets, not running totals: the bucket of an hour runs from the last multiple of 12 hours ("36-46 hour acc fcst"), so the
+    // total since the start is the 12 hour blocks before added to the bucket of the hour, and a period is the total at its end less the total at its start. Snowfall at 10:1 is the snow water (WEASD, a centimeter
+    // of snow to a millimeter of water). Freezing rain and ice pellets are the 3 hour buckets of the precipitation (the files have them at multiples of 3 hours: "45-48 hour acc fcst") where the model's type
+    // flag (CFRZR, CICEP at the bucket's end) says so; the period's ends are taken to multiples of 3 hours.
+    if (def.id == "WOOF-NAM-HOSTED") {
+        struct Kind {
+            const char * id, * variable, * flag, * label, * title;
+            Ramp (*ramp)();
+            Quantity quantity;
+        };
+        const Kind kinds[] = {{"precip", "APCP", "", "Total Precipitation", "Precipitation", precipitation, Quantity::Millimeters},
+                              {"snow_water", "WEASD", "", "Snowfall at 10:1", "Snowfall at 10:1 (the model's snow water)", snowfall, Quantity::Centimeters},
+                              {"frzr", "APCP", "CFRZR", "Freezing Rain", "Freezing rain (water)", mixedPrecipitation, Quantity::Millimeters},
+                              {"pellets", "APCP", "CICEP", "Ice Pellets", "Ice pellets (water)", mixedPrecipitation, Quantity::Millimeters}};
+        // the needs of the total since the start at `hour`: the bucket of the hour and each 12 hour block before it, the keys starting with `prefix`
+        const auto totalNeeds = [] (const char * variable, int hour, const std::string& prefix) {
+            std::vector<GfsData::Need> needs;
+            if (hour <= 0) {
+                return needs;
+            }
+            const int start = (hour - 1) / 12 * 12;
+            needs.push_back({hour, {prefix + "0", variable, "surface", std::to_string(start) + "-" + std::to_string(hour) + " hour acc fcst", ""}});
+            for (int j = 1; j * 12 <= start; j++) {
+                needs.push_back({j * 12, {prefix + std::to_string(j), variable, "surface", std::to_string(j * 12 - 12) + "-" + std::to_string(j * 12) + " hour acc fcst", ""}});
+            }
+            return needs;
+        };
+        const auto totalOf = [] (const Grids& g, const std::string& prefix, GfsGrid::Grid& sum) {
+            for (int j = 0; g.count(prefix + std::to_string(j)); j++) {
+                const auto& piece = g.at(prefix + std::to_string(j));
+                if (sum.empty()) {
+                    sum = piece;
+                    std::fill(sum.values.begin(), sum.values.end(), 0.0f);
+                }
+                if (piece.values.size() == sum.values.size()) {
+                    for (size_t k = 0; k < sum.values.size(); k++) {
+                        sum.values[k] += piece.values[k];
+                    }
+                }
+            }
+        };
+        for (const Kind kind : kinds) {
+            const bool flagged = *kind.flag != '\0';
+            for (const auto& [suffix, period] : {std::pair{"p03", 3}, {"p06", 6}, {"p12", 12}, {"p24", 24}, {"p48", 48}, {"ptot", 0}}) {
+                Product x;
+                x.id = std::string{kind.id} + "_" + suffix;
+                x.source = def.id;
+                x.label = std::string{kind.label} + (period == 0 ? ", Total since the Start" : ", every " + std::to_string(period) + " Hours");
+                // the period: its start and end (for the flagged kinds, multiples of 3)
+                const auto span = [flagged, period] (int hour) {
+                    const int end = flagged ? hour / 3 * 3 : hour;
+                    const int from = period == 0 ? 0 : std::max(0, end - period);
+                    return std::make_pair(from, end);
+                };
+                x.needs = [kind, flagged, span, totalNeeds] (int hour) {
+                    std::vector<GfsData::Need> needs;
+                    const auto [from, end] = span(hour);
+                    if (!flagged) {
+                        needs = totalNeeds(kind.variable, end, "e");
+                        for (auto& need : totalNeeds(kind.variable, from, "s")) {
+                            needs.push_back(std::move(need));
+                        }
+                        return needs;
+                    }
+                    int i = 0;
+                    for (int e = end; e > from; e -= 3, i++) {
+                        needs.push_back({e, {"w" + std::to_string(i), kind.variable, "surface", std::to_string(e - 3) + "-" + std::to_string(e) + " hour acc fcst", ""}});
+                        needs.push_back({e, {"t" + std::to_string(i), kind.flag, "surface", "", ""}});
+                    }
+                    return needs;
+                };
+                x.derive = [flagged, totalOf] (Grids& g, const Context&) {
+                    GfsGrid::Grid sum;
+                    if (!flagged) {
+                        GfsGrid::Grid end, start;
+                        totalOf(g, "e", end);
+                        totalOf(g, "s", start);
+                        if (end.empty()) {
+                            return;
+                        }
+                        sum = start.empty() ? end : GfsGrid::difference(end, start);
+                    } else {
+                        for (int i = 0; g.count("w" + std::to_string(i)); i++) {
+                            const auto& piece = g.at("w" + std::to_string(i));
+                            const auto flag = g.find("t" + std::to_string(i));
+                            if (sum.empty()) {
+                                sum = piece;
+                                std::fill(sum.values.begin(), sum.values.end(), 0.0f);
+                            }
+                            if (flag == g.end() || piece.values.size() != sum.values.size() || flag->second.values.size() != sum.values.size()) {
+                                continue;
+                            }
+                            for (size_t k = 0; k < sum.values.size(); k++) {
+                                if (flag->second.values[k] >= 0.5f) {
+                                    sum.values[k] += std::max(0.0f, piece.values[k]);
+                                }
+                            }
+                        }
+                    }
+                    for (auto& v : sum.values) {
+                        v = std::max(0.0f, v);
+                    }
+                    g["amount"] = std::move(sum);
+                };
+                x.fill = [] (const Grids& g) { return pick(g, "amount"); };
+                x.ramp = kind.ramp();
+                if (std::string{kind.id} == "precip") {
+                    x.palette = "precip";
+                }
+                x.quantity = kind.quantity;
+                x.legendStep = 0.0;
+                x.periodHours = period;
+                const std::string title = kind.title;
+                x.fillTitleFor = [title, span] (int hour) {
+                    const auto [from, end] = span(hour);
+                    return title + ", hours " + std::to_string(from) + "-" + std::to_string(end);
+                };
+                p.push_back(std::move(x));
+            }
+        }
+    }
 }
 
 }  // namespace detail

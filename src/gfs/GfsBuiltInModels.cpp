@@ -1940,9 +1940,9 @@ run_every = 6
 overlays = true
 list = true
 clone = true
-clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, PWAT, CAPE, CIN, APCP, CRAIN, CSNOW, TCDC, GUST, REFC, HLCY, VIS
+clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, PWAT, CAPE, CIN, CRAIN, CSNOW, CFRZR, CICEP, SNOD, TCDC, GUST, REFC, HLCY, VIS
 clone_levels = 200 mb, 250 mb, 300 mb, 400 mb, 500 mb, 700 mb, 850 mb, 925 mb, 1000 mb
-clone_skip = anom
+clone_skip = anom, precip, snodpth_chng
 clone_pieces = false
 )MODEL"},
         {"MRMS", R"MODEL(
