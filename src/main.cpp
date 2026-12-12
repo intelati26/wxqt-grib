@@ -418,12 +418,12 @@ int main(int argc, char * argv[]) {
             } else if (route.startsWith("sun:")) {   // WXQT_OPEN=sun:<out.png>[:width]: the labelled Sun picture saved, then the program goes on
                 const auto parts = route.split(':');
                 UtilitySun::labelled(parts.value(2, "900").toInt()).save(parts.value(1));
-            } else if (route.startsWith("chart:")) {   // WXQT_OPEN=chart:<model>:<chart id>:<hour>:<out.png>[:<sector>[:<cycle yyyyMMddHH>]]: one model chart drawn with the program's own settings and saved, then the program quits (exit 1 and the error on stderr when it could not be drawn)
+            } else if (route.startsWith("chart:")) {   // WXQT_OPEN=chart:<model>:<chart id>:<hour>:<out.png>[:<sector>[:<cycle yyyyMMddHH>]]: (a sector id with a colon, LOCAL:lat,lon,km,name or BOX:w,s,e,n, is written with a slash: LOCAL/37,-94.6,600,x) one model chart drawn with the program's own settings and saved, then the program quits (exit 1 and the error on stderr when it could not be drawn)
                 const auto parts = route.split(':');
                 GfsRender::Session session;
                 std::string error;
                 const auto cycle = parts.value(6).toStdString();
-                const auto bytes = GfsRender::png(session, parts.value(1).toStdString(), parts.value(2).toStdString(), parts.value(5, "CONUS").toStdString(), cycle, parts.value(3).toInt(), {}, error, nullptr);
+                const auto bytes = GfsRender::png(session, parts.value(1).toStdString(), parts.value(2).toStdString(), parts.value(5, "CONUS").replace('/', ':').toStdString(), cycle, parts.value(3).toInt(), {}, error, nullptr);
                 bool saved = false;
                 if (!bytes.isEmpty()) {
                     QFile out{parts.value(4)};

@@ -323,7 +323,7 @@ hours = 0-48/1
 run_length = every 6 : 48 , else : 48
 list = true
 clone = true
-clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, PWAT, CAPE, CIN, TCDC, GUST, WEASD, REFC, HLCY, VIS, PRATE
+clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, PWAT, CAPE, CIN, TCDC, GUST, WEASD, SNOD, REFC, HLCY, VIS, PRATE
 clone_levels = 250 mb, 500 mb, 700 mb, 850 mb, 925 mb, 1000 mb
 # the files have specific humidity on the pressure levels, not relative: the charts of relative humidity are worked out from it, with the temperature
 clone_specific_humidity = true
@@ -352,7 +352,7 @@ hours = 0-84/1
 run_length = every 12 : 84 , else : 84
 list = true
 clone = true
-clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, PWAT, CAPE, CIN, TCDC, GUST, WEASD, REFC, HLCY, VIS, PRATE
+clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, PWAT, CAPE, CIN, TCDC, GUST, WEASD, SNOD, REFC, HLCY, VIS, PRATE
 clone_levels = 250 mb, 500 mb, 700 mb, 850 mb, 925 mb, 1000 mb
 # (specific humidity on the pressure levels, as the MPAS-HT)
 clone_specific_humidity = true

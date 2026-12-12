@@ -700,6 +700,19 @@ for (const auto& [id, period] : {std::pair{"precip_p01", 1}, {"precip_p03", 3}, 
     x.legendStep = 0.0;
     p.push_back(x);
 }
+{   // the snow depth itself: what lies on the ground at the hour (the model's own snow, old and new, in its own density)
+    Product x;
+    x.id = "snow_depth";
+    x.label = "Snow Depth";
+    x.wants = {want("s", "SNOD", "surface")};
+    x.derive = [] (Grids& g, const Context&) { g["depth"] = GfsGrid::scaled(g["s"], 100.0); };   // meters -> centimeters
+    x.fill = [] (const Grids& g) { return pick(g, "depth"); };
+    x.ramp = snowfall();
+    x.fillTitle = "Snow depth";
+    x.quantity = Quantity::Centimeters;
+    x.legendStep = 0.0;
+    p.push_back(x);
+}
 // Snowfall as the snow depth's increases: over each step of the model in the period, the depth's rise added up and its fall left out (melting and settling do not take away snow that fell),
 // for periods of 3, 6, 12 and 24 hours ending at the hour, and since the start of the run. Made of the depth alone, so every model with a snow depth has it (the copies to the ensembles are
 // of their mean depth).
