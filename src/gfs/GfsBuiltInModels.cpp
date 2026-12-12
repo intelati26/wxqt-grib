@@ -637,6 +637,12 @@ file = when variable=CAPE => CAPE_Sfc
 file = when variable=TCDC => TotalCloudCover_Sfc
 file = when variable=APCP => Precip-Accum_Sfc
 file = when variable=SNOD => SnowDepth_Sfc
+file = when variable=WEASN => Snow-Accum_Sfc
+file = when variable=WEAFR => FreezingRain-Accum_Sfc
+file = when variable=WEAPE => IcePellets-Accum_Sfc
+file = when variable=WEASN => WEASN_Sfc
+file = when variable=WEAFR => WEAFR_Sfc
+file = when variable=WEAPE => WEAPE_Sfc
 file = none
 probe_file = AirTemp_AGL-2m
 probe_hour = 0
@@ -1105,6 +1111,9 @@ file = when variable=CAPE => CAPE_Sfc
 file = when variable=TCDC => TotalCloudCover_Sfc
 file = when variable=APCP => Precip-Accum_Sfc
 file = when variable=SNOD => SnowDepth_Sfc
+file = when variable=WEASN => Snow-Accum_Sfc
+file = when variable=WEAFR => FreezingRain-Accum_Sfc
+file = when variable=WEAPE => IcePellets-Accum_Sfc
 file = none
 probe_file = AirTemp_AGL-2m
 probe_hour = 0

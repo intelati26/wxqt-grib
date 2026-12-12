@@ -184,6 +184,59 @@ const auto adapt = [] (const Product& gfs, const char * model, bool specific, bo
             }
         }
     }
+
+    // The Canadian models' own totals of snow, freezing rain and ice pellets (running totals of the water, from the start of the run: the snow as the water it holds, so the snowfall is made at
+    // 10:1 as for the GFS, a centimeter of snow to a millimeter of water). Each model's files name them differently (model files: WEASN, WEAFR, WEAPE).
+    if (def.id == "HRDPS" || def.id == "RDPS" || def.id == "GDPS") {
+        struct Kind {
+            const char * id, * variable, * label, * title;
+            bool snow;
+        };
+        for (const Kind kind : {Kind{"snow_water", "WEASN", "Snowfall at 10:1", "Snowfall at 10:1 (the model's snow water)", true},
+                                Kind{"frzr", "WEAFR", "Freezing Rain", "Freezing rain (water)", false},
+                                Kind{"pellets", "WEAPE", "Ice Pellets", "Ice pellets (water)", false}}) {
+            for (const auto& [suffix, period] : {std::pair{"p06", 6}, {"p12", 12}, {"p24", 24}, {"ptot", 0}}) {
+                Product x;
+                x.id = std::string{kind.id} + "_" + suffix;
+                x.source = def.id;
+                x.label = std::string{kind.label} + (period == 0 ? ", Total since the Start" : ", every " + std::to_string(period) + " Hours");
+                x.needs = [kind, period] (int hour) {
+                    std::vector<GfsData::Need> needs;
+                    needs.push_back({hour, {"a1", kind.variable, "surface", ""}});
+                    const int from = period == 0 ? 0 : std::max(0, hour - period);
+                    if (from > 0) {
+                        needs.push_back({from, {"a0", kind.variable, "surface", ""}});
+                    }
+                    return needs;
+                };
+                x.derive = [] (Grids& g, const Context&) {
+                    auto water = g["a1"];
+                    if (g.count("a0")) {
+                        water = GfsGrid::difference(water, g["a0"]);
+                    }
+                    for (auto& v : water.values) {
+                        v = std::max(0.0f, v);   // (a missing value stays missing)
+                    }
+                    g["amount"] = std::move(water);   // mm of water; at 10:1 the same number is centimeters of snow
+                };
+                x.fill = [] (const Grids& g) { return pick(g, "amount"); };
+                if (kind.snow) {
+                    x.ramp = snowfall();
+                    x.quantity = Quantity::Centimeters;
+                } else {
+                    x.ramp = mixedPrecipitation();
+                    x.quantity = Quantity::Millimeters;
+                }
+                x.legendStep = 0.0;
+                x.periodHours = period;
+                const std::string title = kind.title;
+                x.fillTitleFor = [title, period] (int hour) {
+                    return title + ", hours " + std::to_string(period == 0 ? 0 : std::max(0, hour - period)) + "-" + std::to_string(hour);
+                };
+                p.push_back(std::move(x));
+            }
+        }
+    }
 }
 
 }  // namespace detail
