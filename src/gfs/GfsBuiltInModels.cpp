@@ -327,7 +327,8 @@ clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, PWAT, CAPE, CIN, TCDC, G
 clone_levels = 250 mb, 500 mb, 700 mb, 850 mb, 925 mb, 1000 mb
 # the files have specific humidity on the pressure levels, not relative: the charts of relative humidity are worked out from it, with the temperature
 clone_specific_humidity = true
-clone_skip = anom
+# (the files' accumulated snow water (WEASD) is zero everywhere, the percent frozen (CPOFP) is never above zero, and the first hour has no snow depth: so no snowfall at 10:1 and no change from the start; the snow depth at the hour is the snow chart)
+clone_skip = anom, snodpth_chng
 clone_pieces = false
 )MODEL"},
         {"MPAS-RN", R"MODEL(
@@ -356,7 +357,8 @@ clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, PWAT, CAPE, CIN, TCDC, G
 clone_levels = 250 mb, 500 mb, 700 mb, 850 mb, 925 mb, 1000 mb
 # (specific humidity on the pressure levels, as the MPAS-HT)
 clone_specific_humidity = true
-clone_skip = anom
+# (the files' accumulated snow water (WEASD) is zero everywhere, the percent frozen (CPOFP) is never above zero, and the first hour has no snow depth: so no snowfall at 10:1 and no change from the start; the snow depth at the hour is the snow chart)
+clone_skip = anom, snodpth_chng
 clone_pieces = false
 )MODEL"},
         {"WPC-PPP", R"MODEL(
