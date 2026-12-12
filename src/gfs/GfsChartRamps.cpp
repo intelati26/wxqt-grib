@@ -186,9 +186,16 @@ Ramp probability() {   // percent: nothing under 5, then pale green to deep mage
     return {{{0, QColor{229, 242, 217, 0}}, {5, QColor{229, 242, 217, 0}}, {10, QColor{"#e5f2d9"}}, {20, QColor{"#c4e3a4"}}, {30, QColor{"#93d17f"}}, {40, QColor{"#5cbf8a"}}, {50, QColor{"#31a8a8"}},
              {60, QColor{"#2f86c4"}}, {70, QColor{"#3a5fb8"}}, {80, QColor{"#5b43a8"}}, {90, QColor{"#8a3aa6"}}, {100, QColor{"#b5368f"}}}};
 }
-Ramp snowfall() {   // centimeters of new snow, the steps at whole and simple inches (0.1, 1, 2, 4, 8, 12, 20, 30)
-    return {{{0.0, QColor{214, 230, 247, 0}}, {0.254, QColor{"#d6e6f7"}}, {2.54, QColor{"#a9c9ec"}}, {5.08, QColor{"#7ba7e0"}}, {10.16, QColor{"#4f7fd0"}}, {20.32, QColor{"#3a55b8"}}, {30.48, QColor{"#3a2f9a"}},
-             {50.8, QColor{"#5b2a8a"}}, {76.2, QColor{"#8b4aa6"}}}};
+Ramp snowfall() {   // centimeters of new snow, in bands at simple inches: the Storm Prediction Center's scale to 4 inches (greys to 1 inch, blues to 2, then pinks to purple), carried on beyond it (crimson, red, orange, yellow)
+    const std::pair<double, const char *> bands[] = {{0.1, "#cbcbcb"}, {0.25, "#adadad"}, {0.5, "#8e8e8e"}, {0.75, "#6a6a6a"}, {1.0, "#7aaeff"}, {1.25, "#5a8be8"}, {1.5, "#3f66d9"}, {1.75, "#2040b8"},
+                                                     {2.0, "#ff8cff"}, {2.5, "#d870e0"}, {3.0, "#b052c0"}, {3.5, "#8c3096"}, {4.0, "#651a78"}, {6.0, "#b02a6a"}, {8.0, "#d63e3e"}, {12.0, "#ec842a"},
+                                                     {18.0, "#f2c438"}, {24.0, "#fbeaa0"}, {30.0, "#ffffff"}};
+    Ramp r;
+    r.banded = true;
+    for (const auto& [inches, color] : bands) {
+        r.stops.push_back({inches * 2.54, QColor{color}});
+    }
+    return r;
 }
 
 Ramp stratosphereTemperature() {   // degrees C at 100 to 10 mb: the polar winter's cold (-80 and below) in purples and blues, the warm side of a sudden warming in oranges
