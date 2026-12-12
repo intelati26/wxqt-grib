@@ -95,6 +95,25 @@ probe_hour = 120
 hours = 0-243/3, 252-396/12
 overlays = true
 )MODEL"},
+        {"GFS1", R"MODEL(
+# the GFS at 1 degree, for quick looks: the same run and the same charts as the 0.25 degree GFS from files a tenth of the size (about 40 MB an hour, 3 hourly to 384; checked 2026-12-12)
+id = GFS1
+alternate = GFS | the same model at 0.25 degree (larger files, finer maps)
+label = NOAA/NCEP GFS 1 degree (quick look)
+source_label = NOAA/NCEP GFS 1 degree
+kind = grib
+url = {@gfs-aws}/gfs.{date}/{cycle}/atmos/gfs.t{cycle}z.pgrb2.1p00.f{hour3}
+cycle_hours = 6
+lag_hours = 3
+probe_hour = 120
+hours = 0-384/3
+overlays = true
+list = true
+clone = true
+clone_variables = HGT, TMP, RH, UGRD, VGRD, VVEL, ABSV, DPT, PRMSL, PWAT, CAPE, CIN, APCP, TCDC, GUST, REFC, CRAIN, CSNOW, CFRZR, CICEP, SNOD
+clone_levels = 10 mb, 30 mb, 50 mb, 100 mb, 200 mb, 250 mb, 300 mb, 400 mb, 500 mb, 700 mb, 850 mb, 925 mb, 1000 mb
+clone_skip = anom, precip_p01
+)MODEL"},
         {"AQM", R"MODEL(
 # NOAA's air quality forecast model, AQMv7 (CMAQ with the emissions of the cities, industry, traffic and fires), the contiguous United States on a 5 km Lambert grid, a run at 06 and 12Z, 72 hourly
 # means. A file is one product of one run (all its hours in it, messages of 1 MB each) and has NO index: its index is made from the heads of its messages (index_suffix = .gribscan: see

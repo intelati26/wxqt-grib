@@ -336,7 +336,7 @@ std::string GfsModels::pickerGroup(const std::string& id) {
         return def->group;
     }
     static const std::map<std::string, std::string> groups{
-        {"GFS", "Global"}, {"AIGFS", "Global"}, {"IFS", "Global"}, {"AIFS", "Global"}, {"GEOS-FP", "Global"}, {"CFS", "Seasonal"}, {"CFS-ANL", "Seasonal"}, {"CFS30", "Seasonal"}, {"EC46", "Seasonal"}, {"SEAS5", "Seasonal"}, {"MRMS", "Archive"},
+        {"GFS", "Global"}, {"GFS1", "Global"}, {"AIGFS", "Global"}, {"IFS", "Global"}, {"AIFS", "Global"}, {"GEOS-FP", "Global"}, {"CFS", "Seasonal"}, {"CFS-ANL", "Seasonal"}, {"CFS30", "Seasonal"}, {"EC46", "Seasonal"}, {"SEAS5", "Seasonal"}, {"MRMS", "Archive"},
         {"NAM", "Archive"}, {"RAP", "Regional"}, {"NBM", "Regional"}, {"FIREWX", "Archive"},
         {"HRRR", "Convection allowing"}, {"MPAS-HT", "Convection allowing"}, {"MPAS-RN", "Convection allowing"}, {"RRFS", "Convection allowing"}, {"RRFS-AK", "Convection allowing"}, {"RRFS-FIREWX", "Convection allowing"}, {"HRRR-AK", "Convection allowing"}, {"ICON-EU", "Regional"}, {"ICON-D2", "Convection allowing"}, {"HRDPS", "Convection allowing"}, {"RRFS-HI", "Convection allowing"}, {"RRFS-PR", "Convection allowing"}, {"RRFS-NA", "Regional"}, {"NAM-HIRES", "Archive"}, {"HRW-ARW", "Archive"},
         {"HRW-ARW2", "Archive"}, {"HRW-FV3", "Archive"},
@@ -385,6 +385,7 @@ const std::vector<GfsModels::Def>& GfsModels::all() {
     static const std::vector<Def> models = [] {
         std::vector<Def> m;
         m.push_back(fromFile("GFS"));
+        m.push_back(fromFile("GFS1"));
         m.push_back(fromFile("NBM"));
         m.push_back(fromFile("AIGFS"));
         m.push_back(fromFile("IFS"));
