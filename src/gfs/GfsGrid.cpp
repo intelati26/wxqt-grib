@@ -69,6 +69,10 @@ std::vector<IdxRecord> parseEcmwfIndex(const std::string& text, const std::strin
     std::istringstream in{text};
     std::string line;
     int number = 0;
+    // the AIFS ensemble's files have the geopotential `z` on the pressure levels and no `gh` (the height; the IFS and the single AIFS have both): then `z` is the height's field, and the model's
+    // value_scale (HGT:0.10197, 1 / g) makes meters of it
+    const bool heightFromZ = text.find("\"param\": \"gh\"") == std::string::npos;
+    static const Name zName{"z", "HGT", ""};
     while (std::getline(in, line)) {
         number++;
         const auto param = jsonValue(line, "param");
@@ -97,6 +101,9 @@ std::vector<IdxRecord> parseEcmwfIndex(const std::string& text, const std::strin
             if (param == n.param) {
                 name = &n;
             }
+        }
+        if (!name && heightFromZ && param == "z") {
+            name = &zName;
         }
         if (!name) {
             continue;

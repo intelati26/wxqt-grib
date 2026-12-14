@@ -551,6 +551,33 @@ run_length = 0:360, 12:360, else:144
 run_every = 6
 list = true
 )MODEL"},
+        {"AIFS-ENS", R"MODEL(
+# ECMWF's AI ensemble (AIFS ENS): 50 perturbed members (the control is a file of its own, `cf`, left out as the IFS ensemble's is), the 6 hourly steps to 360 hours, a run every 6 hours
+# (checked 2026-12-14 in the bucket: pf files of 2.9 GB a step, each with a JSON index of its messages, whole run posted about 7 hours after its time; fields 2t 2d 10u 10v 100u 100v msl sp tcw tp cp sf hcc mcc lcc tcc ssrd strd
+# and on pressure levels z t u v w q). A member is chosen by its number (`stat` e01 ... e50), as for the IFS ensemble.
+id = AIFS-ENS
+members = e01-e50
+member_choices = member_charts
+chance_fields = rain_over, rain_under, temp_under, temp_over, wind_over, mslp_under, mslp_over
+member_precip = total 0-{hour} hour acc fcst
+alternate = IFS-ENS | ECMWF's physical ensemble (a different model, not the same forecast)
+label = ECMWF AIFS ensemble (AIFS ENS), 50 members, 0.25 degree (an AI model; open data, CC BY 4.0)
+source_label = ECMWF AIFS ensemble (an AI model)
+kind = grib
+url = {@ecmwf-gcs}/{date}/{cycle}z/aifs-ens/0p25/enfo/{date}{cycle}0000-{hour}h-enfo-pf.grib2
+index_format = ecmwf
+index_suffix = .index
+index_replaces = .grib2
+# (the AIFS gives the precipitation in millimeters already, the cloud as percent: as the single AIFS; its height is the geopotential z in m2/s2 (no gh in these files): 1 / 9.80665 makes meters of it)
+value_scale = TCDC:100, HGT:0.10197162
+cycle_hours = 6
+lag_hours = 8
+probe_hour = 0
+max_parallel = 6
+hours = 0-360/6
+run_every = 6
+list = true
+)MODEL"},
         {"ENS-ALL", R"MODEL(
 # the ECMWF ensemble, the GEFS and the GEPS read together as one ensemble: its run is the ECMWF's (the 00Z and 12Z are the runs all three make), the members of the others are read by the
 # charts for the same valid time (GfsRender, pool); this file is only the ECMWF's index and the hours the three share

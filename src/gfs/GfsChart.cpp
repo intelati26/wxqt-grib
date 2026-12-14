@@ -432,7 +432,6 @@ const std::vector<Product>& builtInProducts() {   // the program's own charts, m
         const auto spcRefsRecipes = [&] { spcRefsProducts(p); };
 
         // ---- IFS-ENS (ECMWF's ensemble, 50 members): the spread of a field with its mean as lines, a spaghetti of one contour from every member, and a single member by the member picker
-        const auto ensRecipes = [&] { ensProducts(p); };
 
         // ---- ENS-ALL: every member of the ECMWF ensemble (50), the GEFS (31) and the GEPS (21) pooled as 102 members of one ensemble on a 0.5 degree grid, for the same valid time
         const auto ensAllRecipes = [&] { ensAllProducts(p); };
@@ -477,7 +476,7 @@ const std::vector<Product>& builtInProducts() {   // the program's own charts, m
                 p.push_back(x);
             }
         };
-        const std::map<std::string, std::function<void()>> own{{"IFS", ifsRecipes}, {"GEFS", gefsRecipes}, {"GEPS", gepsRecipes}, {"SPCPOST", [&] { spcRecipes("SPCPOST", false); }}, {"SPCGEFS", [&] { spcRecipes("SPCGEFS", true); }}, {"SFCOA", [&] { mesoRecipes("SFCOA"); }}, {"SPCREFS", spcRefsRecipes}, {"CFS30", cfs30Recipes}, {"EC46", [&] { openMeteoRecipes("EC46"); }}, {"SEAS5", [&] { openMeteoRecipes("SEAS5"); }}, {"WPC-PPP", pppRecipes}, {"RRFSD", [&] { mesoRecipes("RRFSD"); }}, {"RRFS", [&] { rrfsRecipes("RRFS"); }}, {"HRRR", [&] { rrfsRecipes("HRRR"); mesoProducts(p, "HRRR"); }}, {"HRRR-AK", [&] { rrfsRecipes("HRRR-AK"); }}, {"MPAS-HT", [&] { rrfsRecipes("MPAS-HT"); }}, {"MPAS-RN", [&] { rrfsRecipes("MPAS-RN"); }}, {"RRFS-AK", [&] { rrfsRecipes("RRFS-AK"); }}, {"RRFS-FIREWX", [&] { rrfsRecipes("RRFS-FIREWX"); }}, {"RRFS-HI", [&] { rrfsRecipes("RRFS-HI"); }}, {"RRFS-PR", [&] { rrfsRecipes("RRFS-PR"); }}, {"RRFS-NA", [&] { rrfsRecipes("RRFS-NA"); }}, {"GEOS-FP", [&] { geosRecipes(); geosPv(); }}, {"IFS-ENS", ensRecipes}, {"ENS-ALL", ensAllRecipes}, {"REFS", refsRecipes}, {"HREF", hrefRecipes}, {"MF-SST", [&] { sstRecipes("MF-SST"); }}, {"MF-WAVE", [&] { mfWaveRecipes("MF-WAVE"); }}, {"MF-CURRENT", [&] { currentRecipes("MF-CURRENT"); }}, {"COPERNICUS", [&] { camsRecipes("COPERNICUS"); }}, {"AQM", [&] { aqmProducts(p, "AQM"); }}, {"GFS-WAVE", [&] { waveRecipes("GFS-WAVE"); }}, {"GEFS-WAVE", [&] { waveRecipes("GEFS-WAVE"); }}, {"HAFSA", [&] { hafsRecipes("HAFSA"); }}, {"HAFSB", [&] { hafsRecipes("HAFSB"); }}};
+        const std::map<std::string, std::function<void()>> own{{"IFS", ifsRecipes}, {"GEFS", gefsRecipes}, {"GEPS", gepsRecipes}, {"SPCPOST", [&] { spcRecipes("SPCPOST", false); }}, {"SPCGEFS", [&] { spcRecipes("SPCGEFS", true); }}, {"SFCOA", [&] { mesoRecipes("SFCOA"); }}, {"SPCREFS", spcRefsRecipes}, {"CFS30", cfs30Recipes}, {"EC46", [&] { openMeteoRecipes("EC46"); }}, {"SEAS5", [&] { openMeteoRecipes("SEAS5"); }}, {"WPC-PPP", pppRecipes}, {"RRFSD", [&] { mesoRecipes("RRFSD"); }}, {"RRFS", [&] { rrfsRecipes("RRFS"); }}, {"HRRR", [&] { rrfsRecipes("HRRR"); mesoProducts(p, "HRRR"); }}, {"HRRR-AK", [&] { rrfsRecipes("HRRR-AK"); }}, {"MPAS-HT", [&] { rrfsRecipes("MPAS-HT"); }}, {"MPAS-RN", [&] { rrfsRecipes("MPAS-RN"); }}, {"RRFS-AK", [&] { rrfsRecipes("RRFS-AK"); }}, {"RRFS-FIREWX", [&] { rrfsRecipes("RRFS-FIREWX"); }}, {"RRFS-HI", [&] { rrfsRecipes("RRFS-HI"); }}, {"RRFS-PR", [&] { rrfsRecipes("RRFS-PR"); }}, {"RRFS-NA", [&] { rrfsRecipes("RRFS-NA"); }}, {"GEOS-FP", [&] { geosRecipes(); geosPv(); }}, {"ENS-ALL", ensAllRecipes}, {"REFS", refsRecipes}, {"HREF", hrefRecipes}, {"MF-SST", [&] { sstRecipes("MF-SST"); }}, {"MF-WAVE", [&] { mfWaveRecipes("MF-WAVE"); }}, {"MF-CURRENT", [&] { currentRecipes("MF-CURRENT"); }}, {"COPERNICUS", [&] { camsRecipes("COPERNICUS"); }}, {"AQM", [&] { aqmProducts(p, "AQM"); }}, {"GFS-WAVE", [&] { waveRecipes("GFS-WAVE"); }}, {"GEFS-WAVE", [&] { waveRecipes("GEFS-WAVE"); }}, {"HAFSA", [&] { hafsRecipes("HAFSA"); }}, {"HAFSB", [&] { hafsRecipes("HAFSB"); }}};
         for (const auto& def : GfsModels::all()) {
             if (def.clone.enabled) {
                 cloneFromGfs(def);
@@ -485,6 +484,9 @@ const std::vector<Product>& builtInProducts() {   // the program's own charts, m
             const auto found = own.find(def.id);
             if (found != own.end()) {
                 found->second();
+            }
+            if (const auto * ensemble = ecmwfEnsemble(def.id)) {   // ECMWF's two ensembles (IFS-ENS, AIFS-ENS): the spread, spaghetti, member and chance charts
+                ensProducts(p, *ensemble);
             }
         }
         for (auto& chart : p) {   // the NBM's hourly runs (01Z, 13Z ...) carry the 1 hour fields only; the 12 hour extremes are in the 00 and 12Z runs, the 6 and 12 hour chances in 00, 06, 12 and 18Z
@@ -626,10 +628,17 @@ std::vector<Template> templates(const std::string& source) {
     if (std::find(ingredientSources().begin(), ingredientSources().end(), source) != ingredientSources().end()) {
         return {ingredientTemplate("ingr_" + source, "Ingredients met together (CAPE, shear, moisture, rain: where each holds and how many do)", false, source)};
     }
-    if (source == "IFS-ENS") {   // the ECMWF ensemble: the chance of an amount of precipitation, in total or in a period
+    if (const auto * ensemble = ecmwfEnsemble(source)) {   // ECMWF's ensembles: the chance of an amount of precipitation, in total or in a period (a period is a multiple of the hours between the files)
         const std::vector<double> amounts{0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6};
-        return {{"ens_total", "Chance of precipitation of an amount or more in total (since the start of the run)", {{"limit", "Total of", "in", amounts, 0.01}}},
-                {"ens_period", "Chance of precipitation of an amount or more in a period", {{"limit", "Amount of", "in", amounts, 0.5}, {"hours", "in", "hours", {3, 6, 12, 24, 36, 48, 72, 96, 120, 168}, 24}}}};
+        std::vector<double> periods;
+        for (const double h : {3, 6, 12, 24, 36, 48, 72, 96, 120, 168}) {
+            if (static_cast<int>(h) % ensemble->step == 0) {
+                periods.push_back(h);
+            }
+        }
+        const std::string prefix = ensemble->prefix;
+        return {{prefix + "_total", "Chance of precipitation of an amount or more in total (since the start of the run)", {{"limit", "Total of", "in", amounts, 0.01}}},
+                {prefix + "_period", "Chance of precipitation of an amount or more in a period", {{"limit", "Amount of", "in", amounts, 0.5}, {"hours", "in", "hours", periods, 24}}}};
     }
     {   // the same two templates for each of the other ensembles that cannot count on a template of its own: the GEPS (running totals) and all the ensembles pooled
         const std::vector<double> amounts{0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6};
@@ -1551,7 +1560,7 @@ Product withMember(const Product& product, const std::string& member, const std:
         return product;
     }
     const bool refs = product.source == "REFS" || product.source == "SPCREFS";
-    const bool ens = product.source == "IFS-ENS";
+    const bool ens = ecmwfEnsemble(product.source) != nullptr;
     const auto swap = [refs, ens, member] (GfsData::Want w) {
         if (ens ? (w.stat.size() > 1 && w.stat[0] == 'e') : refs ? w.stat.compare(0, 3, "m00") == 0 : w.stat.empty()) {
             w.stat = member;

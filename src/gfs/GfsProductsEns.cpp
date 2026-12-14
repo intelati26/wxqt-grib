@@ -3,26 +3,44 @@
 // * See the COPYING file for the full license text.
 // *****************************************************************************
 
-// The ECMWF ensemble (IFS-ENS).
+// The ECMWF ensemble (IFS-ENS) and the AIFS ensemble (AIFS-ENS): the same charts from the members of each.
 #include "gfs/GfsChartInternal.h"
 #include "gfs/GfsMembers.h"
 
 namespace GfsChart {
 namespace detail {
 
-void ensProducts(std::vector<Product>& p) {
-    static const std::vector<std::string> names = GfsMembers::names("IFS-ENS");   // (its definition's `members`)
-    const auto make = [] (const std::string& id, const std::string& label) {
+const std::vector<EcmwfEnsemble>& ecmwfEnsembles() {
+    static const std::vector<EcmwfEnsemble> all{{"IFS-ENS", "ECMWF", "ens", 3}, {"AIFS-ENS", "AIFS", "aifs_ens", 6}};
+    return all;
+}
+
+const EcmwfEnsemble * ecmwfEnsemble(const std::string& source) {
+    for (const auto& e : ecmwfEnsembles()) {
+        if (source == e.id) {
+            return &e;
+        }
+    }
+    return nullptr;
+}
+
+void ensProducts(std::vector<Product>& p, const EcmwfEnsemble& ensemble) {
+    const std::string source = ensemble.id;
+    const std::string name = ensemble.name;
+    const int step = ensemble.step;
+    const std::vector<std::string> names = GfsMembers::names(source);   // (its definition's `members`)
+    const std::string prefix = ensemble.prefix;   // the ids of the ones made from the user's amounts
+    const auto make = [source] (const std::string& id, const std::string& label) {
         Product x;
-        x.source = "IFS-ENS";
+        x.source = source;
         x.id = id;
         x.label = label;
         return x;
     };
     // the same field from each member: keys "<prefix>e01" ...
-    const auto memberNeeds = [] (const std::string& prefix, const char * variable, const char * level, int hour, const std::string& forecast) { return GfsMembers::needs("IFS-ENS", prefix, variable, level, hour, forecast); };
+    const auto memberNeeds = [source] (const std::string& prefix, const char * variable, const char * level, int hour, const std::string& forecast) { return GfsMembers::needs(source, prefix, variable, level, hour, forecast); };
     // the mean and the spread (standard deviation) of the members' field: "<prefix>m" and "<prefix>s", in `scale` of the file's unit; the members are kept when `keep`
-    const auto statistics = [] (Grids& g, const std::string& prefix, double scale, bool keep) {
+    const auto statistics = [names] (Grids& g, const std::string& prefix, double scale, bool keep) {
         GfsGrid::Grid shape, mean, spread;
         const auto members = GfsMembers::one(g, prefix, names, &shape);
         if (shape.values.empty()) {
@@ -69,7 +87,7 @@ void ensProducts(std::vector<Product>& p) {
     }
     // the chance of an amount of precipitation (the helpers above): the ready-made charts have the usual amounts; "Build a chart" has the amount (and the period) of the user's choosing
     {
-        const CumulativeEnsemble ifs{"IFS-ENS", names, [] (int hour) { return "0-" + std::to_string(hour) + " hour acc fcst"; }};
+        const CumulativeEnsemble ifs{source, names, [] (int hour) { return "0-" + std::to_string(hour) + " hour acc fcst"; }};
         for (const auto& [id, inches, text] : {std::tuple{"ens_prob_total_0.01in", 0.01, "0.01"}, {"ens_prob_total_0.1in", 0.1, "0.10"}, {"ens_prob_total_0.25in", 0.25, "0.25"}, {"ens_prob_total_0.5in", 0.5, "0.50"},
                                                {"ens_prob_total_1in", 1.0, "1.00"}, {"ens_prob_total_2in", 2.0, "2.00"}}) {
             auto x = exceedProduct(ifs, id, std::string{"Probability of total precipitation of "} + text + " in or more (since the start of the run)", inches, 0);
@@ -77,16 +95,16 @@ void ensProducts(std::vector<Product>& p) {
             p.push_back(x);
         }
         auto& made = generators();
-        made["ens_total"] = [ifs] (const std::vector<double>& v) {   // inches
+        made[prefix + "_total"] = [ifs, prefix] (const std::vector<double>& v) {   // inches
             const double inches = v.at(0);
-            auto x = exceedProduct(ifs, generatedId("ens_total", {inches}), "Chance of " + trimmed(inches) + " in or more of precipitation in total (since the start of the run)", inches, 0);
+            auto x = exceedProduct(ifs, generatedId(prefix + "_total", {inches}), "Chance of " + trimmed(inches) + " in or more of precipitation in total (since the start of the run)", inches, 0);
             x.fillTitle = "Chance of " + trimmed(inches) + " in or more of precipitation in total since the start of the run (% of the 50 members)";
             return x;
         };
-        made["ens_period"] = [ifs] (const std::vector<double>& v) {   // inches, hours
+        made[prefix + "_period"] = [ifs, prefix, step] (const std::vector<double>& v) {   // inches, hours
             const double inches = v.at(0);
-            const int hours = std::max(3, static_cast<int>(std::lround(v.at(1) / 3.0)) * 3);
-            auto x = exceedProduct(ifs, generatedId("ens_period", {inches, static_cast<double>(hours)}), "Chance of " + trimmed(inches) + " in or more of precipitation in " + std::to_string(hours) + " hours", inches, hours);
+            const int hours = std::max(step, static_cast<int>(std::lround(v.at(1) / step)) * step);
+            auto x = exceedProduct(ifs, generatedId(prefix + "_period", {inches, static_cast<double>(hours)}), "Chance of " + trimmed(inches) + " in or more of precipitation in " + std::to_string(hours) + " hours", inches, hours);
             x.fillTitleFor = [inches, hours] (int hour) {
                 return "Chance of " + trimmed(inches) + " in or more of precipitation in the " + std::to_string(std::min(hours, hour)) + " hours ending at hour " + std::to_string(hour) + " (% of the 50 members)";
             };
@@ -94,14 +112,14 @@ void ensProducts(std::vector<Product>& p) {
         };
     }
     // spaghetti: one contour (or two) of a field from every member, each its own color, and the ensemble mean as the heavy black line
-    const auto spaghetti = [&] (const std::string& id, const std::string& label, const char * variable, const char * level, double scale, std::vector<double> levels, const std::string& what) {
+    const auto spaghetti = [&, names, name] (const std::string& id, const std::string& label, const char * variable, const char * level, double scale, std::vector<double> levels, const std::string& what) {
         auto x = make(id, label);
         x.linesOnly = true;
         x.needs = [memberNeeds, variable, level] (int hour) { return memberNeeds("z", variable, level, hour, hour == 0 ? std::string{"0 hour fcst"} : std::to_string(hour) + " hour fcst"); };
-        x.derive = [scale] (Grids& g, const Context&) {
+        x.derive = [scale, names] (Grids& g, const Context&) {
             std::vector<const GfsGrid::Grid *> kept;   // (members taken out in the Layers box are not there)
-            for (const auto& name : names) {
-                if (const auto found = g.find("z" + name); found != g.end() && !found->second.values.empty()) {
+            for (const auto& member : names) {
+                if (const auto found = g.find("z" + member); found != g.end() && !found->second.values.empty()) {
                     kept.push_back(&found->second);
                 }
             }
@@ -125,8 +143,8 @@ void ensProducts(std::vector<Product>& p) {
             (void) scale;
         };
         x.fillTitle = what + ": one thin line for each of the 50 members, the heavy black line the ensemble mean";
-        for (const auto& name : names) {
-            x.layers.push_back({"z" + name, "ECMWF member " + name});
+        for (const auto& member : names) {
+            x.layers.push_back({"z" + member, name + " member " + member});
         }
         for (const double value : levels) {
             for (size_t m = 0; m < names.size(); m++) {

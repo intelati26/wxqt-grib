@@ -228,7 +228,18 @@ void cfs30Products(std::vector<Product>& p);
 
 void spcRefsProducts(std::vector<Product>& p);
 
-void ensProducts(std::vector<Product>& p);
+// ECMWF's two ensembles (the physical IFS-ENS and the AI AIFS-ENS) are one family: their charts come from one function, and this table is the only place that names them. `name` is what their members
+// are called in the layers, `prefix` starts the ids of the charts made from the user's amounts, `step` is the hours between their files
+struct EcmwfEnsemble {
+    const char * id;
+    const char * name;
+    const char * prefix;
+    int step;
+};
+const std::vector<EcmwfEnsemble>& ecmwfEnsembles();
+// the entry of that model id, or null when it is not one of the two
+const EcmwfEnsemble * ecmwfEnsemble(const std::string& source);
+void ensProducts(std::vector<Product>& p, const EcmwfEnsemble& ensemble);
 
 void ensAllProducts(std::vector<Product>& p);
 
