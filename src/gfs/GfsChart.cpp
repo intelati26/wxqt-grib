@@ -4,6 +4,7 @@
 // *****************************************************************************
 
 #include "gfs/GfsChart.h"
+#include "gfs/ChartHours.h"
 #include "gfs/GfsMembers.h"
 #include "gfs/GfsChance.h"
 #include "mapkit/GlobeMapView.h"
@@ -604,7 +605,7 @@ const Product * product(const std::string& id, const std::string& source) {
     return nullptr;
 }
 
-std::vector<Template> templates(const std::string& source) {
+static std::vector<Template> templatesAll(const std::string& source) {
     const auto ingredientTemplate = [] (const std::string& id, const std::string& title, bool ensemble, const std::string& name) {
         const auto conditions = ingredientConditions(ensemble, name);
         std::vector<double> indices;
@@ -630,12 +631,7 @@ std::vector<Template> templates(const std::string& source) {
     }
     if (const auto * ensemble = ecmwfEnsemble(source)) {   // ECMWF's ensembles: the chance of an amount of precipitation, in total or in a period (a period is a multiple of the hours between the files)
         const std::vector<double> amounts{0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6};
-        std::vector<double> periods;
-        for (const double h : {3, 6, 12, 24, 36, 48, 72, 96, 120, 168}) {
-            if (static_cast<int>(h) % ensemble->step == 0) {
-                periods.push_back(h);
-            }
-        }
+        const std::vector<double> periods{3, 6, 12, 24, 36, 48, 72, 96, 120, 168};   // (cut to the model's own hours in templates())
         const std::string prefix = ensemble->prefix;
         return {{prefix + "_total", "Chance of precipitation of an amount or more in total (since the start of the run)", {{"limit", "Total of", "in", amounts, 0.01}}},
                 {prefix + "_period", "Chance of precipitation of an amount or more in a period", {{"limit", "Amount of", "in", amounts, 0.5}, {"hours", "in", "hours", periods, 24}}}};
@@ -668,6 +664,41 @@ std::vector<Template> templates(const std::string& source) {
     }
     out.insert(out.end(), others.begin(), others.end());
     return out;
+}
+
+// The templates of a model with the periods ("in N hours") it can really have: the hours choices are the ones the model's own forecast hours include (no 3 hours on a model whose files are 6
+// hourly, nothing beyond the last hour of its longest run), so no fixed list is kept for each model.
+std::vector<Template> templates(const std::string& source) {
+    auto all = templatesAll(source);
+    std::set<int> have;
+    for (int cycle = 0; cycle < 24; cycle++) {
+        for (const int h : ChartHours::modelHours(source, cycle)) {
+            have.insert(h);
+        }
+    }
+    if (have.empty()) {   // not a model with hours of its own (the pooled ensembles): the lists stay as made
+        return all;
+    }
+    for (auto& t : all) {
+        for (auto& setting : t.settings) {
+            if (setting.key != "hours") {
+                continue;
+            }
+            std::vector<double> kept;
+            for (const double h : setting.choices) {
+                if (have.count(static_cast<int>(h))) {
+                    kept.push_back(h);
+                }
+            }
+            if (!kept.empty()) {
+                if (std::find(kept.begin(), kept.end(), setting.standard) == kept.end()) {
+                    setting.standard = kept.front();
+                }
+                setting.choices = kept;
+            }
+        }
+    }
+    return all;
 }
 
 std::string generatedChart(const std::string& templateId, const std::vector<double>& values) {
