@@ -13,11 +13,13 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QStandardItemModel>
 #include <QVBoxLayout>
 
 namespace {
     constexpr int idRole = Qt::UserRole;
     constexpr int tipRole = Qt::UserRole + 1;
+    constexpr int foldRole = Qt::UserRole + 2;   // the index of the fold a list item stands for, -1 (or none) for a chart
 }
 
 std::vector<std::string> ProductPicker::groupOrder() {
@@ -51,6 +53,34 @@ ProductPicker::ProductPicker(QWidget * parent, const std::string& model, const s
     tree->setUniformRowHeights(true);
     tree->setMinimumHeight(340);
     column->addWidget(tree, 1);
+    {   // the charts that differ only by a number: one product in the list, and a dropdown for each number under it
+        std::vector<std::string> ids, labels;
+        for (const auto& e : this->entries) {
+            ids.push_back(e.id);
+            labels.push_back(e.label);
+        }
+        folds = ChartControls::fold(ids, labels);
+        for (size_t i = 0; i < folds.size(); i++) {
+            foldAt.push_back(folds[i].atOf(folds[i].ids.front()));
+            for (const auto& id : folds[i].ids) {
+                foldOf[id] = static_cast<int>(i);
+            }
+            if (const auto at = folds[i].atOf(current); !at.empty()) {
+                foldAt[i] = at;
+            }
+        }
+        controls = new QWidget{this};
+        auto * panel = new QVBoxLayout{controls};
+        panel->setContentsMargins(0, 0, 0, 0);
+        controlRow = new QHBoxLayout;
+        panel->addLayout(controlRow);
+        controlNote = new QLabel{controls};
+        controlNote->setWordWrap(true);
+        controlNote->setForegroundRole(QPalette::PlaceholderText);
+        panel->addWidget(controlNote);
+        controls->hide();
+        column->addWidget(controls);
+    }
     auto * row = new QHBoxLayout;
     star = new QPushButton{this};
     row->addWidget(star);
@@ -235,7 +265,7 @@ ProductPicker::ProductPicker(QWidget * parent, const std::string& model, const s
     QObject::connect(search, &QLineEdit::textChanged, [this] (const QString& text) { filter(text); });
     QObject::connect(search, &QLineEdit::returnPressed, [this] { pickCurrent(); });
     QObject::connect(tree, &QTreeWidget::itemDoubleClicked, [this] (QTreeWidgetItem *, int) { pickCurrent(); });
-    QObject::connect(tree, &QTreeWidget::currentItemChanged, [this] (QTreeWidgetItem *, QTreeWidgetItem *) { updateStar(); });
+    QObject::connect(tree, &QTreeWidget::currentItemChanged, [this] (QTreeWidgetItem *, QTreeWidgetItem *) { itemChanged(); updateStar(); });
     QObject::connect(choose, &QPushButton::clicked, [this] { pickCurrent(); });
     QObject::connect(star, &QPushButton::clicked, [this] { toggleFavorite(); });
     search->setFocus();
@@ -283,7 +313,26 @@ void ProductPicker::fill() {
         top->setFlags(top->flags() & ~Qt::ItemIsSelectable);
         for (const auto * e : list) {
             auto * item = add(top, *e);
-            if (e->id == current && currentItem == nullptr) {
+            const auto inFold = foldOf.find(e->id);
+            if (inFold != foldOf.end()) {   // the front chart of a fold stands for all of them
+                const auto& f = folds[inFold->second];
+                item->setText(0, QString::fromStdString(f.title) + QString{"  (%1)"}.arg(f.ids.size()));
+                item->setData(0, foldRole, inFold->second);
+                QString members;
+                for (const auto& id : f.ids) {
+                    members += QString::fromStdString(" " + id + " " + labelOf(id));
+                }
+                item->setData(0, tipRole, members);
+                QString choices;
+                for (const auto& d : f.dimensions) {
+                    choices += (choices.isEmpty() ? "" : ", ") + QString::fromStdString(d.name);
+                }
+                item->setToolTip(0, "Choose " + choices + " below");
+                QFont plain = item->font(0);
+                plain.setBold(foldOf.count(current) && foldOf.at(current) == inFold->second);
+                item->setFont(0, plain);
+            }
+            if ((e->id == current || (inFold != foldOf.end() && foldOf.count(current) && foldOf.at(current) == inFold->second)) && currentItem == nullptr) {
                 currentItem = item;
             }
         }
@@ -307,6 +356,10 @@ void ProductPicker::fill() {
         std::vector<const Entry *> list;
         for (const auto& e : entries) {
             if (e.group == name) {
+                const auto inFold = foldOf.find(e.id);
+                if (inFold != foldOf.end() && folds[inFold->second].ids.front() != e.id) {   // (a fold is listed once, by its first chart)
+                    continue;
+                }
                 list.push_back(&e);
             }
         }
@@ -335,7 +388,8 @@ void ProductPicker::fill() {
         }
         bool holdsCurrent = false;
         for (const auto * e : list) {
-            holdsCurrent = holdsCurrent || e->id == current;
+            const auto inFold = foldOf.find(e->id);
+            holdsCurrent = holdsCurrent || e->id == current || (inFold != foldOf.end() && foldOf.count(current) && foldOf.at(current) == inFold->second);
         }
         addGroup(name, list, holdsCurrent);
     }
@@ -377,7 +431,117 @@ void ProductPicker::filter(const QString& text) {
 
 std::string ProductPicker::selectedId() const {
     const auto * item = tree->currentItem();
-    return item && item->parent() ? item->data(0, idRole).toString().toStdString() : std::string{};
+    if (!item || !item->parent()) {
+        return {};
+    }
+    const auto fold = item->data(0, foldRole);
+    if (fold.isValid() && fold.toInt() >= 0 && fold.toInt() < static_cast<int>(folds.size())) {   // a folded product: the chart its dropdowns make
+        return folds[fold.toInt()].idAt(foldAt[fold.toInt()]);
+    }
+    return item->data(0, idRole).toString().toStdString();
+}
+
+std::string ProductPicker::labelOf(const std::string& id) const {
+    const auto found = std::find_if(entries.begin(), entries.end(), [&id] (const Entry& e) { return e.id == id; });
+    return found == entries.end() ? std::string{} : found->label;
+}
+
+// a product that is a fold shows its dropdowns; any other hides them
+void ProductPicker::itemChanged() {
+    const auto * item = tree->currentItem();
+    const auto fold = item && item->parent() ? item->data(0, foldRole) : QVariant{};
+    if (fold.isValid() && fold.toInt() >= 0 && fold.toInt() < static_cast<int>(folds.size())) {
+        showControls(fold.toInt());
+    } else {
+        shownFold = -1;
+        controls->hide();
+    }
+}
+
+void ProductPicker::showControls(int fold) {
+    shownFold = fold;
+    const auto& f = folds[fold];
+    while (QLayoutItem * old = controlRow->takeAt(0)) {   // the dropdowns of the product before
+        delete old->widget();
+        delete old;
+    }
+    combos.clear();
+    settingControls = true;
+    for (size_t d = 0; d < f.dimensions.size(); d++) {
+        auto * box = new QVBoxLayout;
+        auto * caption = new QLabel{QString::fromStdString(f.dimensions[d].name), controls};
+        UiStandards::muted(caption);
+        box->addWidget(caption);
+        auto * combo = new QComboBox{controls};
+        for (const auto& v : f.dimensions[d].values) {
+            combo->addItem(QString::fromStdString(v));
+        }
+        combo->setCurrentIndex(foldAt[fold][d]);
+        QObject::connect(combo, QOverload<int>::of(&QComboBox::activated), [this, d] (int) { controlChanged(d); });
+        box->addWidget(combo);
+        combos.push_back(combo);
+        auto * holder = new QWidget{controls};
+        holder->setLayout(box);
+        controlRow->addWidget(holder);
+    }
+    controlRow->addStretch();
+    settingControls = false;
+    controls->show();
+    refreshControls();
+}
+
+// one dropdown was changed: the others stay, unless no chart has that combination, then they move the least that reaches one (and the note says so)
+void ProductPicker::controlChanged(size_t dimension) {
+    if (settingControls || shownFold < 0) {
+        return;
+    }
+    const auto& f = folds[shownFold];
+    auto at = foldAt[shownFold];
+    const int value = combos[dimension]->currentIndex();
+    at[dimension] = value;
+    QString note;
+    if (f.idAt(at).empty()) {
+        const auto moved = f.nearest(foldAt[shownFold], dimension, value);
+        if (!moved.empty()) {
+            for (size_t d = 0; d < at.size(); d++) {
+                if (d != dimension && moved[d] != at[d]) {
+                    note += (note.isEmpty() ? "No chart with that choice; moved " : ", ") + QString::fromStdString(f.dimensions[d].name + " to " + f.dimensions[d].values[moved[d]]);
+                }
+            }
+            at = moved;
+        }
+    }
+    foldAt[shownFold] = at;
+    settingControls = true;
+    for (size_t d = 0; d < combos.size(); d++) {
+        combos[d]->setCurrentIndex(at[d]);
+    }
+    settingControls = false;
+    refreshControls();
+    if (!note.isEmpty()) {
+        controlNote->setText(note + ".");
+    }
+}
+
+// the values that no chart has with the other dropdowns as they are are greyed, and the chart the choices make is named
+void ProductPicker::refreshControls() {
+    if (shownFold < 0) {
+        return;
+    }
+    const auto& f = folds[shownFold];
+    const auto& at = foldAt[shownFold];
+    for (size_t d = 0; d < combos.size(); d++) {
+        if (auto * model = qobject_cast<QStandardItemModel *>(combos[d]->model())) {
+            for (int v = 0; v < static_cast<int>(f.dimensions[d].values.size()); v++) {
+                if (auto * item = model->item(v)) {
+                    item->setEnabled(f.allowed(at, d, v));
+                }
+            }
+        }
+    }
+    const auto id = f.idAt(at);
+    controlNote->setText(id.empty() ? QString{"No chart with this choice."} : QString::fromStdString(labelOf(id)));
+    updateStar();
 }
 
 void ProductPicker::pickCurrent() {

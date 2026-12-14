@@ -11,10 +11,16 @@
 #include <vector>
 #include <QCheckBox>
 #include <QDialog>
+#include <QHBoxLayout>
+#include <map>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTreeWidget>
 #include "gfs/GfsChart.h"
+#include "models/ChartControls.h"
+#include <QComboBox>
+#include <QLabel>
+#include <QWidget>
 
 // The chart picker of the models drawn from GRIB: their charts number in the dozens, so they are listed in groups (upper air, surface, precipitation, storms ...) with a search box,
 // favorites kept at the top, and the lines and wind barbs that can be ticked onto the chart as well ("this and that"). Choosing a chart (double click, or Enter) calls onPick; ticking an
@@ -49,6 +55,12 @@ private:
     void ticked();
     void updateStar();
     std::string selectedId() const;
+    // the charts that differ only by a number as one product with a dropdown for each number (ChartControls): the panel under the list
+    void itemChanged();
+    void showControls(int fold);
+    void controlChanged(size_t dimension);
+    void refreshControls();
+    std::string labelOf(const std::string& id) const;
     std::vector<Entry> entries;
     std::vector<std::string> favorites;
     std::vector<GfsChart::OverlayChoice> extras;
@@ -59,6 +71,15 @@ private:
     QPushButton * star{};
     QPushButton * choose{};
     std::vector<QCheckBox *> boxes;
+    std::vector<ChartControls::Folded> folds;       // the folded groups of the charts offered
+    std::map<std::string, int> foldOf;              // a chart id -> its fold
+    std::vector<std::vector<int>> foldAt;           // each fold's choice, kept while the picker is open
+    int shownFold{-1};
+    QWidget * controls{};
+    QHBoxLayout * controlRow{};
+    QLabel * controlNote{};
+    std::vector<QComboBox *> combos;
+    bool settingControls{false};
 };
 
 #endif  // PRODUCTPICKER_H

@@ -1,0 +1,88 @@
+// Tests of the chart picker's controls (ChartControls): for every model, the charts that differ only by a number fold into products, each chart of a fold has its own choice and the
+// choice gives the chart back, no combination offered is made up, a combination with no chart is empty, "nearest" reaches a real chart, and the numbers are named.
+#include <QSettings>
+#include "util/MyApplication.h"
+#include <cstdio>
+#include <map>
+#include <set>
+#include <string>
+#include "gfs/ChartAlias.h"
+#include "gfs/GfsChart.h"
+#include "models/ChartControls.h"
+
+static int failures = 0;
+#define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); failures++; } } while (0)
+
+int main() {
+    MyApplication::preferences = new QSettings{"/tmp/wxqt_test_prefs.ini", QSettings::IniFormat};
+    // the naming of the numbers of the groups that matter
+    using ChartControls::nameDimensions;
+    CHECK((nameDimensions("ppp_#h_qpf_p#", "Amount (expected, percentile)").names == std::vector<std::string>{"Hours", "Percentile"}));
+    CHECK((nameDimensions("ppp_#h_qpf_prob_#p#", "Chance").names == std::vector<std::string>{"Hours", "Amount", "+"}));
+    CHECK((nameDimensions("prob_#h_snow_#in", "Chance").names == std::vector<std::string>{"Hours", "Amount"}));
+    CHECK((nameDimensions("precip_p#", "Precipitation (period)").names == std::vector<std::string>{"Hours"}));
+    CHECK((nameDimensions("#_wnd_ht", "Value (field at a level)").names == std::vector<std::string>{"Level"}));
+    CHECK(nameDimensions("rh#m_s#m_prob_t<#_t>#", "Chance").names.front().empty());   // not named: stays in the list
+
+    std::map<std::string, std::vector<std::string>> byModel, labelsByModel;
+    for (const auto& product : GfsChart::products()) {
+        byModel[product.source].push_back(product.id);
+        labelsByModel[product.source].push_back(product.label);
+    }
+    int models = 0, foldsTotal = 0, folded = 0, charts = 0;
+    for (const auto& [model, ids] : byModel) {
+        const auto folds = ChartControls::fold(ids, labelsByModel[model]);
+        models++;
+        charts += static_cast<int>(ids.size());
+        std::set<std::string> seen;
+        for (const auto& f : folds) {
+            foldsTotal++;
+            CHECK(f.ids.size() >= 3 && !f.dimensions.empty() && !f.title.empty());
+            for (const auto& d : f.dimensions) {
+                CHECK(!d.name.empty() && d.values.size() == d.raw.size() && !d.values.empty());
+            }
+            for (const auto& id : f.ids) {
+                folded++;
+                CHECK(seen.insert(id).second);   // a chart is in one fold
+                const auto at = f.atOf(id);
+                CHECK(at.size() == f.dimensions.size());
+                CHECK(f.idAt(at) == id);          // the choice gives the chart back
+                for (size_t d = 0; d < at.size(); d++) {
+                    CHECK(f.allowed(at, d, at[d]));
+                }
+            }
+            // every combination: a chart of the model, or empty; none made up
+            std::vector<int> at(f.dimensions.size(), 0);
+            std::set<std::string> reached;
+            while (true) {
+                const auto id = f.idAt(at);
+                if (!id.empty()) {
+                    CHECK(std::find(f.ids.begin(), f.ids.end(), id) != f.ids.end());
+                    reached.insert(id);
+                }
+                size_t d = 0;
+                while (d < at.size() && ++at[d] == static_cast<int>(f.dimensions[d].values.size())) {
+                    at[d++] = 0;
+                }
+                if (d == at.size()) {
+                    break;
+                }
+            }
+            CHECK(reached.size() == f.ids.size());   // every chart is reachable by the dropdowns
+            // nearest: from any chart to any value of any dimension that some chart has
+            const auto start = f.atOf(f.ids.front());
+            for (size_t d = 0; d < f.dimensions.size(); d++) {
+                for (int v = 0; v < static_cast<int>(f.dimensions[d].values.size()); v++) {
+                    const auto n = f.nearest(start, d, v);
+                    if (!n.empty()) {
+                        CHECK(n[d] == v && !f.idAt(n).empty());
+                    }
+                }
+            }
+        }
+    }
+    std::printf("%d models, %d charts, %d folds holding %d charts\n", models, charts, foldsTotal, folded);
+    CHECK(foldsTotal > 20);
+    std::printf(failures ? "FAILED %d\n" : "OK\n", failures);
+    return failures ? 1 : 0;
+}
