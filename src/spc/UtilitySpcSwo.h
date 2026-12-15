@@ -33,6 +33,9 @@ public:
     static string riskColor(const string& label);
     static string riskTableHtml(const SpcRiskTable&);
     static vector<string> getSwoStateUrl(string, int);
+    // The Day 4-8 outlook is issued twice a day since 2026-12-01 (about 10 UTC and 21:30 UTC, SCN26-95): the pictures and the risk tables of each issuance have the time in their names
+    // (day4prob_1000.png, ac4_1000_SItable.html), read from the outlook page. "" when the page could not be read (the names without a time are the newest picture).
+    static string day48Issuance();
     static string getImageUrlsDays48(int);
     static vector<string> getImageUrls(int);
 };

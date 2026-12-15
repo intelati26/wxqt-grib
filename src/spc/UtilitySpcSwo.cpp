@@ -6,7 +6,9 @@
 
 #include "UtilitySpcSwo.h"
 #include <cctype>
+#include <chrono>
 #include <cstdlib>
+#include <mutex>
 #include <regex>
 #include "common/GlobalVariables.h"
 #include "util/To.h"
@@ -44,15 +46,35 @@ vector<string> UtilitySpcSwo::getSwoStateUrl(string state, int dayInt) {
     }
 }
 
+// the time of the issuance the Day 4-8 page shows ("1000", "2130"): its script names the pictures "day4prob_1000.png"; kept for ten minutes (the outlook comes twice a day)
+string UtilitySpcSwo::day48Issuance() {
+    static std::mutex lock;
+    static string stamp;
+    static std::chrono::steady_clock::time_point at;
+    std::lock_guard<std::mutex> guard{lock};
+    const auto now = std::chrono::steady_clock::now();
+    if (!stamp.empty() && now - at < std::chrono::minutes{10}) {
+        return stamp;
+    }
+    const auto html = UtilityIO::getHtml(GlobalVariables::nwsSPCwebsitePrefix + "/products/outlook/day48otlk.html");
+    std::smatch m;
+    if (std::regex_search(html, m, std::regex{"prob_([0-9]{4})\\.(?:png|gif)"})) {
+        stamp = m[1].str();
+        at = now;
+    }
+    return stamp;
+}
+
 string UtilitySpcSwo::getImageUrlsDays48(int day) {
-    return GlobalVariables::nwsSPCwebsitePrefix + "/products/exper/day4-8/day" + To::string(day) + "prob.gif";
+    const auto stamp = day48Issuance();   // (the picture of an issuance has its own address, so a picture kept from the morning is not shown in the evening)
+    return GlobalVariables::nwsSPCwebsitePrefix + "/products/outlook/day" + To::string(day) + "prob" + (stamp.empty() ? "" : "_" + stamp) + ".png";
 }
 
 vector<string> UtilitySpcSwo::getImageUrls(int day) {
     vector<string> urls;
     if (day == 48) {
         for (auto dayInt : range2(4, 9)) {
-            urls.push_back(GlobalVariables::nwsSPCwebsitePrefix + "/products/exper/day4-8/day" + To::string(dayInt) + "prob.gif");
+            urls.push_back(getImageUrlsDays48(dayInt));
         }
         return urls;
     }

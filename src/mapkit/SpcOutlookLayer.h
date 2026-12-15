@@ -16,7 +16,7 @@
 // The Storm Prediction Center's convective outlook, days 1 to 8, as areas on the map, each day shown at its valid time: the time bar steps through the eight days (day 1 is the 12Z to 12Z
 // period the outlook of today covers, day 2 the next ...), so the outlook that goes with a model chart, a radar loop or a satellite picture of a time is the one on the bar. Days 1 and 2:
 // the categorical risk or the tornado, wind or hail probabilities; day 3: the categorical risk or the total severe probability; days 4 to 8: the 15% and 30% areas. The SPC's own
-// GeoJSON of the areas (https://www.spc.noaa.gov/products/outlook/ and .../exper/day4-8/), drawn in the SPC's own colours.
+// GeoJSON of the areas (https://www.spc.noaa.gov/products/outlook/, days 4-8 too since December 2026), drawn in the SPC's own colours.
 class SpcOutlookLayer : public MapLayer {
 public:
     SpcOutlookLayer();

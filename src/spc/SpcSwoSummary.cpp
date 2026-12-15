@@ -97,7 +97,10 @@ SpcSwoSummary::SpcSwoSummary(Window * parent)
                 }
             }};
         } else {
-            new FutureBytes{this, "https://www.spc.noaa.gov/products/exper/day4-8/ac" + To::string(day) + "_SItable.html", [take] (const auto& ba) { take(ba); }};
+            const auto stamp = UtilitySpcSwo::day48Issuance();   // days 4-8: the tables of the issuance the outlook page shows (ac4_1000_SItable.html); none until it is known
+            if (!stamp.empty()) {
+                new FutureBytes{this, "https://www.spc.noaa.gov/products/outlook/ac" + To::string(day) + "_" + stamp + "_SItable.html", [take] (const auto& ba) { take(ba); }};
+            }
         }
     }
     for (auto index : range(urls.size())) {

@@ -28,7 +28,7 @@ namespace {
     QString urlFor(int day, int product) {
         const QString spc = "https://www.spc.noaa.gov/products/";
         if (day >= 4) {
-            return spc + "exper/day4-8/day" + QString::number(day) + "prob.nolyr.geojson";
+            return spc + "outlook/day" + QString::number(day) + "otlk_prob.nolyr.geojson";   // (moved from exper/day4-8/ in December 2026)
         }
         if (day == 3) {   // (the third day has the categorical and the total severe probability only)
             return spc + "outlook/day3otlk_" + (product == 0 ? "cat" : "prob") + ".nolyr.geojson";

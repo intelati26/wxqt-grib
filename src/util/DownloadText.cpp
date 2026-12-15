@@ -210,7 +210,7 @@ string DownloadText::byProduct(const string& produ) {
                 text = UtilityString::removeHtml(text);
                 return text;
             } else if (prod == "SWOD48") {
-                const string url = "https://www.spc.noaa.gov/products/exper/day4-8/";
+                const string url = "https://www.spc.noaa.gov/products/outlook/day48otlk.html";   // (the page moved from /products/exper/day4-8/ in December 2026, with the second daily issuance)
                 const auto html = UtilityIO::getHtml(url);
                 text = UtilityString::parseNwsPre(html);
                 text = UtilityString::removeHtml(text);
