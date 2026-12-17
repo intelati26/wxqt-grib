@@ -3,6 +3,7 @@
 // * See the COPYING file for the full license text.
 // *****************************************************************************
 
+#include <regex>
 #include <cstdio>
 #include "models/ChartControls.h"
 #include <algorithm>
@@ -51,6 +52,18 @@ namespace {
         }
         if (name == "Years") {
             return std::to_string(std::atoi(raw.c_str())) + " yr";
+        }
+        // the dimensions of the recipe table (kinds): what is put around the number
+        static const std::map<std::string, std::pair<std::string, std::string>> around{
+            {"CAPE", {"", " J/kg"}}, {"Ceiling", {"", " ft"}}, {"Visibility", {"", " mi"}}, {"Helicity", {"", " m2/s2"}}, {"Theta", {"", " K"}}, {"Swell", {"Swell ", ""}},
+            {"Reflectivity", {"", " dBZ"}}, {"Runs", {"last ", " runs"}}, {"RH below", {"< ", " %"}}, {"Wind over", {"> ", " mph"}}};
+        if (name == "Layer") {   // "1000_500": the mb layer
+            std::string text = raw;
+            std::replace(text.begin(), text.end(), '_', '-');
+            return text + " mb";
+        }
+        if (const auto found = around.find(name); found != around.end()) {
+            return found->second.first + std::to_string(std::atoi(raw.c_str())) + found->second.second;
         }
         if (name == "Amount") {   // "0.10", "12.0", "0.5": as a number, without the trailing zeros
             std::string text = std::to_string(std::atof(raw.c_str()));
@@ -184,6 +197,78 @@ std::vector<int> Folded::nearest(const std::vector<int>& at, size_t changed, int
 
 // What the folding reads of a chart: the alias table's entry, or (for a chart the table has no row for: it is generated from a dump of the charts) a rule for the families that came later,
 // each with its numbers in the id. `names` says what the numbers are when the id's shape does.
+// The recipe: charts whose ids differ by numbers that the alias table (made from an older dump of the charts) does not read as a group. One line per family: the id as a regular expression
+// whose groups are the numbers, what each number is (the dropdown's name; see shown()), and the group ("" : the id with the numbers as '#'; a name puts ids of different shapes together).
+// A chart the table already folds is left to it; add a family here when the picker lists its charts one by one.
+struct Recipe {
+    const char * pattern;
+    const char * group;
+    std::vector<const char *> names;
+};
+
+const std::vector<Recipe>& recipes() {
+    static const std::vector<Recipe> all{
+        // the chance of an amount in a number of hours (SPC REFS: the 1, 12 and 24 hour ones are of different shapes)
+        {R"(^snow_(\d+)h_acc_(?:overlap\d+h_)?prob_t>(\d+)$)", "spc_snow_chance", {"Hours", "Amount"}},
+        {R"(^qpf_(\d+)h_acc_(?:overlap\d+h_)?prob_t>(\d+)$)", "spc_qpf_chance", {"Hours", "Amount"}},
+        {R"(^sbcape_prob_t>(\d+)$)", "", {"CAPE"}},
+        {R"(^rh2m_s10m_prob_t<(\d+)_t>(\d+)$)", "", {"RH below", "Wind over"}},
+        // the blend: chance of precipitation in hours, a percentile of the snow in hours
+        {R"(^(\d+)hour_precip_chance$)", "", {"Hours"}},
+        {R"(^(\d+)th_percentile_(\d+)hr_snow$)", "", {"Percentile", "Hours"}},
+        // the periods of the snow, freezing rain and ice pellet charts
+        {R"(^(?:snowdepth_pos|snow_water|frzr|pellets)_p(\d+)$)", "", {"Hours"}},
+        // the chance of a limit
+        {R"(^(?:ens_)?prob_cape_(\d+)$)", "", {"CAPE"}},
+        {R"(^(?:ens_)?prob_ceil_(\d+)ft$)", "", {"Ceiling"}},
+        {R"(^prob_vis_(\d+)mi$)", "", {"Visibility"}},
+        {R"(^prob_max_hlcy_(\d+)$)", "", {"Helicity"}},
+        {R"(^pool_refc_(\d+)_lag(\d+)$)", "", {"Reflectivity", "Runs"}},
+        // a level, a layer, an isentropic surface, a swell
+        {R"(^z(\d+)_mean$)", "", {"Level"}},
+        {R"(^t(\d+)_mean$)", "", {"Level"}},
+        {R"(^u(\d+)_mean$)", "", {"Level"}},
+        {R"(^v(\d+)_mean$)", "", {"Level"}},
+        {R"(^spread_(\d+)_(?:ht|wnd|temp)$)", "", {"Level"}},
+        {R"(^(\d+)_wnd_ht$)", "", {"Level"}},
+        {R"(^(\d+)_ht_temp_wnd_spc$)", "", {"Level"}},
+        {R"(^(\d+)K_pv$)", "", {"Theta"}},
+        {R"(^(?:ens_)?(\d+_\d+)_thick$)", "", {"Layer"}},
+        {R"(^pct(\d+)_(?:10m_wnd|2m_temp)$)", "", {"Percentile"}},
+        {R"(^swell(\d+)_(?:wv_ht|dir_per)$)", "", {"Swell"}},
+    };
+    return all;
+}
+
+// the recipe's reading of an id: the group (the id's numbers as '#', or the recipe's name), the numbers and what they are; found is false when no line fits
+bool readRecipe(const std::string& id, std::string& group, std::string& values, std::vector<std::string>& names) {
+    for (const auto& r : recipes()) {
+        static std::map<const Recipe *, std::regex> compiled;
+        auto it = compiled.find(&r);
+        if (it == compiled.end()) {
+            it = compiled.emplace(&r, std::regex{r.pattern}).first;
+        }
+        std::smatch m;
+        if (!std::regex_match(id, m, it->second) || m.size() - 1 != r.names.size()) {
+            continue;
+        }
+        values.clear();
+        names.clear();
+        std::string made;
+        size_t from = 0;
+        for (size_t i = 1; i < m.size(); i++) {
+            values += (values.empty() ? "" : " | ") + m[i].str();
+            names.push_back(r.names[i - 1]);
+            made += id.substr(from, static_cast<size_t>(m.position(i)) - from) + "#";
+            from = static_cast<size_t>(m.position(i)) + static_cast<size_t>(m.length(i));
+        }
+        made += id.substr(from);
+        group = r.group[0] != '\0' ? std::string{r.group} + "#" : made;   // (a named group still needs its '#')
+        return true;
+    }
+    return false;
+}
+
 struct View {
     std::string group;
     std::string values;
@@ -209,11 +294,24 @@ View viewOf(const std::string& id) {
         }
     }
     if (const auto * entry = ChartAlias::find(id)) {
+        const auto table = nameDimensions(entry->group, entry->family);
+        const bool reads = std::string{entry->group}.find('#') != std::string::npos && !table.names.empty() &&
+                           std::none_of(table.names.begin(), table.names.end(), [] (const std::string& n) { return n.empty(); });
+        if (!reads && readRecipe(id, v.group, v.values, v.names)) {   // the table does not read this one as a group: the recipe does
+            v.family = "Value";
+            v.found = true;
+            return v;
+        }
         v.group = entry->group;
         v.values = entry->values;
         v.family = entry->family;
         v.level = entry->level;
         v.single = entry->single;
+        v.found = true;
+        return v;
+    }
+    if (readRecipe(id, v.group, v.values, v.names)) {   // (a chart the table has no row for)
+        v.family = "Value";
         v.found = true;
         return v;
     }
