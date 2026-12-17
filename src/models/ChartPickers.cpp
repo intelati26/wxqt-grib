@@ -174,16 +174,24 @@ bool ChartPickers::chooseOverlayModels(QWidget * parent, const std::string& mode
     return true;
 }
 
-std::string ChartPickers::crossFillName(const std::string& crossFill) {
+std::string ChartPickers::crossFillName(const std::string& crossFillIn) {
+    const std::string linesMark = "@lines";   // (the field as lines: the chart id has the mark after it)
+    const bool asLines = crossFillIn.size() > linesMark.size() && crossFillIn.compare(crossFillIn.size() - linesMark.size(), linesMark.size(), linesMark) == 0;
+    const auto crossFill = asLines ? crossFillIn.substr(0, crossFillIn.size() - linesMark.size()) : crossFillIn;
     const auto colon = crossFill.find(':');
     if (colon == std::string::npos) {
         return {};
     }
     const auto * product = GfsChart::product(crossFill.substr(colon + 1), crossFill.substr(0, colon));
-    return crossFill.substr(0, colon) + " " + (product != nullptr && !product->label.empty() ? product->label : crossFill.substr(colon + 1));
+    return crossFill.substr(0, colon) + " " + (product != nullptr && !product->label.empty() ? product->label : crossFill.substr(colon + 1)) + (asLines ? " (lines)" : "");
 }
 
 bool ChartPickers::chooseCrossFill(QWidget * parent, const std::string& model, std::string& crossFill, bool& fade) {
+    const std::string linesMark = "@lines";
+    const bool wasLines = crossFill.size() > linesMark.size() && crossFill.compare(crossFill.size() - linesMark.size(), linesMark.size(), linesMark) == 0;
+    if (wasLines) {
+        crossFill.erase(crossFill.size() - linesMark.size());   // (put back if the dialog is cancelled)
+    }
     QDialog dialog{parent};
     dialog.setWindowTitle("Another model's field");
     dialog.resize(480, 520);
@@ -274,6 +282,10 @@ bool ChartPickers::chooseCrossFill(QWidget * parent, const std::string& model, s
     fadeBox->setToolTip("The chart's fill is drawn pale under the other field (its lines and barbs stay as they are). Off: both at full strength.");
     fadeBox->setChecked(fade);
     layout->addWidget(fadeBox);
+    auto * linesBox = new QCheckBox{"Draw it as lines (a line at every 10 per cent of a chance) over the chart's fill", &dialog};
+    linesBox->setToolTip("For a chance (the SPC's thunderstorm, tornado, hail or wind probability): lines you can read the chart under, instead of a translucent fill. The chart's own fill stays as it is.");
+    linesBox->setChecked(wasLines);
+    layout->addWidget(linesBox);
     auto * buttons = new QDialogButtonBox{QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog};
     auto * none = buttons->addButton("No field", QDialogButtonBox::DestructiveRole);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -287,9 +299,12 @@ bool ChartPickers::chooseCrossFill(QWidget * parent, const std::string& model, s
         return true;
     }
     if (result != QDialog::Accepted || list->currentItem() == nullptr) {
+        if (wasLines) {
+            crossFill += linesMark;
+        }
         return false;
     }
-    crossFill = models->currentData().toString().toStdString() + ":" + list->currentItem()->data(Qt::UserRole).toString().toStdString();
+    crossFill = models->currentData().toString().toStdString() + ":" + list->currentItem()->data(Qt::UserRole).toString().toStdString() + (linesBox->isChecked() ? linesMark : std::string{});
     fade = fadeBox->isChecked();
     return true;
 }

@@ -888,7 +888,10 @@ namespace {
     // Another model's chart laid over this one's as a translucent fill: its fields for the valid time of `run` + `hour` (loadMatching), its own fill made from them and its own scale, put in the chart's
     // grids under a key the picture's legend and read-out already know ("...fill|name"). A grid of another spacing needs nothing: the picture samples every grid by the pixel's place. When the
     // other model has no field for that time the chart is left as it is and its title says so (the base chart is what was asked for).
-    void addCrossFill(GfsRender::Session& session, GfsChart::Product& chart, GfsChart::Grids& grids, const GfsData::Run& run, int hour, const std::string& model, const std::string& other, const std::string& otherChart) {
+    void addCrossFill(GfsRender::Session& session, GfsChart::Product& chart, GfsChart::Grids& grids, const GfsData::Run& run, int hour, const std::string& model, const std::string& other, const std::string& otherChartIn) {
+        const std::string linesMark = "@lines";   // "thunder_4hr@lines": the chart's field as lines (every 10 per cent of a chance) instead of a translucent fill
+        const bool asLines = otherChartIn.size() > linesMark.size() && otherChartIn.compare(otherChartIn.size() - linesMark.size(), linesMark.size(), linesMark) == 0;
+        const std::string otherChart = asLines ? otherChartIn.substr(0, otherChartIn.size() - linesMark.size()) : otherChartIn;
         auto start = QDateTime::fromString(QString::fromStdString(run.id()), "yyyyMMddHH");
         start.setTimeZone(QTimeZone::utc());
         const auto valid = start.addSecs(static_cast<qint64>(hour) * 3600);
@@ -913,6 +916,22 @@ namespace {
                 problem = "its field is empty";
             } else {
                 const auto name = other + " " + used.cycle + "Z: " + (product->fillTitleFor ? product->fillTitleFor(usedHour) : product->fillTitle);
+                if (asLines) {   // lines of the field, over the chart's own fill (which stays as it is): every `legendStep` (10 per cent for a chance), none under the first
+                    const std::string key = "x1_lines|" + name;
+                    grids[key] = std::move(fill);
+                    GfsChart::ContourSet lines;
+                    lines.key = key;
+                    lines.interval = product->legendStep > 0 ? static_cast<double>(product->legendStep) : 10.0;
+                    lines.base = lines.interval;
+                    lines.minimum = lines.interval - 1e-6;
+                    lines.title = name;
+                    lines.color = QColor{150, 20, 20};
+                    lines.width = 1.8;
+                    lines.uniform = true;
+                    chart.contours.push_back(lines);
+                    chart.label += " with " + other + " " + (product->label.empty() ? otherChart : product->label) + " (lines)";
+                    return;
+                }
                 auto ramp = GfsChart::defaultRamp(*product, false);
                 if (ramp.stops.size() >= 2) {   // translucent, the chart's own fill still read through it (a color already clear stays clear), and clear under the lowest sixth of the scale (the "from" of a ticked fill: the section 10 picker lets the person set it)
                     const double clearBelow = ramp.stops.front().first + (ramp.stops.back().first - ramp.stops.front().first) / 6.0;
