@@ -50,6 +50,10 @@ namespace {
         if (name == "Level") {
             return raw + " mb";
         }
+        if (name == "Value") {   // "3 10th percentile": the order, then the words
+            const auto space = raw.find(' ');
+            return space == std::string::npos ? raw : raw.substr(space + 1);
+        }
         if (name == "Years") {
             return std::to_string(std::atoi(raw.c_str())) + " yr";
         }
@@ -296,18 +300,51 @@ bool readRecipe(const std::string& id, std::string& group, std::string& values, 
     return false;
 }
 
+// The value of a field: charts of one field that show a different statistic of the ensemble (the mean, the spread, a percentile, the extreme forecast index, a chance) are one product with a Value
+// dropdown. Each family lists its charts by id, in the order of the dropdown; a model offers the ones it has (three or more make the fold).
+struct ValueFamily {
+    const char * title;
+    std::vector<std::pair<const char *, const char *>> charts;   // id, what it shows
+};
+
+const std::vector<ValueFamily>& valueFamilies() {
+    static const std::vector<ValueFamily> all{
+        {"2 m Temperature", {{"2m_temp", "Mean and spread"}, {"mean_2m_temp", "Mean of the members"}, {"ens_2m_temp", "Mean (REFS file)"}, {"spread_2m_temp", "Spread"}, {"pct10_2m_temp", "10th percentile"},
+                             {"pct50_2m_temp", "Median"}, {"pct90_2m_temp", "90th percentile"}, {"pct50_2m_temp_range", "Median with the 10th / 90th percentile"},
+                             {"efi_2m_temp", "Extreme forecast index"}, {"prob_2m_temp_freezing", "Chance at or under freezing"}, {"prob_2m_temp_90f", "Chance at or over 90 F"},
+                             {"ens_prob_2m_temp_0C", "Chance under 0 C"}}},
+        {"10 m Wind", {{"10m_wnd", "Mean and spread"}, {"ens_10m_wind", "Mean"}, {"spread_10m_wnd", "Spread"}, {"pct10_10m_wnd", "10th percentile"}, {"pct50_10m_wnd", "Median"},
+                       {"pct90_10m_wnd", "90th percentile"}, {"efi_10m_wnd", "Extreme forecast index"}, {"ens_prob_10m_wind_25kt", "Chance over 25 kt"}}},
+    };
+    return all;
+}
+
 struct View {
     std::string group;
     std::string values;
     std::string family;
     std::string level;
     std::vector<std::string> names;
+    std::string title;   // a title of its own for the fold ("": what the labels share)
     bool single{false};
     bool found{false};
 };
 
 View viewOf(const std::string& id) {
     View v;
+    for (const auto& family : valueFamilies()) {   // (a statistic of a field: the Value dropdown)
+        for (size_t i = 0; i < family.charts.size(); i++) {
+            if (id == family.charts[i].first) {
+                v.group = std::string{"value_"} + family.title + "#";
+                v.values = std::to_string(i + 1) + " " + family.charts[i].second;
+                v.family = "Value";
+                v.names = {"Value"};
+                v.title = family.title;
+                v.found = true;
+                return v;
+            }
+        }
+    }
     {   // "prob_snow_24h_12in": the hours and the amount (before the table: its rows for the first two read them as one)
         int hours = 0, inches = 0;
         char tail = 0;
@@ -468,7 +505,7 @@ std::vector<Folded> fold(const std::vector<std::string>& ids, const std::vector<
         for (const auto m : members) {
             memberLabels.push_back(m < labels.size() ? labels[m] : std::string{});
         }
-        folded.title = commonLabel(memberLabels);
+        folded.title = first.title.empty() ? commonLabel(memberLabels) : first.title;
         if (folded.title.empty()) {
             folded.title = first.family;
         }
