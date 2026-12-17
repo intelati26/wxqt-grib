@@ -90,6 +90,9 @@ void spcRefsProducts(std::vector<Product>& p) {
         }
     };
     for (const auto& source : UtilitySpcRefs::allProducts()) {   // every field of the store, as the SPC REFS screen had them
+        if (source.id.size() == 9 && (source.id[0] == 'u' || source.id[0] == 'v') && source.id.compare(4, 5, "_mean") == 0 && std::isdigit(static_cast<unsigned char>(source.id[1]))) {
+            continue;   // the upper air wind components (u500_mean ...): the charts below show the speed, with the barbs and the height; the components are not charts
+        }
         Product x;
         x.source = "SPCREFS";
         x.id = source.id;
@@ -154,6 +157,37 @@ void spcRefsProducts(std::vector<Product>& p) {
         x.ramp = ramp;
         x.fillTitle = source.label + (source.units.empty() ? "" : " (" + source.units + ")");
         x.legendStep = 0;
+        p.push_back(x);
+    }
+    // the wind of the ensemble mean at 500, 700 and 850 mb: the speed as the fill (knots), the barbs and the height lines over it (the store has the components in knots and the height in meters)
+    for (const auto& [level, interval] : {std::pair{"500", 6.0}, {"700", 3.0}, {"850", 3.0}}) {
+        Product x;
+        x.source = "SPCREFS";
+        x.id = std::string{level} + "_wnd_ht";
+        x.label = std::string{level} + "mb Wind Speed, Barbs and Height (ensemble mean)";
+        x.pickerGroup = "SPC REFS: Surface and upper air";
+        x.wants = {GfsData::Want{"u", std::string{"u"} + level + "_mean", "", "", "", ""}, GfsData::Want{"v", std::string{"v"} + level + "_mean", "", "", "", ""},
+                   GfsData::Want{"z", std::string{"z"} + level + "_mean", "", "", "", ""}};
+        x.derive = [] (Grids& g, const Context&) {
+            auto speed = g.at("u");
+            const auto& v = g.at("v");
+            for (size_t i = 0; i < speed.values.size() && i < v.values.size(); i++) {
+                speed.values[i] = std::hypot(speed.values[i], v.values[i]);
+            }
+            g["s"] = std::move(speed);
+            for (const char * key : {"u", "v"}) {   // the barbs want m/s
+                for (auto& value : g.at(key).values) {
+                    value = static_cast<float>(value * 0.514444);
+                }
+            }
+        };
+        x.fill = [] (const Grids& g) { return pick(g, "s"); };
+        x.ramp = std::string{level} == "500" ? windSpeed() : lowWind();
+        x.fillTitle = std::string{level} + " mb wind speed (kt)";
+        x.legendStep = 20;
+        x.contours = {heights(interval)};
+        x.barbU = "u";
+        x.barbV = "v";
         p.push_back(x);
     }
     {   // the 1-hour rain, snow, freezing rain and mix amounts of the ensemble mean, each in its own colors by the ensemble's dominant precipitation type (the viewer's own bands), with the freezing line
