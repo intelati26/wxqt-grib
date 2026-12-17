@@ -89,5 +89,88 @@ Product exceedPooledProduct(const std::string& id, const std::string& label, dou
     return x;
 }
 
+// Only the pieces the range charts share: the members' amounts sorted at each point, the median shaded and the 10th and 90th percentile as numbers.
+Product precipitationRangeProduct(const CumulativeEnsemble& ensemble, const std::string& id, const std::string& label, int period, const std::string& name) {
+    auto x = exceedProduct(ensemble, id, label, 0.0, period);   // (the same members and hours: the needs)
+    x.derive = [ensemble, period] (Grids& g, const Context& context) {
+        const bool difference = period > 0 && context.hour - period > 0;
+        if (difference) {   // the amount of the period: the total at the hour less the one at its start
+            for (const auto& member : ensemble.members) {
+                auto q = g.find("q" + member);
+                const auto r = g.find("r" + member);
+                if (q == g.end() || r == g.end() || q->second.values.size() != r->second.values.size()) {
+                    continue;
+                }
+                for (size_t i = 0; i < q->second.values.size(); i++) {
+                    q->second.values[i] = std::max(0.0f, q->second.values[i] - r->second.values[i]);   // (a total can dip a hair under the earlier one)
+                }
+            }
+        }
+        GfsGrid::Grid p10;
+        const auto members = GfsMembers::one(g, "q", ensemble.members, &p10);
+        if (p10.values.empty()) {
+            throw std::runtime_error{"no member could be read"};
+        }
+        auto p50 = p10, p90 = p10;
+        GfsMembers::sorted(members, p50.values.size(), [&] (const std::vector<float>& values, size_t i) {
+            p10.values[i] = GfsMembers::percentile(values, 10);
+            p50.values[i] = GfsMembers::percentile(values, 50);
+            p90.values[i] = GfsMembers::percentile(values, 90);
+        });
+        GfsMembers::drop(g, {"q", "r"}, ensemble.members);
+        g["p10"] = std::move(p10);
+        g["p50"] = std::move(p50);
+        g["p90"] = std::move(p90);
+    };
+    x.fill = [] (const Grids& g) { return pick(g, "p50"); };
+    x.ramp = precipitation();
+    x.palette = "precip";
+    x.quantity = Quantity::Millimeters;
+    x.legendStep = 0;
+    x.pointDecimals = 2;
+    const std::string count = std::to_string(ensemble.members.size());
+    x.fillTitleFor = [period, count] (int hour) {
+        return std::string{"Median of the "} + count + " members: precipitation " + (period > 0 ? "in the " + std::to_string(std::min(period, hour)) + " hours ending at hour " + std::to_string(hour) : "since the start of the run") +
+               ". Numbers: 10th percentile (blue), 90th percentile (red)";
+    };
+    x.pointValues = {{"p10", QColor{30, 80, 200}, "10th percentile precipitation"}, {"p90", QColor{200, 40, 30}, "90th percentile precipitation"}};
+    (void) name;
+    return x;
+}
+
+Product temperatureRangeProduct(const std::string& source, const std::vector<std::string>& members, const std::string& id, const std::string& label, const std::string& name) {
+    Product x;
+    x.source = source;
+    x.id = id;
+    x.label = label;
+    x.needs = [source] (int hour) {
+        return hour < 3 ? std::vector<GfsData::Need>{} : GfsMembers::needs(source, "v", "TMP", "2 m above ground", hour, std::to_string(hour) + " hour fcst");
+    };
+    x.derive = [members] (Grids& g, const Context&) {
+        GfsGrid::Grid p10;
+        const auto list = GfsMembers::one(g, "v", members, &p10);
+        if (p10.values.empty()) {
+            throw std::runtime_error{"no member could be read"};
+        }
+        auto p50 = p10, p90 = p10;
+        GfsMembers::sorted(list, p50.values.size(), [&] (const std::vector<float>& values, size_t i) {
+            p10.values[i] = GfsMembers::percentile(values, 10);
+            p50.values[i] = GfsMembers::percentile(values, 50);
+            p90.values[i] = GfsMembers::percentile(values, 90);
+        });
+        GfsMembers::drop(g, {"v"}, members);
+        g["p10"] = std::move(p10);
+        g["p50"] = std::move(p50);
+        g["p90"] = std::move(p90);
+    };
+    x.fill = [] (const Grids& g) { return pick(g, "p50"); };
+    x.ramp = temperature();
+    x.quantity = Quantity::Temperature;
+    x.fillTitle = "Median of the " + std::to_string(members.size()) + " " + name + " members: 2 m temperature. Numbers: 10th percentile (blue), 90th percentile (red)";
+    x.legendStep = 5;
+    x.pointValues = {{"p10", QColor{30, 80, 200}, "10th percentile 2 m temperature"}, {"p90", QColor{200, 40, 30}, "90th percentile 2 m temperature"}};
+    return x;
+}
+
 }  // namespace detail
 }  // namespace GfsChart

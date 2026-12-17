@@ -85,6 +85,7 @@ void ensProducts(std::vector<Product>& p, const EcmwfEnsemble& ensemble) {
         t2.color = QColor{30, 30, 30};
         spreadChart("spread_2m_temp", "2 m Temperature: ensemble mean and spread", "TMP", "2 m above ground", 1.0, 5.0, "Spread of the 2 m temperature among the 50 members (C)", t2);
     }
+    p.push_back(temperatureRangeProduct(source, names, "pct50_2m_temp_range", "Median 2m Temperature with 10th / 90th percentiles", name));
     // the chance of an amount of precipitation (the helpers above): the ready-made charts have the usual amounts; "Build a chart" has the amount (and the period) of the user's choosing
     {
         const CumulativeEnsemble ifs{source, names, [] (int hour) { return "0-" + std::to_string(hour) + " hour acc fcst"; }};
@@ -93,6 +94,11 @@ void ensProducts(std::vector<Product>& p, const EcmwfEnsemble& ensemble) {
             auto x = exceedProduct(ifs, id, std::string{"Probability of total precipitation of "} + text + " in or more (since the start of the run)", inches, 0);
             x.fillTitle = std::string{"Chance of "} + text + " in or more of precipitation in total since the start of the run (% of the 50 members)";
             p.push_back(x);
+        }
+        // the range of the members (median shaded, 10th / 90th percentile as numbers): the total, and the amount of 6 / 24 hours
+        p.push_back(precipitationRangeProduct(ifs, "ens_range_total", "Precipitation range (median, 10th / 90th percentile): total", 0, name));
+        for (const int hours : {step * (6 / step), 24}) {
+            p.push_back(precipitationRangeProduct(ifs, "ens_range_p" + std::to_string(hours), "Precipitation range (median, 10th / 90th percentile): " + std::to_string(hours) + " hours", hours, name));
         }
         auto& made = generators();
         made[prefix + "_total"] = [ifs, prefix] (const std::vector<double>& v) {   // inches

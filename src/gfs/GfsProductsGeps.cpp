@@ -55,6 +55,9 @@ void gepsProducts(std::vector<Product>& p) {
     {   // the chance of an amount of precipitation: each member's running total since the start of the run (the file of an hour holds the total up to it)
         const auto members = GfsMembers::names("GEPS");   // (its definition's `members`)
         const CumulativeEnsemble geps{"GEPS", members, [] (int) { return std::string{"0-*"}; }};
+        p.push_back(precipitationRangeProduct(geps, "ens_range_total", "Precipitation range (median, 10th / 90th percentile): total", 0, "GEPS"));
+        p.push_back(precipitationRangeProduct(geps, "ens_range_p24", "Precipitation range (median, 10th / 90th percentile): 24 hours", 24, "GEPS"));
+        p.push_back(temperatureRangeProduct("GEPS", members, "pct50_2m_temp_range", "Median 2m Temperature with 10th / 90th percentiles", "GEPS"));
         for (const auto& [id, inches, text] : {std::tuple{"prob_total_0.01in", 0.01, "0.01"}, {"prob_total_0.1in", 0.1, "0.10"}, {"prob_total_0.25in", 0.25, "0.25"}, {"prob_total_0.5in", 0.5, "0.50"},
                                                {"prob_total_1in", 1.0, "1.00"}, {"prob_total_2in", 2.0, "2.00"}}) {
             auto x = exceedProduct(geps, id, std::string{"Probability of total precipitation of "} + text + " in or more (since the start of the run)", inches, 0);

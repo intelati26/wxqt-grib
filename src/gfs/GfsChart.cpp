@@ -2119,8 +2119,18 @@ void drawPointValues(PointValuesState& state) {
                     if (std::isnan(v)) {
                         return false;
                     }
-                    texts.push_back(QString::number(static_cast<int>(std::lround(shown(product.quantity, v, us)))));
+                    texts.push_back(product.pointDecimals > 0 ? QString::number(shown(product.quantity, v, us), 'f', product.pointDecimals) : QString::number(static_cast<int>(std::lround(shown(product.quantity, v, us)))));
                     width += numberMetrics.horizontalAdvance(texts.back()) + gap;
+                }
+                if (product.pointDecimals > 0) {   // an amount: where every number would read zero, nothing (dry places stay clear)
+                    const double nothing = 0.5 * std::pow(10.0, -product.pointDecimals);
+                    bool any = false;
+                    for (const auto& value : product.pointValues) {
+                        any = any || std::fabs(shown(product.quantity, grids.at(value.key).sample(lon, lat), us)) >= nothing;
+                    }
+                    if (!any) {
+                        return false;
+                    }
                 }
                 const QRectF box{at.x() - width / 2.0 - 3.0, at.y() - numberMetrics.height() / 2.0 - 2.0, width + 6.0, numberMetrics.height() + 4.0};
                 if (!area.adjusted(4, 4, -4, -4).contains(box)) {

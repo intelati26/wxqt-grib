@@ -175,6 +175,7 @@ namespace GfsChart {
             std::string title;   // for the hover read-out: "10th percentile"
         };
         std::vector<PointValue> pointValues;
+        int pointDecimals = 0;   // the decimals of those numbers (a precipitation range in inches: 2)
         // Grids (made by `derive`) that are only in the hover read-out, not on the map: `names` read a grid of whole numbers as words (empty: the number)
         struct HoverValue {
             std::string key;

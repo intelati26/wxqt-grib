@@ -118,6 +118,10 @@ struct CumulativeEnsemble {
 };
 const Ramp& exceedRamp();
 Product exceedProduct(const CumulativeEnsemble& ensemble, const std::string& id, const std::string& label, double inches, int period);
+// the range of the members' precipitation (total since the start of the run, or the amount of `period` hours): the median as the fill, the 10th and 90th percentile as numbers (inches)
+Product precipitationRangeProduct(const CumulativeEnsemble& ensemble, const std::string& id, const std::string& label, int period, const std::string& name);
+// the range of the members' 2 m temperature: the median as the fill, the 10th and 90th percentile as numbers
+Product temperatureRangeProduct(const std::string& source, const std::vector<std::string>& members, const std::string& id, const std::string& label, const std::string& name);
 Product cloudLayersProduct(const std::string& model);   // low, middle and high cloud in one map: each place colored by its dominant layer (LCDC, MCDC, HCDC)
 Product exceedPooledProduct(const std::string& id, const std::string& label, double inches, int period);
 
