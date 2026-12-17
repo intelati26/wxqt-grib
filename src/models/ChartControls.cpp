@@ -56,14 +56,20 @@ namespace {
         // the dimensions of the recipe table (kinds): what is put around the number
         static const std::map<std::string, std::pair<std::string, std::string>> around{
             {"CAPE", {"", " J/kg"}}, {"Ceiling", {"", " ft"}}, {"Visibility", {"", " mi"}}, {"Helicity", {"", " m2/s2"}}, {"Theta", {"", " K"}}, {"Swell", {"Swell ", ""}},
-            {"Reflectivity", {"", " dBZ"}}, {"Runs", {"last ", " runs"}}, {"RH below", {"< ", " %"}}, {"Wind over", {"> ", " mph"}}};
+            {"Reflectivity", {"", " dBZ"}}, {"Runs", {"last ", " runs"}}, {"RH below", {"< ", " %"}}, {"Wind over", {"> ", " mph"}},
+            {"UH percentile", {"> ", "th pct"}}, {"Updraft", {"> ", " m/s"}}, {"Wind", {"> ", " kt"}}, {"UH below", {"< -", " m2/s2"}}};
         if (name == "Layer") {   // "1000_500": the mb layer
             std::string text = raw;
             std::replace(text.begin(), text.end(), '_', '-');
             return text + " mb";
         }
         if (const auto found = around.find(name); found != around.end()) {
-            return found->second.first + std::to_string(std::atoi(raw.c_str())) + found->second.second;
+            std::string text = std::to_string(std::atof(raw.c_str()));   // ("99.85", "020", "35": as a number without the trailing zeros)
+            text.erase(text.find_last_not_of('0') + 1);
+            if (!text.empty() && text.back() == '.') {
+                text.pop_back();
+            }
+            return found->second.first + text + found->second.second;
         }
         if (name == "Amount") {   // "0.10", "12.0", "0.5": as a number, without the trailing zeros
             std::string text = std::to_string(std::atof(raw.c_str()));
@@ -211,6 +217,20 @@ const std::vector<Recipe>& recipes() {
         // the chance of an amount in a number of hours (SPC REFS: the 1, 12 and 24 hour ones are of different shapes)
         {R"(^snow_(\d+)h_acc_(?:overlap\d+h_)?prob_t>(\d+)$)", "spc_snow_chance", {"Hours", "Amount"}},
         {R"(^qpf_(\d+)h_acc_(?:overlap\d+h_)?prob_t>(\d+)$)", "spc_qpf_chance", {"Hours", "Amount"}},
+        // SPC REFS: the statistics and chances by hours; the 1 / 4 hour ones and the 12 / 24 hour (overlapping) ones are written in two shapes of one family
+        {R"(^qpf_(\d+)h_acc_(?:overlap\d+h_)?pmmean$)", "spc_qpf_pmmean", {"Hours"}},
+        {R"(^qpf_(\d+)h_acc_(?:overlap\d+h_)?max$)", "spc_qpf_max", {"Hours"}},
+        {R"(^snow_(\d+)h_acc_(?:overlap\d+h_)?pmmean$)", "spc_snow_pmmean", {"Hours"}},
+        {R"(^snow_(\d+)h_acc_(?:overlap\d+h_)?mean$)", "spc_snow_mean", {"Hours"}},
+        {R"(^snow_(\d+)h_acc_(?:overlap\d+h_)?max$)", "spc_snow_max", {"Hours"}},
+        {R"(^qpf_(\d+)h_acc_nmep_r\d+_t>(\d+(?:p\d+)?)$)", "spc_qpf_nbhd", {"Hours", "Amount"}},
+        {R"(^uh25_(\d+)h_max_(?:overlap(?:\d+h)?_)?max$)", "spc_uh_max", {"Hours"}},
+        {R"(^uh25_(\d+)h_max_overlap(?:\d+h)?$)", "spc_uh_member", {"Hours"}},
+        {R"(^uh25_(\d+)h_max_overlap(?:\d+h)?_pb_t>(\d+(?:\.\d+)?)p$)", "spc_uh_paintball", {"Hours", "UH percentile"}},
+        {R"(^uh25_(\d+)h_max_overlap(?:\d+h)?_nmep_r\d+_t>(\d+(?:\.\d+)?)p$)", "spc_uh_nbhd", {"Hours", "UH percentile"}},
+        {R"(^uh25min_(\d+)h_min_overlap(?:\d+h)?_nmep_r\d+_t<-(\d+)$)", "spc_uhmin_nbhd", {"Hours", "UH below"}},
+        {R"(^wmax_(\d+)h_max_overlap(?:\d+h)?_nmep_r\d+_t(\d+)$)", "spc_updraft_nbhd", {"Hours", "Updraft"}},
+        {R"(^s10m_(\d+)h_max_overlap(?:\d+h)?_nmep_r\d+_t(\d+)$)", "spc_wind_nbhd", {"Hours", "Wind"}},
         {R"(^sbcape_prob_t>(\d+)$)", "", {"CAPE"}},
         {R"(^rh2m_s10m_prob_t<(\d+)_t>(\d+)$)", "", {"RH below", "Wind over"}},
         // the blend: chance of precipitation in hours, a percentile of the snow in hours
@@ -241,8 +261,11 @@ const std::vector<Recipe>& recipes() {
 }
 
 // the recipe's reading of an id: the group (the id's numbers as '#', or the recipe's name), the numbers and what they are; found is false when no line fits
-bool readRecipe(const std::string& id, std::string& group, std::string& values, std::vector<std::string>& names) {
+bool readRecipe(const std::string& id, std::string& group, std::string& values, std::vector<std::string>& names, bool namedOnly = false) {
     for (const auto& r : recipes()) {
+        if (namedOnly && r.group[0] == '\0') {   // (a line with a group name puts charts of different shapes together: it goes before the table's reading)
+            continue;
+        }
         static std::map<const Recipe *, std::regex> compiled;
         auto it = compiled.find(&r);
         if (it == compiled.end()) {
@@ -257,7 +280,11 @@ bool readRecipe(const std::string& id, std::string& group, std::string& values, 
         std::string made;
         size_t from = 0;
         for (size_t i = 1; i < m.size(); i++) {
-            values += (values.empty() ? "" : " | ") + m[i].str();
+            auto number = m[i].str();
+            if (number.size() > 2 && number.find('p') != std::string::npos && number.find_first_not_of("0123456789p") == std::string::npos) {
+                number[number.find('p')] = '.';   // "0p10": 0.10
+            }
+            values += (values.empty() ? "" : " | ") + number;
             names.push_back(r.names[i - 1]);
             made += id.substr(from, static_cast<size_t>(m.position(i)) - from) + "#";
             from = static_cast<size_t>(m.position(i)) + static_cast<size_t>(m.length(i));
@@ -292,6 +319,11 @@ View viewOf(const std::string& id) {
             v.found = true;
             return v;
         }
+    }
+    if (readRecipe(id, v.group, v.values, v.names, true)) {
+        v.family = "Value";
+        v.found = true;
+        return v;
     }
     if (const auto * entry = ChartAlias::find(id)) {
         const auto table = nameDimensions(entry->group, entry->family);
