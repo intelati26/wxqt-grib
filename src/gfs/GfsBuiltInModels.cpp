@@ -114,6 +114,25 @@ clone_variables = HGT, TMP, RH, UGRD, VGRD, VVEL, ABSV, DPT, PRMSL, PWAT, CAPE, 
 clone_levels = 10 mb, 30 mb, 50 mb, 100 mb, 200 mb, 250 mb, 300 mb, 400 mb, 500 mb, 700 mb, 850 mb, 925 mb, 1000 mb
 clone_skip = anom, precip_p01
 )MODEL"},
+        {"GFS05", R"MODEL(
+# the GFS at 1 degree, for quick looks: the same run and the same charts as the 0.25 degree GFS from files a tenth of the size (about 40 MB an hour, 3 hourly to 384; checked 2026-12-12)
+id = GFS05
+alternate = GFS | the same model at 0.25 degree (larger files, finer maps); GFS1 is the 1 degree one
+label = NOAA/NCEP GFS 0.5 degree
+source_label = NOAA/NCEP GFS 0.5 degree
+kind = grib
+url = {@gfs-aws}/gfs.{date}/{cycle}/atmos/gfs.t{cycle}z.pgrb2.0p50.f{hour3}
+cycle_hours = 6
+lag_hours = 3
+probe_hour = 120
+hours = 0-384/3
+overlays = true
+list = true
+clone = true
+clone_variables = HGT, TMP, RH, UGRD, VGRD, VVEL, ABSV, DPT, PRMSL, PWAT, CAPE, CIN, APCP, TCDC, GUST, REFC, CRAIN, CSNOW, CFRZR, CICEP, SNOD
+clone_levels = 10 mb, 30 mb, 50 mb, 100 mb, 200 mb, 250 mb, 300 mb, 400 mb, 500 mb, 700 mb, 850 mb, 925 mb, 1000 mb
+clone_skip = anom, precip_p01
+)MODEL"},
         {"AQM", R"MODEL(
 # NOAA's air quality forecast model, AQMv7 (CMAQ with the emissions of the cities, industry, traffic and fires), the contiguous United States on a 5 km Lambert grid, a run at 06 and 12Z, 72 hourly
 # means. A file is one product of one run (all its hours in it, messages of 1 MB each) and has NO index: its index is made from the heads of its messages (index_suffix = .gribscan: see
@@ -509,6 +528,31 @@ file_default = sfc
 file = when level~"^[0-9]+ mb$" => pl
 file = sfc
 probe_file = sfc
+index_format = ecmwf
+index_suffix = .index
+index_replaces = .grib2
+value_scale = APCP:1000, TCDC:100, LCDC:100, MCDC:100, HCDC:100
+cycle_hours = 6
+lag_hours = 8
+probe_hour = 0
+hours = 0-144/3, 150-360/6
+run_length = 0:360, 12:360, else:144
+run_every = 6
+overlays = true
+list = true
+clone = true
+clone_variables = HGT, TMP, RH, UGRD, VGRD, VVEL, SPFH, PRMSL, DPT, GUST, TCDC, PWAT, CAPE, APCP, PRATE, LCDC, MCDC, HCDC, CRAIN, CSNOW, CFRZR, CICEP
+clone_levels = 1000 mb, 925 mb, 850 mb, 700 mb, 600 mb, 500 mb, 400 mb, 300 mb, 250 mb, 200 mb, 150 mb, 100 mb, 50 mb, 10 mb
+clone_pieces = false
+clone_skip = precip_p01
+)MODEL"},
+        {"IFS25", R"MODEL(
+id = IFS25
+alternate = IFS | the same forecast at 0.1 degree (larger files, finer maps, posted about 2 hours later)
+label = ECMWF IFS 0.25 degree (open data, CC BY 4.0; posted about 2 hours before the 0.1 degree set)
+run_note = 0.25 degree
+kind = grib
+url = {@ecmwf-gcs}/{date}/{cycle}z/ifs/0p25/oper/{date}{cycle}0000-{hour}h-oper-fc.grib2
 index_format = ecmwf
 index_suffix = .index
 index_replaces = .grib2
