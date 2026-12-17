@@ -97,6 +97,7 @@ namespace GfsChart {
         bool labelled{true};            // a number on the line (off for a line of each of 31 members)
         bool uniform{false};            // every line the same weight (no heavy line at every fifth level)
         double width{1.0};
+        std::vector<std::pair<double, QColor>> levels;   // exactly these levels, each in its color (the SPC's outlook percentages), instead of every `interval`
     };
     // The chart's contour lines, their numbers and the highs and lows as vectors, for a map that draws them at the zoom and size of the view or the export (not baked into the picture): lines of
     // (longitude, latitude), labels at a place with halo

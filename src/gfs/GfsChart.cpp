@@ -3127,9 +3127,20 @@ ContourText drawContours(Frame& f, const Halo& halo, const QImage& map) {
         if (set.onlyBelowZero) {
             hi = std::min(hi, -interval / 2.0);
         }
-        for (double level = std::max(std::ceil((lo - set.base) / interval) * interval + set.base, std::ceil((set.minimum - set.base) / interval) * interval + set.base); level <= hi; level += interval) {
+        std::vector<std::pair<double, QColor>> todo;   // the levels to draw, each with its color
+        if (!set.levels.empty()) {
+            for (const auto& [at, shade] : set.levels) {
+                if (at >= lo && at <= hi) {
+                    todo.push_back({at, shade});
+                }
+            }
+        } else {
+            for (double level = std::max(std::ceil((lo - set.base) / interval) * interval + set.base, std::ceil((set.minimum - set.base) / interval) * interval + set.base); level <= hi; level += interval) {
+                todo.push_back({level, set.colorBelow.isValid() && level <= set.split ? set.colorBelow : set.color});
+            }
+        }
+        for (const auto& [level, color] : todo) {
             const bool heavy = !set.uniform && std::fmod(std::abs(level - set.base), interval * 5) < 1e-6 || (set.colorBelow.isValid() && std::abs(level - set.split) < 1e-6);
-            const QColor color = set.colorBelow.isValid() && level <= set.split ? set.colorBelow : set.color;
             for (const auto& line : GfsGrid::contour(grid, level / set.scale, sector.west, sector.south, sector.east, sector.north)) {
                 QPainterPath path;
                 bool first = true;

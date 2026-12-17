@@ -927,6 +927,17 @@ namespace {
                     lines.title = name;
                     lines.color = QColor{150, 20, 20};
                     lines.width = 1.8;
+                    // the SPC's outlook percentages and colors for a chance of a tornado (from 2) or of hail, wind and any severe (from 5); other chances keep a line at every 10
+                    const bool tornado = otherChart.find("tor") != std::string::npos, severe = otherChart.find("hail") != std::string::npos || otherChart.find("wind") != std::string::npos
+                        || otherChart.find("severe") != std::string::npos;
+                    if (tornado || severe) {
+                        if (tornado) {
+                            lines.levels = {{2, QColor{0, 139, 0}}, {5, QColor{139, 71, 38}}, {10, QColor{255, 200, 0}}, {15, QColor{255, 0, 0}}, {30, QColor{255, 0, 255}}, {45, QColor{145, 44, 238}}, {60, QColor{16, 78, 139}}};
+                        } else {
+                            lines.levels = {{5, QColor{139, 71, 38}}, {15, QColor{255, 200, 0}}, {30, QColor{255, 0, 0}}, {45, QColor{255, 0, 255}}, {60, QColor{145, 44, 238}}};
+                        }
+                        lines.minimum = 0.0;
+                    }
                     lines.uniform = true;
                     chart.contours.push_back(lines);
                     chart.label += " with " + other + " " + (product->label.empty() ? otherChart : product->label) + " (lines)";

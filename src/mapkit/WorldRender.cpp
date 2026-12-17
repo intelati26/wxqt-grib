@@ -284,9 +284,20 @@ QImage WorldRender::renderWorld(const std::vector<Source>& sources, int projecti
                 if (set.onlyBelowZero) {
                     hi = std::min(hi, -interval / 2.0);
                 }
-                for (double level = std::max(std::ceil((lo - set.base) / interval) * interval + set.base, std::ceil((set.minimum - set.base) / interval) * interval + set.base); level <= hi; level += interval) {
+                std::vector<std::pair<double, QColor>> todo;
+                if (!set.levels.empty()) {
+                    for (const auto& [at, shade] : set.levels) {
+                        if (at >= lo && at <= hi) {
+                            todo.push_back({at, shade});
+                        }
+                    }
+                } else {
+                    for (double level = std::max(std::ceil((lo - set.base) / interval) * interval + set.base, std::ceil((set.minimum - set.base) / interval) * interval + set.base); level <= hi; level += interval) {
+                        todo.push_back({level, set.colorBelow.isValid() && level <= set.split ? set.colorBelow : set.color});
+                    }
+                }
+                for (const auto& [level, color] : todo) {
                     const bool heavy = !set.uniform && std::fmod(std::abs(level - set.base), interval * 5) < 1e-6;
-                    const QColor color = set.colorBelow.isValid() && level <= set.split ? set.colorBelow : set.color;
                     QPen pen{QColor{color.red(), color.green(), color.blue(), 230}, (heavy ? 1.6 : 1.0) * set.width * std::max(1.0, marksLines)};
                     if (set.dashed) {
                         pen.setStyle(Qt::DashLine);
