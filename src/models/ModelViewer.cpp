@@ -239,6 +239,7 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
         });
         boxH2.addWidget(comboMember);
         comboMember.setVisible(false);
+        boxH2.addWidgetReal(ModelBar::barbDensityBox(this, "Barbs: ", [this] { reload(); }));   // (one setting for every chart: the master map's box and the Settings page are the same)
         // the less used controls are entries of two menus; a menu button is there while one of its entries is (syncMenus)
         const auto menuButton = [this] (const char * label, QMenu *& menu, QPushButton *& button) {
             button = UiStandards::button(this, label);

@@ -4,6 +4,7 @@
 // *****************************************************************************
 
 #include "mapkit/MasterMapViewer.h"
+#include "models/ModelBar.h"
 #include <tuple>
 #include <QSlider>
 #include <QSignalBlocker>
@@ -212,26 +213,9 @@ namespace {
     }
 }
 
-// The wind barbs' density as a box (the setting BARB_SPACING: the distance between the barbs, percent of normal; lower is denser). A value set in the Settings page that is none of the choices is added.
+// The wind barbs' density as a box (the setting BARB_SPACING): the model bar's, written once (ModelBar::barbDensityBox)
 static QComboBox * barbDensityCombo(QWidget * parent) {
-    auto * density = UiStandards::combo(parent);
-    for (const auto& [text, percent] : std::vector<std::pair<QString, int>>{{"Sparser", 150}, {"Normal", 100}, {"Denser", 75}, {"Densest", 55}, {"Packed", 40}}) {
-        density->addItem(text, percent);
-    }
-    const int now = Utility::readPrefInt("BARB_SPACING", 100);
-    int found = -1;
-    for (int i = 0; i < density->count(); i++) {
-        if (density->itemData(i).toInt() == now) {
-            found = i;
-        }
-    }
-    if (found < 0) {   // a value from the settings page
-        density->addItem(QString{"%1% apart"}.arg(now), now);
-        found = density->count() - 1;
-    }
-    density->setCurrentIndex(found);
-    density->setToolTip("How close together the wind barbs are drawn: on the model charts, the SAR winds and the exports. Finer values are in the Settings (radar box)");
-    return density;
+    return ModelBar::barbDensityBox(parent, QString{}, nullptr);
 }
 
 namespace {

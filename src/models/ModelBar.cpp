@@ -6,6 +6,8 @@
 #include "gfs/GfsModels.h"
 #include "gfs/GfsRender.h"
 #include "models/PaletteEditor.h"
+#include "ui/UiStandards.h"
+#include <QComboBox>
 #include "settings/UIPreferences.h"
 #include "util/Utility.h"
 
@@ -74,6 +76,33 @@ std::map<string, std::vector<ProductPicker::Variant>> ModelBar::modelVariants(co
         }
     }
     return out;
+}
+
+QComboBox * ModelBar::barbDensityBox(QWidget * parent, const QString& prefix, const std::function<void()>& changed) {
+    auto * density = UiStandards::combo(parent);
+    for (const auto& [text, percent] : std::vector<std::pair<QString, int>>{{"Sparser", 150}, {"Normal", 100}, {"Denser", 75}, {"Densest", 55}, {"Packed", 40}}) {
+        density->addItem(prefix + text, percent);
+    }
+    const int now = Utility::readPrefInt("BARB_SPACING", 100);
+    int found = -1;
+    for (int i = 0; i < density->count(); i++) {
+        if (density->itemData(i).toInt() == now) {
+            found = i;
+        }
+    }
+    if (found < 0) {   // a value from the settings page
+        density->addItem(prefix + QString{"%1% apart"}.arg(now), now);
+        found = density->count() - 1;
+    }
+    density->setCurrentIndex(found);
+    density->setToolTip("How close together the wind barbs are drawn: on the model charts, the SAR winds and the exports. Finer values are in the Settings (radar box)");
+    if (changed) {
+        QObject::connect(density, &QComboBox::activated, [density, changed] (int) {
+            Utility::writePrefInt("BARB_SPACING", density->currentData().toInt());
+            changed();
+        });
+    }
+    return density;
 }
 
 std::vector<string> ModelBar::changeLabels(bool shortWords) {
