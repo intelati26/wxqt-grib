@@ -122,6 +122,9 @@ Product exceedProduct(const CumulativeEnsemble& ensemble, const std::string& id,
 Product precipitationRangeProduct(const CumulativeEnsemble& ensemble, const std::string& id, const std::string& label, int period, const std::string& name);
 // the range of the members' 2 m temperature: the median as the fill, the 10th and 90th percentile as numbers
 Product temperatureRangeProduct(const std::string& source, const std::vector<std::string>& members, const std::string& id, const std::string& label, const std::string& name);
+// the range of the members' new snow (their water equivalent of the start of the run to the hour, or of `period` hours, at `ratio` cm of snow to each mm of water) and of the 10 m wind gust (kt, at the hour)
+Product snowRangeProduct(const CumulativeEnsemble& ensemble, const std::string& id, const std::string& label, int period, const std::string& name, double ratio);
+Product gustRangeProduct(const std::string& source, const std::vector<std::string>& members, const std::string& id, const std::string& label, const std::string& name);
 Product cloudLayersProduct(const std::string& model);   // low, middle and high cloud in one map: each place colored by its dominant layer (LCDC, MCDC, HCDC)
 Product exceedPooledProduct(const std::string& id, const std::string& label, double inches, int period);
 

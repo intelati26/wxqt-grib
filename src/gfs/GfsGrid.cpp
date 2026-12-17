@@ -64,7 +64,7 @@ std::vector<IdxRecord> parseEcmwfIndex(const std::string& text, const std::strin
         {"gh", "HGT", ""}, {"t", "TMP", ""}, {"u", "UGRD", ""}, {"v", "VGRD", ""}, {"r", "RH", ""}, {"q", "SPFH", ""}, {"w", "VVEL", ""},
         {"2t", "TMP", "2 m above ground"}, {"2d", "DPT", "2 m above ground"}, {"10u", "UGRD", "10 m above ground"}, {"10v", "VGRD", "10 m above ground"},
         {"msl", "PRMSL", "mean sea level"}, {"10fg", "GUST", "surface"}, {"tcc", "TCDC", "entire atmosphere"}, {"lcc", "LCDC", "low cloud layer"}, {"mcc", "MCDC", "middle cloud layer"}, {"hcc", "HCDC", "high cloud layer"}, {"tcwv", "PWAT", "entire atmosphere (considered as a single layer)"},
-        {"mucape", "CAPE", "surface"}, {"tp", "APCP", "surface"}, {"tprate", "PRATE", "surface"}};
+        {"mucape", "CAPE", "surface"}, {"tp", "APCP", "surface"}, {"sf", "WEASD", "surface"}, {"tprate", "PRATE", "surface"}};
     std::vector<IdxRecord> records;
     std::istringstream in{text};
     std::string line;
@@ -126,7 +126,7 @@ std::vector<IdxRecord> parseEcmwfIndex(const std::string& text, const std::strin
             r.level = name->level;
         }
         const auto step = jsonValue(line, "step");
-        r.forecast = param == "tp" ? "0-" + step + " hour acc fcst" : step + " hour fcst";
+        r.forecast = (param == "tp" || param == "sf") ? "0-" + step + " hour acc fcst" : step + " hour fcst";
         records.push_back(std::move(r));
     }
     return records;

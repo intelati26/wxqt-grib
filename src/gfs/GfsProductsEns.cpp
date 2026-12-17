@@ -85,6 +85,9 @@ void ensProducts(std::vector<Product>& p, const EcmwfEnsemble& ensemble) {
         t2.color = QColor{30, 30, 30};
         spreadChart("spread_2m_temp", "2 m Temperature: ensemble mean and spread", "TMP", "2 m above ground", 1.0, 5.0, "Spread of the 2 m temperature among the 50 members (C)", t2);
     }
+    if (source == "IFS-ENS") {   // (the AIFS ensemble has no gust)
+        p.push_back(gustRangeProduct(source, names, "gust_range", "10m Wind Gust with 10th / 90th percentiles", name));
+    }
     p.push_back(temperatureRangeProduct(source, names, "pct50_2m_temp_range", "Median 2m Temperature with 10th / 90th percentiles", name));
     // the chance of an amount of precipitation (the helpers above): the ready-made charts have the usual amounts; "Build a chart" has the amount (and the period) of the user's choosing
     {
@@ -100,6 +103,9 @@ void ensProducts(std::vector<Product>& p, const EcmwfEnsemble& ensemble) {
         for (const int hours : {step * (6 / step), 24}) {
             p.push_back(precipitationRangeProduct(ifs, "ens_range_p" + std::to_string(hours), "Precipitation range (median, 10th / 90th percentile): " + std::to_string(hours) + " hours", hours, name));
         }
+        // new snow at 10:1 (the members' snowfall as water): the same range, from the start of the run and for 24 hours
+        p.push_back(snowRangeProduct(ifs, "ens_range_snow_total", "Snowfall range at 10:1 (median, 10th / 90th percentile): total", 0, name, 10.0));
+        p.push_back(snowRangeProduct(ifs, "ens_range_snow_p24", "Snowfall range at 10:1 (median, 10th / 90th percentile): 24 hours", 24, name, 10.0));
         auto& made = generators();
         made[prefix + "_total"] = [ifs, prefix] (const std::vector<double>& v) {   // inches
             const double inches = v.at(0);

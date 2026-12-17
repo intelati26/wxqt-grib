@@ -90,9 +90,24 @@ Product exceedPooledProduct(const std::string& id, const std::string& label, dou
 }
 
 // Only the pieces the range charts share: the members' amounts sorted at each point, the median shaded and the 10th and 90th percentile as numbers.
-Product precipitationRangeProduct(const CumulativeEnsemble& ensemble, const std::string& id, const std::string& label, int period, const std::string& name) {
-    auto x = exceedProduct(ensemble, id, label, 0.0, period);   // (the same members and hours: the needs)
-    x.derive = [ensemble, period] (Grids& g, const Context& context) {
+namespace {
+// the members' total (or period amount) of one accumulated field, times `factor`: the median shaded, the 10th and 90th percentile as numbers
+Product accumulatedRange(const CumulativeEnsemble& ensemble, const std::string& id, const std::string& label, int period, const char * variable, double factor) {
+    auto x = exceedProduct(ensemble, id, label, 0.0, period);   // (the same members, hours and run times: the needs)
+    x.needs = [ensemble, period, variable] (int hour) {
+        std::vector<GfsData::Need> out;
+        if (hour < 3 || (period > 0 && hour < period)) {
+            return out;
+        }
+        for (const auto& name : ensemble.members) {
+            out.push_back({hour, GfsData::Want{"q" + name, variable, "surface", ensemble.forecast(hour), "", name}});
+            if (period > 0 && hour - period > 0) {
+                out.push_back({hour - period, GfsData::Want{"r" + name, variable, "surface", ensemble.forecast(hour - period), "", name}});
+            }
+        }
+        return out;
+    };
+    x.derive = [ensemble, period, factor] (Grids& g, const Context& context) {
         const bool difference = period > 0 && context.hour - period > 0;
         if (difference) {   // the amount of the period: the total at the hour less the one at its start
             for (const auto& member : ensemble.members) {
@@ -121,20 +136,80 @@ Product precipitationRangeProduct(const CumulativeEnsemble& ensemble, const std:
         g["p10"] = std::move(p10);
         g["p50"] = std::move(p50);
         g["p90"] = std::move(p90);
+        if (factor != 1.0) {
+            for (const char * key : {"p10", "p50", "p90"}) {
+                for (auto& v : g[key].values) {
+                    v = static_cast<float>(v * factor);
+                }
+            }
+        }
     };
     x.fill = [] (const Grids& g) { return pick(g, "p50"); };
+    x.legendStep = 0;
+    x.pointValues = {{"p10", QColor{30, 80, 200}, "10th percentile"}, {"p90", QColor{200, 40, 30}, "90th percentile"}};
+    return x;
+}
+}  // namespace
+
+Product precipitationRangeProduct(const CumulativeEnsemble& ensemble, const std::string& id, const std::string& label, int period, const std::string&) {
+    auto x = accumulatedRange(ensemble, id, label, period, "APCP", 1.0);
     x.ramp = precipitation();
     x.palette = "precip";
     x.quantity = Quantity::Millimeters;
-    x.legendStep = 0;
     x.pointDecimals = 2;
     const std::string count = std::to_string(ensemble.members.size());
     x.fillTitleFor = [period, count] (int hour) {
         return std::string{"Median of the "} + count + " members: precipitation " + (period > 0 ? "in the " + std::to_string(std::min(period, hour)) + " hours ending at hour " + std::to_string(hour) : "since the start of the run") +
                ". Numbers: 10th percentile (blue), 90th percentile (red)";
     };
-    x.pointValues = {{"p10", QColor{30, 80, 200}, "10th percentile precipitation"}, {"p90", QColor{200, 40, 30}, "90th percentile precipitation"}};
-    (void) name;
+    return x;
+}
+
+Product snowRangeProduct(const CumulativeEnsemble& ensemble, const std::string& id, const std::string& label, int period, const std::string&, double ratio) {
+    auto x = accumulatedRange(ensemble, id, label, period, "WEASD", ratio);   // (mm of water times the ratio: cm of snow)
+    x.ramp = snowfall();
+    x.quantity = Quantity::Centimeters;
+    x.pointDecimals = 1;
+    const std::string count = std::to_string(ensemble.members.size());
+    const std::string at = std::to_string(static_cast<int>(ratio)) + ":1";
+    x.fillTitleFor = [period, count, at] (int hour) {
+        return std::string{"Median of the "} + count + " members: new snow at " + at + " " + (period > 0 ? "in the " + std::to_string(std::min(period, hour)) + " hours ending at hour " + std::to_string(hour) : "since the start of the run") +
+               ". Numbers: 10th percentile (blue), 90th percentile (red)";
+    };
+    return x;
+}
+
+Product gustRangeProduct(const std::string& source, const std::vector<std::string>& members, const std::string& id, const std::string& label, const std::string& name) {
+    Product x;
+    x.source = source;
+    x.id = id;
+    x.label = label;
+    x.needs = [source] (int hour) {
+        return hour < 3 ? std::vector<GfsData::Need>{} : GfsMembers::needs(source, "v", "GUST", "surface", hour, std::to_string(hour) + " hour fcst");
+    };
+    x.derive = [members] (Grids& g, const Context&) {
+        GfsGrid::Grid p10;
+        const auto list = GfsMembers::one(g, "v", members, &p10);
+        if (p10.values.empty()) {
+            throw std::runtime_error{"no member could be read"};
+        }
+        auto p50 = p10, p90 = p10;
+        GfsMembers::sorted(list, p50.values.size(), [&] (const std::vector<float>& values, size_t i) {
+            p10.values[i] = GfsMembers::percentile(values, 10) * 1.943844f;   // kt
+            p50.values[i] = GfsMembers::percentile(values, 50) * 1.943844f;
+            p90.values[i] = GfsMembers::percentile(values, 90) * 1.943844f;
+        });
+        GfsMembers::drop(g, {"v"}, members);
+        g["p10"] = std::move(p10);
+        g["p50"] = std::move(p50);
+        g["p90"] = std::move(p90);
+    };
+    x.fill = [] (const Grids& g) { return pick(g, "p50"); };
+    x.ramp = lowWind();
+    x.quantity = Quantity::Other;
+    x.fillTitle = "Median of the " + std::to_string(members.size()) + " " + name + " members: 10 m wind gust (kt). Numbers: 10th percentile (blue), 90th percentile (red)";
+    x.legendStep = 10;
+    x.pointValues = {{"p10", QColor{30, 80, 200}, "10th percentile gust (kt)"}, {"p90", QColor{200, 40, 30}, "90th percentile gust (kt)"}};
     return x;
 }
 
