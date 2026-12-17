@@ -423,7 +423,7 @@ std::vector<Folded> fold(const std::vector<std::string>& ids, const std::vector<
     std::vector<Folded> out;
     for (const auto& pattern : order) {
         const auto& members = groups[pattern];
-        if (members.size() < 3) {
+        if (members.size() < 2) {
             continue;
         }
         const auto first = viewOf(ids[members.front()]);

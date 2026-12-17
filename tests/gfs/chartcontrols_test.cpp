@@ -52,7 +52,7 @@ int main() {
                 }
                 std::printf("\n");
             }
-            CHECK(f.ids.size() >= 3 && !f.dimensions.empty() && !f.title.empty());
+            CHECK(f.ids.size() >= 2 && !f.dimensions.empty() && !f.title.empty());
             for (const auto& d : f.dimensions) {
                 CHECK(!d.name.empty() && d.values.size() == d.raw.size() && !d.values.empty());
             }
