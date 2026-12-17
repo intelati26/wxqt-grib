@@ -1887,6 +1887,17 @@ int main(int argc, char * argv[]) {
                                     picker->resize(picker->width(), 1400);
                                     QApplication::processEvents();
                                 }
+                                if (const auto chance = qEnvironmentVariable("WXQT_PICKER_CHANCE"); chance.contains(',')) {   // WXQT_PICKER_CHANCE=<Wind>,<4-hour>: the SPC chance dropdowns set as a click would
+                                    for (auto * box : picker->findChildren<QComboBox *>()) {
+                                        for (const auto& [text, at] : {std::pair{chance.section(',', 0, 0), 0}, std::pair{chance.section(',', 1, 1), 1}}) {
+                                            const int index = box->findText(text);
+                                            if (index >= 0 && box->findText(at == 0 ? "Thunderstorm" : "4-hour") >= 0) {
+                                                box->setCurrentIndex(index);
+                                                emit box->activated(index);
+                                            }
+                                        }
+                                    }
+                                }
                                 picker->grab().save(file);
                             }
                         }
