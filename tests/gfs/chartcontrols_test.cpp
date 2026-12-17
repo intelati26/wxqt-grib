@@ -96,6 +96,14 @@ int main() {
             }
         }
     }
+    {   // the picker greys a period the hour on view cannot show: a chart with a period has nothing to read before it
+        const auto * rain = GfsChart::product("pmm_precip_p06", "REFS");
+        CHECK(rain != nullptr);
+        if (rain) {
+            CHECK(GfsChart::needs(*rain, 3).empty());
+            CHECK(!GfsChart::needs(*rain, 12).empty());
+        }
+    }
     std::printf("%d models, %d charts, %d folds holding %d charts\n", models, charts, foldsTotal, folded);
     CHECK(foldsTotal > 20);
     std::printf(failures ? "FAILED %d\n" : "OK\n", failures);

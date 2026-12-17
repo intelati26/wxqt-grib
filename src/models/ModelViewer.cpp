@@ -2747,6 +2747,13 @@ void ModelViewer::showPicker() {
         picker->setNote(QString::number(hidden) + (hidden == 1 ? " chart is" : " charts are") + " not listed: the newest run of " + QString::fromStdString(model) + " has no data for " + (hidden == 1 ? "it." : "them."));
     }
     picker->onOverlays = [this] (const std::vector<string>& ids) { setOverlays(ids); };
+    if (GfsRender::drawsModel(model)) {   // a folded product's dropdowns grey what the hour on view cannot show
+        picker->available = [this, model] (const string& id) {
+            const auto * product = GfsChart::product(id, model);
+            return product == nullptr || !GfsChart::needs(*product, std::max(std::atoi(objectModel.getTime().c_str()), 0)).empty();
+        };
+        picker->refreshAvailability();
+    }
     picker->show();
 }
 

@@ -597,13 +597,20 @@ void ProductPicker::refreshControls() {
         if (auto * model = qobject_cast<QStandardItemModel *>(combos[d]->model())) {
             for (int v = 0; v < static_cast<int>(f.dimensions[d].values.size()); v++) {
                 if (auto * item = model->item(v)) {
-                    item->setEnabled(f.allowed(at, d, v));
+                    bool on = f.allowed(at, d, v);
+                    if (on && available) {   // (the chart this value makes, with the other dropdowns as they are, must be drawable at the hour on view)
+                        auto made = at;
+                        made[d] = v;
+                        const auto id = f.idAt(made);
+                        on = id.empty() || available(id);
+                    }
+                    item->setEnabled(on);
                 }
             }
         }
     }
     const auto id = f.idAt(at);
-    controlNote->setText(id.empty() ? QString{"No chart with this choice."} : QString::fromStdString(labelOf(id)));
+    controlNote->setText(id.empty() ? QString{"No chart with this choice."} : QString::fromStdString(labelOf(id)) + (available && !available(id) ? QString{"  (nothing to draw at the hour on view)"} : QString{}));
     updateStar();
 }
 

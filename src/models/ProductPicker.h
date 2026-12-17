@@ -41,7 +41,11 @@ public:
         std::string id;
         std::string label;
     };
+    void refreshAvailability() { refreshControls(); }   // (after `available` is set: the dropdowns already shown)
     void setVariants(const std::map<std::string, std::vector<Variant>>& byEntry, const std::string& currentId);
+    // whether a chart can be drawn at the hour on view (a 24 hour period at hour 6, a 3 hour one past hour 144 of the IFS cannot): the dropdowns of a folded product grey the values that
+    // would land on one that cannot, and say why. Unset: every chart can.
+    std::function<bool(const std::string&)> available;
     std::function<void(const std::string&)> onPick;
     std::function<void(const std::vector<std::string>&)> onOverlays;
     std::function<void(const std::vector<std::string>&)> onFavorites;
