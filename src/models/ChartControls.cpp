@@ -3,6 +3,7 @@
 // * See the COPYING file for the full license text.
 // *****************************************************************************
 
+#include <cstdio>
 #include "models/ChartControls.h"
 #include <algorithm>
 #include <cstdlib>
@@ -195,6 +196,18 @@ struct View {
 
 View viewOf(const std::string& id) {
     View v;
+    {   // "prob_snow_24h_12in": the hours and the amount (before the table: its rows for the first two read them as one)
+        int hours = 0, inches = 0;
+        char tail = 0;
+        if (std::sscanf(id.c_str(), "prob_snow_%dh_%din%c", &hours, &inches, &tail) == 2) {
+            v.group = "prob_snow_#h_#in";
+            v.values = std::to_string(hours) + " | " + std::to_string(inches);
+            v.family = "Chance";
+            v.names = {"Hours", "Amount"};
+            v.found = true;
+            return v;
+        }
+    }
     if (const auto * entry = ChartAlias::find(id)) {
         v.group = entry->group;
         v.values = entry->values;

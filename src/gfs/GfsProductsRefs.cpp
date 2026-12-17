@@ -442,8 +442,7 @@ void refsProducts(std::vector<Product>& p) {
     };
     for (const auto& q : {Prob{"prob_precip_1h_0.25in", "APCP", 1, "prob >6.35", "Probability of 0.25 in or more of rain in an hour"}, Prob{"prob_precip_1h_0.5in", "APCP", 1, "prob >12.7", "Probability of 0.5 in or more of rain in an hour"},
                           Prob{"prob_precip_1h_1in", "APCP", 1, "prob >25.4", "Probability of 1 in or more of rain in an hour"}, Prob{"prob_precip_3h_0.5in", "APCP", 3, "prob >12.7", "Probability of 0.5 in or more of rain in 3 hours"},
-                          Prob{"prob_precip_3h_1in", "APCP", 3, "prob >25.4", "Probability of 1 in or more of rain in 3 hours"}, Prob{"prob_precip_3h_2in", "APCP", 3, "prob >50.8", "Probability of 2 in or more of rain in 3 hours"},
-                          Prob{"prob_snow_3h_1in", "ASNOW", 3, "prob >0.025", "Probability of 1 in or more of snow in 3 hours"}, Prob{"prob_snow_3h_3in", "ASNOW", 3, "prob >0.076", "Probability of 3 in or more of snow in 3 hours"}}) {
+                          Prob{"prob_precip_3h_1in", "APCP", 3, "prob >25.4", "Probability of 1 in or more of rain in 3 hours"}, Prob{"prob_precip_3h_2in", "APCP", 3, "prob >50.8", "Probability of 2 in or more of rain in 3 hours"}}) {
         auto x = make(q.id, q.title);
         const auto variable = std::string{q.variable};
         const auto detail = std::string{q.detail};
@@ -455,6 +454,40 @@ void refsProducts(std::vector<Product>& p) {
         x.fillTitle = "Chance (%, within the neighborhood)";
         x.legendStep = 10;
         p.push_back(x);
+    }
+    // the chance of an amount of new snow in 1, 3, 6, 12 and 24 hours (the ensemble's own `prob` file: 1 in = 0.025 m, 3, 6, 12 and 18 in; the longer the period the more amounts: 1 and 3 in for the
+    // hour, up to 12 in for 6 hours, 18 in for 12 and 24 hours). The 24 hour window is written "1-2 day" where it starts and ends on a day
+    {
+        struct SnowAmount {
+            int inches;
+            const char * meters;
+        };
+        const SnowAmount amounts[] = {{1, "0.025"}, {3, "0.076"}, {6, "0.152"}, {12, "0.304"}, {18, "0.457"}};
+        const auto snowWindow = [] (int hour, int period) {
+            const int from = hour - period;
+            if (period == 24 && hour % 24 == 0) {
+                return std::to_string(from / 24) + "-" + std::to_string(hour / 24) + " day acc fcst";
+            }
+            return std::to_string(from) + "-" + std::to_string(hour) + " hour acc fcst";
+        };
+        for (const int period : {1, 3, 6, 12, 24}) {
+            const int most = period == 1 ? 2 : period == 3 ? 3 : period == 6 ? 4 : 5;   // how many of the amounts the file has for the period
+            for (int a = 0; a < most; a++) {
+                const auto& amount = amounts[a];
+                auto x = make(("prob_snow_" + std::to_string(period) + "h_" + std::to_string(amount.inches) + "in").c_str(),
+                              ("Chance of " + std::to_string(amount.inches) + " in or more of Snow in " + std::to_string(period) + (period == 1 ? " hour" : " hours")).c_str());
+                const auto detail = std::string{"prob >"} + amount.meters;
+                x.needs = [snowWindow, period, detail] (int hour) {
+                    return hour < period ? std::vector<GfsData::Need>{} : std::vector<GfsData::Need>{{hour, {"a", "ASNOW", "surface", snowWindow(hour, period), detail, "ens:prob"}}};
+                };
+                x.fill = [] (const Grids& g) { return GfsGrid::scaled(pick(g, "a"), 1.0); };
+                x.ramp = probability();
+                x.palette = "prob";
+                x.fillTitle = "Chance (% of the 5 members) of " + std::to_string(amount.inches) + " in or more of new snow in the last " + std::to_string(period) + (period == 1 ? " hour" : " hours");
+                x.legendStep = 20;
+                p.push_back(x);
+            }
+        }
     }
     // ---- REFS's other ready-made files (ensprod): "pmmn", the probability-matched mean (one field with the members' own sharp values, where a plain mean smears them) of the radar, the
     // rotation and the echo top; "lpmm", the localized probability-matched mean of the rain over 1, 3 and 6 hours; "ffri", the chance that the rain passes the flash flood guidance and the
