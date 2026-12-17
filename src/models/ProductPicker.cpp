@@ -168,7 +168,8 @@ ProductPicker::ProductPicker(QWidget * parent, const std::string& model, const s
         }
         int more = 0;   // the lines that are not of the table, two to a row under it
         int moreRow = static_cast<int>(rowNames.size()) + 3;
-        bool moreHeading = false, chancesHeading = false;
+        bool moreHeading = false;
+        std::vector<size_t> chanceBoxes;   // the SPC's chances: two dropdowns choose among them, the boxes stay out of sight
         for (const auto& extra : extras) {
             const auto cell = cellOf(extra.id);
             auto * box = new QCheckBox{cell.row >= 0 ? QString{} : QString::fromStdString(extra.label), group};
@@ -177,19 +178,15 @@ ProductPicker::ProductPicker(QWidget * parent, const std::string& model, const s
             box->setChecked(on);
             anyTicked = anyTicked || on;
             boxes.push_back(box);
+            if (extra.group == "SPC chances") {
+                box->hide();
+                chanceBoxes.push_back(boxes.size() - 1);
+                continue;
+            }
             if (cell.row >= 0) {
                 inner->addWidget(box, cell.row, cell.column, Qt::AlignCenter);
             } else {
-                const bool chances = extra.group == "SPC chances";   // their own heading, after the other lines
-                if (chances && !chancesHeading) {
-                    if (more % 2 == 1) {
-                        more++;
-                        moreRow++;
-                    }
-                    inner->addWidget(new QLabel{"<b>SPC chances</b> (lines in the SPC's colors, from 1 or 2 per cent)", group}, moreRow++, 0, 1, 10);
-                    chancesHeading = true;
-                    moreHeading = true;
-                } else if (!chances && !moreHeading) {
+                if (!moreHeading) {
                     inner->addWidget(new QLabel{"<b>Other lines</b>", group}, moreRow++, 0, 1, 10);
                     moreHeading = true;
                 }
@@ -210,6 +207,73 @@ ProductPicker::ProductPicker(QWidget * parent, const std::string& model, const s
                 }
                 this->ticked();
             });
+        }
+        if (!chanceBoxes.empty()) {   // the SPC's chances as lines: what (thunder, tornado, hail, wind, any severe) and for when; the pair picks one of the hidden boxes
+            if (more % 2 == 1) {
+                moreRow++;
+            }
+            inner->addWidget(new QLabel{"<b>SPC chance</b> (lines in the SPC's colors, from 1 or 2 per cent)", group}, moreRow++, 0, 1, 10);
+            auto * what = new QComboBox{group};
+            for (const char * name : {"None", "Thunderstorm", "Tornado", "Hail", "Wind", "Any severe"}) {
+                what->addItem(name);
+            }
+            auto * when = new QComboBox{group};
+            for (const char * name : {"4-hour", "Rest of the day", "1-hour", "Days 2-8 (GEFS)", "Days 2-8, significant (GEFS)"}) {
+                when->addItem(name);
+            }
+            auto * note = new QLabel{group};
+            UiStandards::muted(note);
+            auto * line = new QHBoxLayout;
+            line->addWidget(what);
+            line->addWidget(when);
+            line->addWidget(note, 1);
+            inner->addLayout(line, moreRow++, 0, 1, 10);
+            // (what, when) -> the chart: the SPC post-processing's own (REFSCT, GREFS) by the hours, the machine-learning ones (GEFS-MLP) by day
+            const auto idOf = [] (int field, int window) -> std::string {
+                if (field <= 0) {
+                    return {};
+                }
+                static const char * const names[] = {"", "thunder", "tor", "hail", "wind", "severe"};
+                const std::string name = names[field];
+                if (window == 3 || window == 4) {
+                    const std::string kind = window == 3 ? "std" : "sig";
+                    return field == 1 ? (window == 3 ? "post:SPCGEFS:thunder_24hr" : std::string{}) : "post:SPCGEFS:gefsmlp_" + name + "_" + kind;
+                }
+                if (field == 5) {
+                    return {};
+                }
+                if (field == 1) {
+                    return std::string{"post:SPCPOST:thunder_"} + (window == 0 ? "4hr" : window == 1 ? "full" : "1hr");
+                }
+                return window == 2 ? std::string{} : "post:SPCPOST:severe_" + name + (window == 0 ? "_4hr" : "_full");
+            };
+            std::string now;   // what is ticked now
+            for (const auto i : chanceBoxes) {
+                if (boxes[i]->isChecked()) {
+                    now = extras[i].id;
+                }
+            }
+            for (int f = 0; f < what->count() && !now.empty(); f++) {
+                for (int w = 0; w < when->count(); w++) {
+                    if (idOf(f, w) == now) {
+                        what->setCurrentIndex(f);
+                        when->setCurrentIndex(w);
+                    }
+                }
+            }
+            const auto apply = [this, what, when, note, chanceBoxes, idOf] {
+                const auto id = idOf(what->currentIndex(), when->currentIndex());
+                bool found = false;
+                for (const auto i : chanceBoxes) {
+                    const bool on = !id.empty() && this->extras[i].id == id;
+                    boxes[i]->setChecked(on);
+                    found = found || on;
+                }
+                note->setText(what->currentIndex() > 0 && !found ? "no chart for this choice" : QString{});
+                this->ticked();
+            };
+            QObject::connect(what, &QComboBox::activated, group, apply);
+            QObject::connect(when, &QComboBox::activated, group, apply);
         }
         column->addWidget(group);
         const auto show = [toggle, group] (bool open) {
