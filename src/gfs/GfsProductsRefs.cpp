@@ -456,6 +456,63 @@ void refsProducts(std::vector<Product>& p) {
         x.legendStep = 10;
         p.push_back(x);
     }
+    // ---- REFS's other ready-made files (ensprod): "pmmn", the probability-matched mean (one field with the members' own sharp values, where a plain mean smears them) of the radar, the
+    // rotation and the echo top; "lpmm", the localized probability-matched mean of the rain over 1, 3 and 6 hours; "ffri", the chance that the rain passes the flash flood guidance and the
+    // 1 to 100 year recurrence amounts (neighborhood chances)
+    {
+        const auto pm = [&] (const char * id, const char * label, const char * variable, const char * level, const Ramp& ramp, const char * title, int step, double factor) {
+            auto x = make(id, label);
+            x.needs = [variable, level] (int hour) { return std::vector<GfsData::Need>{{hour, {"a", variable, level, std::to_string(hour) + " hour fcst", "wt ens mean", "ens:pmmn"}}}; };
+            x.fill = [factor] (const Grids& g) { return GfsGrid::scaled(pick(g, "a"), factor); };
+            x.ramp = ramp;
+            x.fillTitle = title;
+            x.legendStep = step;
+            p.push_back(x);
+        };
+        pm("pmm_refc", "Probability-Matched Mean Composite Reflectivity", "REFC", "entire atmosphere (considered as a single layer)", reflectivity(), "Probability-matched mean composite reflectivity (dBZ)", 10, 1.0);
+        pm("pmm_maxref", "Probability-Matched Mean Hourly Maximum Reflectivity (1 km)", "MAXREF", "1000 m above ground", reflectivity(), "Probability-matched mean of the hourly maximum reflectivity at 1 km (dBZ)", 10, 1.0);
+        pm("pmm_uphl", "Probability-Matched Mean 2-5 km Updraft Helicity (last hour)", "MXUPHL", "5000-2000 m above ground", updraftHelicity(), "Probability-matched mean of the strongest 2-5 km updraft helicity of the last hour (m2/s2)", 0, 1.0);
+        pm("pmm_echo_top", "Probability-Matched Mean Echo Top", "RETOP", "entire atmosphere (considered as a single layer)", echoTopRamp(), "Probability-matched mean echo top (thousands of feet)", 10, 3.28084 / 1000.0);
+        for (const int period : {1, 3, 6}) {
+            auto x = make(("pmm_precip_p0" + std::to_string(period)).c_str(), ("Localized PM Mean Precipitation, " + std::to_string(period) + (period == 1 ? " hour" : " hours")).c_str());
+            x.needs = [window, period] (int hour) {
+                return hour < period ? std::vector<GfsData::Need>{} : std::vector<GfsData::Need>{{hour, {"a", "APCP", "surface", window(hour, period), "wt ens mean", "ens:lpmm"}}};
+            };
+            x.fill = [] (const Grids& g) { return pick(g, "a"); };
+            x.ramp = precipitation();
+            x.palette = "precip";
+            x.quantity = Quantity::Millimeters;
+            x.fillTitle = "Localized probability-matched mean precipitation, " + std::to_string(period) + (period == 1 ? " hour" : " hours");
+            x.legendStep = 0;
+            p.push_back(x);
+        }
+        for (const int period : {1, 3, 6}) {
+            auto x = make(("ffg_chance_p0" + std::to_string(period)).c_str(), ("Chance of Rain over the " + std::to_string(period) + "-hour Flash Flood Guidance").c_str());
+            const auto detail = std::string{"prob >"} + std::to_string(period);
+            x.needs = [window, period, detail] (int hour) {
+                return hour < period ? std::vector<GfsData::Need>{} : std::vector<GfsData::Need>{{hour, {"a", "PPFFG", "surface", window(hour, period), detail, "ens:ffri"}}};
+            };
+            x.fill = [] (const Grids& g) { return GfsGrid::scaled(pick(g, "a"), 1.0); };
+            x.ramp = probability();
+            x.palette = "prob";
+            x.fillTitle = "Chance (%, within the neighborhood) that the rain of the last " + std::to_string(period) + (period == 1 ? " hour" : " hours") + " passes the flash flood guidance";
+            x.legendStep = 10;
+            p.push_back(x);
+        }
+        for (const int years : {1, 2, 5, 10, 25, 50, 100}) {
+            auto x = make(("ffri_6h_" + std::to_string(years) + "yr").c_str(), ("Chance of 6-hour Rain over the " + std::to_string(years) + "-year Recurrence Amount").c_str());
+            const auto detail = "prob >" + std::to_string(years);
+            x.needs = [window, detail] (int hour) {
+                return hour < 6 ? std::vector<GfsData::Need>{} : std::vector<GfsData::Need>{{hour, {"a", "APCP", "surface", window(hour, 6), detail, "ens:ffri"}}};
+            };
+            x.fill = [] (const Grids& g) { return GfsGrid::scaled(pick(g, "a"), 1.0); };
+            x.ramp = probability();
+            x.palette = "prob";
+            x.fillTitle = "Chance (%, within the neighborhood) that the 6-hour rain passes the " + std::to_string(years) + "-year recurrence amount (a 1 in " + std::to_string(years) + " chance in any year)";
+            x.legendStep = 10;
+            p.push_back(x);
+        }
+    }
     // ---- the maps SREF had (REFS replaces it): the ensemble mean, spread and probability files of REFS itself (kind "mean", "sprd", "prob", "eas": the 5 members, on the 3 km grid) and,
     // where those hold no such field, the mean of the members' own fields. Five members: the chances come in steps of 20 per cent (the neighborhood ones, "eas", are smoother).
     const auto ens = [] (const std::string& key, const char * variable, const char * level, const std::string& forecast, const char * kind, const char * detail) {
