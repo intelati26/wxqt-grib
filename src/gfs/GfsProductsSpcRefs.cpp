@@ -90,8 +90,13 @@ void spcRefsProducts(std::vector<Product>& p) {
         }
     };
     for (const auto& source : UtilitySpcRefs::allProducts()) {   // every field of the store, as the SPC REFS screen had them
-        if (source.id.size() == 9 && (source.id[0] == 'u' || source.id[0] == 'v') && source.id.compare(4, 5, "_mean") == 0 && std::isdigit(static_cast<unsigned char>(source.id[1]))) {
-            continue;   // the upper air wind components (u500_mean ...): the charts below show the speed, with the barbs and the height; the components are not charts
+        {   // the wind components (u500_mean, v10m_mean, ushr06_mean ...) are the backend's: the charts below show the speed with the barbs; the components are not charts
+            const auto& id = source.id;
+            const bool component = id.size() > 5 && (id[0] == 'u' || id[0] == 'v') && id.compare(id.size() - 5, 5, "_mean") == 0 &&
+                                   (std::isdigit(static_cast<unsigned char>(id[1])) || id.compare(1, 3, "shr") == 0);
+            if (component) {
+                continue;
+            }
         }
         Product x;
         x.source = "SPCREFS";
@@ -160,14 +165,17 @@ void spcRefsProducts(std::vector<Product>& p) {
         p.push_back(x);
     }
     // the wind of the ensemble mean at 500, 700 and 850 mb: the speed as the fill (knots), the barbs and the height lines over it (the store has the components in knots and the height in meters)
-    for (const auto& [level, interval] : {std::pair{"500", 6.0}, {"700", 3.0}, {"850", 3.0}}) {
+    for (const auto& [level, interval] : {std::pair{"500", 6.0}, {"700", 3.0}, {"850", 3.0}, {"10m", 0.0}}) {   // (the 10 m wind has no height lines)
         Product x;
         x.source = "SPCREFS";
-        x.id = std::string{level} + "_wnd_ht";
-        x.label = std::string{level} + "mb Wind Speed, Barbs and Height (ensemble mean)";
+        const bool surface = std::string{level} == "10m";
+        x.id = surface ? "10m_wnd" : std::string{level} + "_wnd_ht";
+        x.label = surface ? "10m Wind Speed and Barbs (ensemble mean)" : std::string{level} + "mb Wind Speed, Barbs and Height (ensemble mean)";
         x.pickerGroup = "SPC REFS: Surface and upper air";
-        x.wants = {GfsData::Want{"u", std::string{"u"} + level + "_mean", "", "", "", ""}, GfsData::Want{"v", std::string{"v"} + level + "_mean", "", "", "", ""},
-                   GfsData::Want{"z", std::string{"z"} + level + "_mean", "", "", "", ""}};
+        x.wants = {GfsData::Want{"u", std::string{"u"} + level + "_mean", "", "", "", ""}, GfsData::Want{"v", std::string{"v"} + level + "_mean", "", "", "", ""}};
+        if (!surface) {
+            x.wants.push_back(GfsData::Want{"z", std::string{"z"} + level + "_mean", "", "", "", ""});
+        }
         x.derive = [] (Grids& g, const Context&) {
             auto speed = g.at("u");
             const auto& v = g.at("v");
@@ -182,10 +190,12 @@ void spcRefsProducts(std::vector<Product>& p) {
             }
         };
         x.fill = [] (const Grids& g) { return pick(g, "s"); };
-        x.ramp = std::string{level} == "500" ? windSpeed() : lowWind();
-        x.fillTitle = std::string{level} + " mb wind speed (kt)";
+        x.ramp = std::string{level} == "500" ? windSpeed() : lowWind();   // (the near-surface and 700 / 850 mb scale below the jet's)
+        x.fillTitle = surface ? "10 m wind speed (kt)" : std::string{level} + " mb wind speed (kt)";
         x.legendStep = 20;
-        x.contours = {heights(interval)};
+        if (!surface) {
+            x.contours = {heights(interval)};
+        }
         x.barbU = "u";
         x.barbV = "v";
         p.push_back(x);
