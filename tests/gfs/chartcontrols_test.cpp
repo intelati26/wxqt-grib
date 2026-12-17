@@ -46,6 +46,10 @@ int main() {
                         std::printf(" %s", v.c_str());
                     }
                 }
+                std::printf(" || ");
+                for (const auto& id : f.ids) {
+                    std::printf("%s ", id.c_str());
+                }
                 std::printf("\n");
             }
             CHECK(f.ids.size() >= 3 && !f.dimensions.empty() && !f.title.empty());
