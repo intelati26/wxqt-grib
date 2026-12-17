@@ -48,6 +48,9 @@ namespace {
         if (name == "Level") {
             return raw + " mb";
         }
+        if (name == "Years") {
+            return std::to_string(std::atoi(raw.c_str())) + " yr";
+        }
         if (name == "Amount") {   // "0.10", "12.0", "0.5": as a number, without the trailing zeros
             std::string text = std::to_string(std::atof(raw.c_str()));
             text.erase(text.find_last_not_of('0') + 1);
@@ -126,7 +129,7 @@ Naming nameDimensions(const std::string& pattern, const std::string& family) {
             name = "Amount";
         } else if (endsWith(before, "_p") && after.empty() && family.find("percentile") != std::string::npos) {
             name = "Percentile";
-        } else if (before == "precip_p" || (endsWith(before, "p") && after.empty() && family.find("period") != std::string::npos)) {
+        } else if (endsWith(before, "precip_p") || (endsWith(before, "p") && after.empty() && family.find("period") != std::string::npos)) {
             name = "Hours";
         } else if (i == 0 && before.empty() && !after.empty() && after[0] == '_') {
             name = "Level";
@@ -178,15 +181,60 @@ std::vector<int> Folded::nearest(const std::vector<int>& at, size_t changed, int
     return best;
 }
 
+// What the folding reads of a chart: the alias table's entry, or (for a chart the table has no row for: it is generated from a dump of the charts) a rule for the families that came later,
+// each with its numbers in the id. `names` says what the numbers are when the id's shape does.
+struct View {
+    std::string group;
+    std::string values;
+    std::string family;
+    std::string level;
+    std::vector<std::string> names;
+    bool single{false};
+    bool found{false};
+};
+
+View viewOf(const std::string& id) {
+    View v;
+    if (const auto * entry = ChartAlias::find(id)) {
+        v.group = entry->group;
+        v.values = entry->values;
+        v.family = entry->family;
+        v.level = entry->level;
+        v.single = entry->single;
+        v.found = true;
+        return v;
+    }
+    static const struct {
+        const char * prefix;
+        const char * suffix;
+        const char * dimension;
+    } rules[] = {{"pmm_precip_p0", "", "Hours"}, {"ffg_chance_p0", "", "Hours"}, {"ffri_6h_", "yr", "Years"}};
+    for (const auto& rule : rules) {
+        const std::string prefix = rule.prefix, suffix = rule.suffix;
+        if (id.size() > prefix.size() + suffix.size() && id.compare(0, prefix.size(), prefix) == 0 && id.compare(id.size() - suffix.size(), suffix.size(), suffix) == 0) {
+            const auto number = id.substr(prefix.size(), id.size() - prefix.size() - suffix.size());
+            if (!number.empty() && number.find_first_not_of("0123456789") == std::string::npos) {
+                v.group = prefix + "#" + suffix;
+                v.values = number;
+                v.family = "Value";
+                v.names = {rule.dimension};
+                v.found = true;
+                return v;
+            }
+        }
+    }
+    return v;
+}
+
 std::vector<Folded> fold(const std::vector<std::string>& ids, const std::vector<std::string>& labels) {
     std::map<std::string, std::vector<size_t>> groups;   // pattern -> the positions of its charts in `ids`
     std::vector<std::string> order;
     for (size_t i = 0; i < ids.size(); i++) {
-        const auto * entry = ChartAlias::find(ids[i]);
-        if (!entry || std::string{entry->group}.find('#') == std::string::npos || entry->single) {
+        const auto entry = viewOf(ids[i]);
+        if (!entry.found || entry.group.find('#') == std::string::npos || entry.single) {
             continue;
         }
-        const std::string group = entry->group;
+        const std::string group = entry.group;
         if (!groups.count(group)) {
             order.push_back(group);
         }
@@ -198,12 +246,17 @@ std::vector<Folded> fold(const std::vector<std::string>& ids, const std::vector<
         if (members.size() < 3) {
             continue;
         }
-        const auto * first = ChartAlias::find(ids[members.front()]);
-        const auto naming = nameDimensions(pattern, first->family);
+        const auto first = viewOf(ids[members.front()]);
+        Naming naming;
+        if (first.names.empty()) {
+            naming = nameDimensions(pattern, first.family);
+        } else {
+            naming.names = first.names;
+        }
         if (naming.names.empty() || std::any_of(naming.names.begin(), naming.names.end(), [] (const std::string& s) { return s.empty(); })) {
             continue;
         }
-        if (naming.names.front() == "Level" && !endsWith(first->level, "mb") && !std::string{first->level}.empty()) {   // a level in meters or on a surface is not a pressure level
+        if (naming.names.front() == "Level" && !endsWith(first.level, "mb") && !first.level.empty()) {   // a level in meters or on a surface is not a pressure level
             continue;
         }
         // each chart's numbers, with the merged ones (an amount's whole and hundredths) put together
@@ -214,8 +267,8 @@ std::vector<Folded> fold(const std::vector<std::string>& ids, const std::vector<
         std::vector<Chart> charts;
         bool ok = true;
         for (const auto m : members) {
-            const auto * entry = ChartAlias::find(ids[m]);
-            const auto numbers = split(entry->values, " | ");
+            const auto entry = viewOf(ids[m]);
+            const auto numbers = split(entry.values, " | ");
             if (numbers.size() != naming.names.size()) {
                 ok = false;
                 break;
@@ -274,7 +327,7 @@ std::vector<Folded> fold(const std::vector<std::string>& ids, const std::vector<
         }
         folded.title = commonLabel(memberLabels);
         if (folded.title.empty()) {
-            folded.title = first->family;
+            folded.title = first.family;
         }
         out.push_back(std::move(folded));
     }

@@ -1,5 +1,6 @@
 // Tests of the chart picker's controls (ChartControls): for every model, the charts that differ only by a number fold into products, each chart of a fold has its own choice and the
 // choice gives the chart back, no combination offered is made up, a combination with no chart is empty, "nearest" reaches a real chart, and the numbers are named.
+#include <cstdlib>
 #include <QSettings>
 #include "util/MyApplication.h"
 #include <cstdio>
@@ -37,6 +38,16 @@ int main() {
         std::set<std::string> seen;
         for (const auto& f : folds) {
             foldsTotal++;
+            if (const char * only = std::getenv("FOLDS"); only && (std::string{only} == "*" || std::string{only} == model)) {   // FOLDS=<model>|*: what the picker folds, for looking
+                std::printf("%s | %s (%zu)", model.c_str(), f.title.c_str(), f.ids.size());
+                for (const auto& d : f.dimensions) {
+                    std::printf(" | %s:", d.name.c_str());
+                    for (const auto& v : d.values) {
+                        std::printf(" %s", v.c_str());
+                    }
+                }
+                std::printf("\n");
+            }
             CHECK(f.ids.size() >= 3 && !f.dimensions.empty() && !f.title.empty());
             for (const auto& d : f.dimensions) {
                 CHECK(!d.name.empty() && d.values.size() == d.raw.size() && !d.values.empty());
