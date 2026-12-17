@@ -104,6 +104,16 @@ int main() {
             CHECK(!GfsChart::needs(*rain, 12).empty());
         }
     }
+    {   // the SPC's chances are offered as lines on the global models' charts (not on the SPC's own)
+        int post = 0;
+        for (const auto& choice : GfsChart::overlayChoices("GFS")) {
+            post += choice.id.compare(0, 5, "post:") == 0 && choice.group == "SPC chances" ? 1 : 0;
+        }
+        CHECK(post >= 15);
+        for (const auto& choice : GfsChart::overlayChoices("SPCPOST")) {
+            CHECK(choice.id.compare(0, 5, "post:") != 0);
+        }
+    }
     std::printf("%d models, %d charts, %d folds holding %d charts\n", models, charts, foldsTotal, folded);
     CHECK(foldsTotal > 20);
     std::printf(failures ? "FAILED %d\n" : "OK\n", failures);

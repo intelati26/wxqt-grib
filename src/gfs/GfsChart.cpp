@@ -1533,6 +1533,13 @@ std::vector<OverlayChoice> overlayChoices(const std::string& source) {
             out.push_back({o.id, o.label, o.group});
         }
     }
+    if (!out.empty() && source.compare(0, 3, "SPC") != 0) {   // the SPC's post-processed chances (thunder, tornado, hail, wind, the machine-learning ones) as lines in their own colors: "post:<model>:<chart id>"
+        for (const auto& p : products()) {
+            if ((p.source == "SPCPOST" || p.source == "SPCGEFS") && p.fill && !p.linesOnly) {
+                out.push_back({"post:" + p.source + ":" + p.id, p.label + " (lines)", "SPC chances"});
+            }
+        }
+    }
     return out;
 }
 

@@ -1862,6 +1862,14 @@ QByteArray GfsRender::png(Session& session, const std::string& model, const std:
     if (!variant.crossModel.empty() && !variant.crossChart.empty() && variant.kind == Variant::Kind::None && !isHafs(model)) {   // another model's fill over this one's (a time it lacks is said in the title)
         addCrossFill(session, composed, grids, run, hour, model, variant.crossModel, variant.crossChart);
     }
+    for (const auto& id : overlays) {   // "post:<model>:<chart id>": one of the SPC's chances as lines (the picker's "SPC chances")
+        if (id.compare(0, 5, "post:") == 0 && variant.kind == Variant::Kind::None && !isHafs(model)) {
+            const auto colon = id.find(':', 5);
+            if (colon != std::string::npos) {
+                addCrossFill(session, composed, grids, run, hour, model, id.substr(5, colon - 5), id.substr(colon + 1) + "@lines");
+            }
+        }
+    }
     stage("overlays read");
     const auto prefs = OptionPrefs::read();
     GfsChart::Probe bareProbe;   // (a bare chart needs the place of its map to cut it out)
