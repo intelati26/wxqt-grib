@@ -269,6 +269,7 @@ ProductPicker::ProductPicker(QWidget * parent, const std::string& model, const s
     QObject::connect(tree, &QTreeWidget::currentItemChanged, [this] (QTreeWidgetItem *, QTreeWidgetItem *) { itemChanged(); updateStar(); });
     QObject::connect(choose, &QPushButton::clicked, [this] { pickCurrent(); });
     QObject::connect(star, &QPushButton::clicked, [this] { toggleFavorite(); });
+    itemChanged();   // (the chart the screen is on may be a folded one: its dropdowns show from the start)
     search->setFocus();
 }
 
