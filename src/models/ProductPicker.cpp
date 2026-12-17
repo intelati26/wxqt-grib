@@ -168,7 +168,7 @@ ProductPicker::ProductPicker(QWidget * parent, const std::string& model, const s
         }
         int more = 0;   // the lines that are not of the table, two to a row under it
         int moreRow = static_cast<int>(rowNames.size()) + 3;
-        bool moreHeading = false;
+        bool moreHeading = false, chancesHeading = false;
         for (const auto& extra : extras) {
             const auto cell = cellOf(extra.id);
             auto * box = new QCheckBox{cell.row >= 0 ? QString{} : QString::fromStdString(extra.label), group};
@@ -180,7 +180,16 @@ ProductPicker::ProductPicker(QWidget * parent, const std::string& model, const s
             if (cell.row >= 0) {
                 inner->addWidget(box, cell.row, cell.column, Qt::AlignCenter);
             } else {
-                if (!moreHeading) {
+                const bool chances = extra.group == "SPC chances";   // their own heading, after the other lines
+                if (chances && !chancesHeading) {
+                    if (more % 2 == 1) {
+                        more++;
+                        moreRow++;
+                    }
+                    inner->addWidget(new QLabel{"<b>SPC chances</b> (lines in the SPC's colors, from 1 or 2 per cent)", group}, moreRow++, 0, 1, 10);
+                    chancesHeading = true;
+                    moreHeading = true;
+                } else if (!chances && !moreHeading) {
                     inner->addWidget(new QLabel{"<b>Other lines</b>", group}, moreRow++, 0, 1, 10);
                     moreHeading = true;
                 }

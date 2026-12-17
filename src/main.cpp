@@ -1878,6 +1878,15 @@ int main(int argc, char * argv[]) {
                     QTimer::singleShot(qEnvironmentVariableIntValue("WXQT_PICKER_MS") > 0 ? qEnvironmentVariableIntValue("WXQT_PICKER_MS") : 3000, viewer, [viewer, file] {   // (WXQT_PICKER_MS: another moment)
                         for (auto * picker : viewer->findChildren<QDialog *>()) {
                             if (qEnvironmentVariable("WXQT_PICKER_TITLE").isEmpty() || picker->windowTitle().contains(qEnvironmentVariable("WXQT_PICKER_TITLE"))) {
+                                if (qEnvironmentVariableIsSet("WXQT_PICKER_EXTRAS")) {   // WXQT_PICKER_EXTRAS=1: the "Add fields to the chart" section opened (taller picture)
+                                    for (auto * button : picker->findChildren<QPushButton *>()) {
+                                        if (button->text().contains("Add fields to the chart") && button->text().startsWith(QString::fromUtf8("\u25B8"))) {
+                                            button->click();
+                                        }
+                                    }
+                                    picker->resize(picker->width(), 1400);
+                                    QApplication::processEvents();
+                                }
                                 picker->grab().save(file);
                             }
                         }
