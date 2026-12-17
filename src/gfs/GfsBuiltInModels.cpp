@@ -179,6 +179,7 @@ sectors = conus
 hours = 1-36/1, 39-192/3, 198-264/6
 hourly_runs = true
 on_missing = main_run
+list = true
 )MODEL"},
         {"GEFS", R"MODEL(
 # the GEFS: the mean ("avg"), spread ("spr") and members (c00, p01 ... p30) are files of their own, in three sets: the 0.5 degree "a" set, the 0.25 degree surface set "s" (gusts, dew point, visibility,
