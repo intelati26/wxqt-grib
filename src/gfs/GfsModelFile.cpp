@@ -572,6 +572,10 @@ GfsModelFile::Parsed GfsModelFile::parse(const std::string& original, const std:
                 def.alternateNote = value.substr(bar + 1);
                 def.alternateNote.erase(0, def.alternateNote.find_first_not_of(' '));
             }
+        } else if (key == "variant_of") {
+            def.variantOf = value;
+        } else if (key == "variant_label") {
+            def.variantLabel = value;
         } else if (key == "source_label") {
             sourceLabel = value;
         } else if (key == "why") {

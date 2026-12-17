@@ -35,6 +35,13 @@ public:
     };
     ProductPicker(QWidget * parent, const std::string& model, const std::vector<Entry>& entries, const std::string& current, const std::vector<std::string>& favorites,
                   const std::vector<GfsChart::OverlayChoice>& extras, const std::vector<std::string>& ticked);
+    // an entry that is one thing at several settings (a model at several resolutions): its variants, the first the entry's own; the dropdown under the list chooses, onPick gets the variant's id.
+    // `current` (the id the screen has) says which one the dropdown starts on
+    struct Variant {
+        std::string id;
+        std::string label;
+    };
+    void setVariants(const std::map<std::string, std::vector<Variant>>& byEntry, const std::string& currentId);
     std::function<void(const std::string&)> onPick;
     std::function<void(const std::vector<std::string>&)> onOverlays;
     std::function<void(const std::vector<std::string>&)> onFavorites;
@@ -58,6 +65,7 @@ private:
     // the charts that differ only by a number as one product with a dropdown for each number (ChartControls): the panel under the list
     void itemChanged();
     void showControls(int fold);
+    void showVariants(const std::string& entry);
     void controlChanged(size_t dimension);
     void refreshControls();
     std::string labelOf(const std::string& id) const;
@@ -80,6 +88,8 @@ private:
     QLabel * controlNote{};
     std::vector<QComboBox *> combos;
     bool settingControls{false};
+    std::map<std::string, std::vector<Variant>> variants;   // the entries that have a dropdown of variants
+    std::map<std::string, int> variantAt;                    // each one's choice, kept while the picker is open
 };
 
 #endif  // PRODUCTPICKER_H

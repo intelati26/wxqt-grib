@@ -49,6 +49,7 @@ namespace GfsModels {
         std::string legacyLabel, legacyBefore;         // the credit under a chart of a run before legacyBefore (yyyyMMddHH), when the model's files changed (the IFS: 0.25 degree before its 0.1 degree set)
         std::string group;                             // where the model screen's picker puts it ("": by its id, or Other)
         std::string alternate;                         // `alternate = ID | what it is`: another model to use meanwhile (the same system from another server, or a comparable model); a chart says so when this one has no run (nothing is mapped or swapped)
+        std::string variantOf, variantLabel;           // `variant_of = GFS`: this model is the same model at another resolution, one entry of the model list (a dropdown under it); `variant_label = 0.5 degree` is how the dropdown says it (the base model has a label too)
         std::string alternateNote;                     // the words after the "|": what the alternate is
         std::string why;                               // why the model matters, in a few sentences (the Help screen)
         struct Link {

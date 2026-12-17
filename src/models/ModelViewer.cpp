@@ -2689,8 +2689,9 @@ void ModelViewer::showModelPicker() {
         }
         std::fflush(stdout);
     }
-    modelPicker = new ProductPicker{this, "NCEP", entries, objectModel.model, {}, {}, {}};
+    modelPicker = new ProductPicker{this, "NCEP", entries, ModelBar::entryOf(objectModel.model, objectModel.models), {}, {}, {}};
     modelPicker->setWording("models", "Show this model");
+    modelPicker->setVariants(ModelBar::modelVariants(objectModel.models), objectModel.model);
     modelPicker->resize(480, 560);
     modelPicker->onPick = [this] (const string& id) {
         const auto items = comboboxModel.getItems();

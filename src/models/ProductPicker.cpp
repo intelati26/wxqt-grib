@@ -4,6 +4,7 @@
 // *****************************************************************************
 
 #include "models/ProductPicker.h"
+#include "gfs/GfsModels.h"
 #include <QRegularExpression>
 #include "models/PrecipitationPicker.h"
 #include "hurricane/HafsIntensity.h"
@@ -438,7 +439,13 @@ std::string ProductPicker::selectedId() const {
     if (fold.isValid() && fold.toInt() >= 0 && fold.toInt() < static_cast<int>(folds.size())) {   // a folded product: the chart its dropdowns make
         return folds[fold.toInt()].idAt(foldAt[fold.toInt()]);
     }
-    return item->data(0, idRole).toString().toStdString();
+    const auto entry = item->data(0, idRole).toString().toStdString();
+    const auto found = variants.find(entry);
+    if (found != variants.end()) {   // an entry with variants: the one the dropdown says
+        const auto at = variantAt.count(entry) ? variantAt.at(entry) : 0;
+        return found->second.at(static_cast<size_t>(std::clamp<int>(at, 0, static_cast<int>(found->second.size()) - 1))).id;
+    }
+    return entry;
 }
 
 std::string ProductPicker::labelOf(const std::string& id) const {
@@ -452,10 +459,65 @@ void ProductPicker::itemChanged() {
     const auto fold = item && item->parent() ? item->data(0, foldRole) : QVariant{};
     if (fold.isValid() && fold.toInt() >= 0 && fold.toInt() < static_cast<int>(folds.size())) {
         showControls(fold.toInt());
+    } else if (item && item->parent() && variants.count(item->data(0, idRole).toString().toStdString())) {
+        showVariants(item->data(0, idRole).toString().toStdString());
     } else {
         shownFold = -1;
         controls->hide();
     }
+}
+
+void ProductPicker::setVariants(const std::map<std::string, std::vector<Variant>>& byEntry, const std::string& currentId) {
+    variants = byEntry;
+    for (const auto& [entry, list] : variants) {
+        variantAt[entry] = 0;
+        for (size_t i = 0; i < list.size(); i++) {
+            if (list[i].id == currentId) {
+                variantAt[entry] = static_cast<int>(i);
+            }
+        }
+    }
+    itemChanged();   // (the list may already be on the entry that has them)
+    updateStar();
+}
+
+// an entry with variants: one dropdown, the way the model says it ("Detail": the resolutions)
+void ProductPicker::showVariants(const std::string& entry) {
+    shownFold = -1;
+    while (QLayoutItem * old = controlRow->takeAt(0)) {
+        delete old->widget();
+        delete old;
+    }
+    combos.clear();
+    const auto& list = variants.at(entry);
+    settingControls = true;
+    auto * box = new QVBoxLayout;
+    auto * caption = new QLabel{"Resolution", controls};
+    UiStandards::muted(caption);
+    box->addWidget(caption);
+    auto * combo = new QComboBox{controls};
+    for (const auto& v : list) {
+        combo->addItem(QString::fromStdString(v.label));
+    }
+    combo->setCurrentIndex(variantAt[entry]);
+    QObject::connect(combo, QOverload<int>::of(&QComboBox::activated), [this, entry] (int index) {
+        if (!settingControls) {
+            variantAt[entry] = index;
+            const auto * chosen = GfsModels::find(selectedId());
+            controlNote->setText(chosen ? QString::fromStdString(chosen->label) : QString{});
+            updateStar();
+        }
+    });
+    box->addWidget(combo);
+    combos.push_back(combo);
+    auto * holder = new QWidget{controls};
+    holder->setLayout(box);
+    controlRow->addWidget(holder);
+    controlRow->addStretch();
+    settingControls = false;
+    const auto * def = GfsModels::find(list.at(static_cast<size_t>(variantAt[entry])).id);
+    controlNote->setText(def ? QString::fromStdString(def->label) : QString{});
+    controls->show();
 }
 
 void ProductPicker::showControls(int fold) {

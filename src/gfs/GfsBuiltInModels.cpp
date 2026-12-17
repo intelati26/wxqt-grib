@@ -83,6 +83,7 @@ clone_skip = anom, precip, thick, 850_vort_ht, 500_vort_ht, pv_ht, dt_
         {"GFS", R"MODEL(
 # the GFS: the charts everything else is made from; NOMADS can cut a box of the fields out of a file, which is what a regional chart fetches
 id = GFS
+variant_label = 0.25 degree
 alternate = IFS | ECMWF's global model, from ECMWF's server (a different model, not the same forecast)
 label = NOAA/NCEP GFS 0.25 degree
 kind = grib
@@ -98,6 +99,8 @@ overlays = true
         {"GFS1", R"MODEL(
 # the GFS at 1 degree, for quick looks: the same run and the same charts as the 0.25 degree GFS from files a tenth of the size (about 40 MB an hour, 3 hourly to 384; checked 2026-12-12)
 id = GFS1
+variant_of = GFS
+variant_label = 1 degree (quick look)
 alternate = GFS | the same model at 0.25 degree (larger files, finer maps)
 label = NOAA/NCEP GFS 1 degree (quick look)
 source_label = NOAA/NCEP GFS 1 degree
@@ -117,6 +120,8 @@ clone_skip = anom, precip_p01
         {"GFS05", R"MODEL(
 # the GFS at 1 degree, for quick looks: the same run and the same charts as the 0.25 degree GFS from files a tenth of the size (about 40 MB an hour, 3 hourly to 384; checked 2026-12-12)
 id = GFS05
+variant_of = GFS
+variant_label = 0.5 degree
 alternate = GFS | the same model at 0.25 degree (larger files, finer maps); GFS1 is the 1 degree one
 label = NOAA/NCEP GFS 0.5 degree
 source_label = NOAA/NCEP GFS 0.5 degree
@@ -516,6 +521,7 @@ clone_specific_humidity = true
 # pressure levels (350 MB) and the surface fields (80-100 MB), each with its index (so only the records of a chart are read), posted about 2 hours after the 0.25 degree files (until they are there a new run is read from the 0.25 degree file, `lag_hours` is for that). The 00Z and 12Z
 # runs go to 360 hours, the 06Z and 18Z to 144. The runs before it are read from the 0.25 degree file.
 id = IFS
+variant_label = 0.1 degree
 alternate = GFS | NOAA's global model, from NOAA's AWS bucket (a different model)
 label = ECMWF IFS 0.1 degree (open data, CC BY 4.0)
 legacy_label = ECMWF IFS 0.25 degree (open data, CC BY 4.0)
@@ -548,6 +554,8 @@ clone_skip = precip_p01
 )MODEL"},
         {"IFS25", R"MODEL(
 id = IFS25
+variant_of = IFS
+variant_label = 0.25 degree (posted about 2 hours earlier)
 alternate = IFS | the same forecast at 0.1 degree (larger files, finer maps, posted about 2 hours later)
 label = ECMWF IFS 0.25 degree (open data, CC BY 4.0; posted about 2 hours before the 0.1 degree set)
 run_note = 0.25 degree

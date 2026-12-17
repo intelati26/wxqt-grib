@@ -1319,9 +1319,10 @@ QWidget * ModelChartLayer::controls(QWidget * parent, const std::function<void()
             }
         }
         auto entries = ModelBar::modelEntries(ids);
-        auto * picker = new ProductPicker{widget->window(), "NCEP", entries, model, {}, {}, {}};
+        auto * picker = new ProductPicker{widget->window(), "NCEP", entries, ModelBar::entryOf(model, ids), {}, {}, {}};
         picker->setAttribute(Qt::WA_DeleteOnClose);
         picker->setWording("models", "Show this model");
+        picker->setVariants(ModelBar::modelVariants(ids), model);
         picker->resize(320, 520);
         picker->onPick = [this, refresh, save, changed] (const string& id) {
             if (id == model) {

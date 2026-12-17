@@ -23,6 +23,9 @@ std::vector<ProductPicker::Entry> ModelBar::modelEntries(const std::vector<strin
     // the label of the list: what the model is, without the notes of licence and dates (those are in the hover text and the search)
     static const QRegularExpression notes{"\\s*\\([^)]*\\)"};
     for (const auto& id : ids) {
+        if (entryOf(id, ids) != id) {   // a resolution of a model listed: under its base
+            continue;
+        }
         auto group = GfsModels::pickerGroup(id);
         if (group == "Global" || group == "Regional" || group == "Convection allowing") {
             group = "Deterministic: " + group;   // (the ensembles are the other list)
@@ -47,6 +50,30 @@ std::vector<ProductPicker::Entry> ModelBar::modelEntries(const std::vector<strin
         return std::find(order.begin(), order.end(), a.group) < std::find(order.begin(), order.end(), b.group);
     });
     return entries;
+}
+
+std::string ModelBar::entryOf(const string& id, const std::vector<string>& ids) {
+    const auto * def = GfsModels::find(id);
+    if (def && !def->variantOf.empty() && std::find(ids.begin(), ids.end(), def->variantOf) != ids.end()) {
+        return def->variantOf;
+    }
+    return id;
+}
+
+std::map<string, std::vector<ProductPicker::Variant>> ModelBar::modelVariants(const std::vector<string>& ids) {
+    std::map<string, std::vector<ProductPicker::Variant>> out;
+    for (const auto& id : ids) {   // (the base first: it is the one listed; a variant after it, in the order of the list)
+        const auto * def = GfsModels::find(id);
+        if (def && !def->variantOf.empty() && entryOf(id, ids) != id) {
+            auto& list = out[def->variantOf];
+            if (list.empty()) {
+                const auto * base = GfsModels::find(def->variantOf);
+                list.push_back({def->variantOf, base && !base->variantLabel.empty() ? base->variantLabel : def->variantOf});
+            }
+            list.push_back({id, def->variantLabel.empty() ? id : def->variantLabel});
+        }
+    }
+    return out;
 }
 
 std::vector<string> ModelBar::changeLabels(bool shortWords) {
