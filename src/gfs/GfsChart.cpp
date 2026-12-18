@@ -2621,6 +2621,31 @@ void drawLegend(LegendState& state, const Label& drawLabel) {
         p.drawRect(QRectF{keyLeft + nameWidth, top, width, 9});
         keyLeft += nameWidth + width + 22;
     }
+    for (const auto& set : product.contours) {   // lines at set levels in set colors (the SPC's chances): each percentage with a sample of its line, so the colors need not be remembered
+        if (paintball || layerKey || set.levels.empty()) {
+            continue;
+        }
+        const double top = image.height() / S - 15.0;
+        const QFontMetricsF keyMetrics{p.font()};
+        const double right = image.width() / S - 170.0;   // (the source's name is at the right)
+        p.setPen(QColor{70, 70, 70});
+        drawLabel(QRectF{keyLeft, top - 1, keyMetrics.horizontalAdvance("Lines:") + 4, 12}, Qt::AlignLeft | Qt::AlignVCenter, "Lines:");
+        keyLeft += keyMetrics.horizontalAdvance("Lines:") + 8;
+        for (const auto& [at, shade] : set.levels) {
+            const QString text = QString::number(at, 'f', at == std::floor(at) ? 0 : 1) + "%";
+            const double need = 17.0 + keyMetrics.horizontalAdvance(text) + 6.0;
+            if (keyLeft + need > right) {
+                break;
+            }
+            p.setPen(QPen{shade, 2.5});
+            p.drawLine(QPointF{keyLeft, top + 4.5}, QPointF{keyLeft + 14.0, top + 4.5});
+            p.setPen(QColor{70, 70, 70});
+            drawLabel(QRectF{keyLeft + 17.0, top - 1, keyMetrics.horizontalAdvance(text) + 4, 12}, Qt::AlignLeft | Qt::AlignVCenter, text);
+            keyLeft += need;
+        }
+        keyLeft += 6.0;
+        break;
+    }
     if (product.id == "nice_weather" || product.id == "nice_gross_weather") {   // the places with no value (outside the blend's grid, or no normal) are left as the map: a key for them
         const double top = image.height() / S - 15.0;
         p.setBrush(QColor{244, 244, 244});
