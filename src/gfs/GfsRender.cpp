@@ -882,14 +882,29 @@ namespace {
         std::string why;
         bool ok = false;
         for (int back = 0; back < 3 && !ok; back++, t = t.addSecs(-static_cast<qint64>(step) * 3600)) {
-            const int h = static_cast<int>((valid.toSecsSinceEpoch() - t.toSecsSinceEpoch()) / 3600);
+            int h = static_cast<int>((valid.toSecsSinceEpoch() - t.toSecsSinceEpoch()) / 3600);
+            int usedHourOverride = -1;
             bool offered = def == nullptr;
             for (const auto& range : def ? def->hours : std::vector<GfsModels::Hours>{}) {
                 offered = offered || (h >= range.from && h <= range.to && (h - range.from) % range.step == 0);
             }
+            // (a field for a period, the SPC's daily GEFS chances, holds for every hour of the period that ends at its hour: a frame inside the period takes the field that ends after it)
+            if (!offered && other == "SPCGEFS" && def != nullptr) {
+                for (const auto& range : def->hours) {
+                    for (int end = range.from; end <= range.to && !offered; end += range.step) {
+                        if (h <= end && h > end - 24) {
+                            offered = true;
+                            usedHourOverride = end;
+                        }
+                    }
+                }
+            }
             if (!offered) {
                 why = other + " has no forecast for " + valid.toString("ddd HH").toStdString() + "Z from its " + t.toString("HH").toStdString() + "Z run (hour " + std::to_string(h) + ")";
                 continue;
+            }
+            if (usedHourOverride >= 0) {
+                h = usedHourOverride;
             }
             used = {t.toString("yyyyMMdd").toStdString(), t.toString("HH").toStdString()};
             usedHour = h;
