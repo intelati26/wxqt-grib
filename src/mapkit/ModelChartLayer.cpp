@@ -1063,7 +1063,7 @@ MapHit ModelChartLayer::pick(const QPointF& pixels, MapHost& host) const {
 
 vector<MapLegendRow> ModelChartLayer::legend() const {
     const auto * product = GfsChart::product(param, model);
-    if (product == nullptr || product->linesOnly || changeBack > 0 || sigma || !overlayModels.empty() || !crossFill.empty()) {   // (the legend of the chart's own fill: not when another model's field is over it)
+    if (product == nullptr || product->linesOnly || changeBack > 0 || sigma || !overlayModels.empty() || (!crossFill.empty() && crossFill.find("@lines") == std::string::npos)) {   // (the legend of the chart's own fill: not when another model's field is over it; lines leave it)
         return {};
     }
     const bool us = UIPreferences::unitsF;
