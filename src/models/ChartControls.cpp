@@ -62,6 +62,19 @@ namespace {
             {"CAPE", {"", " J/kg"}}, {"Ceiling", {"", " ft"}}, {"Visibility", {"", " mi"}}, {"Helicity", {"", " m2/s2"}}, {"Theta", {"", " K"}}, {"Swell", {"Swell ", ""}},
             {"Reflectivity", {"", " dBZ"}}, {"Runs", {"last ", " runs"}}, {"RH below", {"< ", " %"}}, {"Wind over", {"> ", " mph"}},
             {"UH percentile", {"> ", "th pct"}}, {"Updraft", {"> ", " m/s"}}, {"Wind", {"> ", " kt"}}, {"UH below", {"< -", " m2/s2"}}};
+        if (name == "Height") {   // "1176": a height contour of the chart, in decameters
+            return raw + " dam";
+        }
+        if (name == "Heights" || name == "Isobars") {   // "510_552": two contours of the chart
+            std::string text = raw;
+            std::replace(text.begin(), text.end(), '_', '/');
+            return text + (name == "Heights" ? " dam" : " mb");
+        }
+        if (name == "Statistic") {   // what the ensemble makes of the members
+            static const std::map<std::string, std::string> words{{"mean", "Mean"}, {"max", "Maximum"}, {"min", "Minimum"}};
+            const auto word = words.find(raw);
+            return word == words.end() ? raw : word->second;
+        }
         if (name == "Layer") {   // "1000_500": the mb layer
             std::string text = raw;
             std::replace(text.begin(), text.end(), '_', '-');
@@ -88,6 +101,9 @@ namespace {
 
     // a number's size for the order of the values
     double sizeOf(const std::string& raw) {
+        if (raw == "mean" || raw == "max" || raw == "min") {   // (a statistic: the mean, the maximum, the minimum)
+            return raw == "mean" ? 1.0 : raw == "max" ? 2.0 : 3.0;
+        }
         return std::atof(raw.c_str());
     }
 
@@ -129,7 +145,7 @@ namespace {
             text += (text.empty() ? "" : " ") + (w == "..." ? std::string{"\xe2\x80\xa6"} : w);   // (a number that differs is shown as an ellipsis)
             named += w == "..." ? 0 : 1;
         }
-        return named >= 2 ? text : std::string{};
+        return named >= 2 || (named == 1 && out.size() == 1) ? text : std::string{};
     }
 }
 
@@ -260,6 +276,24 @@ const std::vector<Recipe>& recipes() {
         {R"(^(?:ens_)?(\d+_\d+)_thick$)", "", {"Layer"}},
         {R"(^pct(\d+)_(?:10m_wnd|2m_temp)$)", "", {"Percentile"}},
         {R"(^swell(\d+)_(?:wv_ht|dir_per)$)", "", {"Swell"}},
+        // the contours of the spaghetti and paintball charts (a height or an isobar, or the pair of them), by level
+        {R"(^200_(\d+)_ht$)", "contour_200_ht", {"Height"}},
+        {R"(^500_(\d+_\d+)_ht$)", "contour_500_ht", {"Heights"}},
+        {R"(^mslp_(\d+_\d+)_iso$)", "contour_mslp_iso", {"Isobars"}},
+        {R"(^spag_500_(\d+_\d+)$)", "spag_500", {"Heights"}},
+        {R"(^spag_mslp_(\d+_\d+)$)", "spag_mslp", {"Isobars"}},
+        {R"(^all_spag_500_(\d+_\d+)$)", "all_spag_500", {"Heights"}},
+        {R"(^all_spag_mslp_(\d+_\d+)$)", "all_spag_mslp", {"Isobars"}},
+        // the statistics of one SPC REFS field (mean, maximum, minimum)
+        {R"(^sbcape_(mean|max|min)$)", "spc_sbcape_stat", {"Statistic"}},
+        {R"(^gust_(mean|max|min)$)", "spc_gust_stat", {"Statistic"}},
+        {R"(^rh2m_(mean|max|min)$)", "spc_rh2m_stat", {"Statistic"}},
+        {R"(^fosberg_(mean|max|min)$)", "spc_fosberg_stat", {"Statistic"}},
+        {R"(^s10m_01h_max_(mean|max|min)$)", "spc_s10m_stat", {"Statistic"}},
+        // thickness types by layer, the isentropic levels, the blend's snow by period
+        {R"(^(\d+_\d+)_thick_type$)", "", {"Layer"}},
+        {R"(^(\d+)K_isen$)", "", {"Theta"}},
+        {R"(^snow_p(\d+)$)", "", {"Hours"}},
     };
     return all;
 }
