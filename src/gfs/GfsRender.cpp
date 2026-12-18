@@ -349,6 +349,23 @@ GfsRender::SourceCheck GfsRender::checkSource(Session& session, const std::strin
     }
     result.ok = gfs.check(run, needs, detail);
     result.detail = "run " + run.id() + ", " + product->id + " f" + std::to_string(hour) + ": " + detail;
+    if (!result.ok && gfs.model().checkRun.size() != 10 && (detail.find("no index for") != std::string::npos || detail.find("is not there") != std::string::npos)) {
+        // a run that is still being posted has its first hours and not yet its later ones (the RRFS puts out an hour about every two minutes): a young run that lacks the hour is not a
+        // failure while the run before it has it. An old run that lacks it is one.
+        auto started = QDateTime::fromString(QString::fromStdString(run.id()), "yyyyMMddHH");
+        started.setTimeZone(QTimeZone::utc());
+        const int step = std::max(1, gfs.model().cycleHours);
+        if (started.isValid() && started.secsTo(QDateTime::currentDateTimeUtc()) < static_cast<qint64>(step + gfs.model().lagHours + 2) * 3600) {
+            const auto before = started.addSecs(-static_cast<qint64>(step) * 3600);
+            const GfsData::Run earlier{before.toString("yyyyMMdd").toStdString(), before.toString("HH").toStdString()};
+            std::string again;
+            if (gfs.check(earlier, needs, again)) {
+                result.ok = true;
+                result.run = earlier.id();
+                result.detail = "run " + run.id() + " is still being posted (" + detail + "); run " + earlier.id() + ", " + product->id + " f" + std::to_string(hour) + ": " + again;
+            }
+        }
+    }
     return finish();
 }
 
