@@ -36,11 +36,11 @@ void spcProducts(std::vector<Product>& p, const char * source, bool gefs) {
                 std::string{"Chance of "} + kinds[k].first + " severe within 25 miles, rest of the convective day (%)");
         }
     } else {
-        add("thunder_24hr", "GEFSCT Thunderstorm Probability (24-hour, 12Z to 12Z)", "gefsct/gefsct", "", "Chance of a thunderstorm in the convective day (%)");
+        add("thunder_24hr", "GEFSCT Thunderstorm Probability (24-hour, 12Z to 12Z; North America only)", "gefsct/gefsct", "", "Chance of a thunderstorm in the convective day (%), North America only");
         for (const auto& [what, label] : {std::pair<const char *, const char *>{"tor", "Tornado"}, {"wind", "Wind"}, {"hail", "Hail"}, {"severe", "Any Severe"}}) {
             for (const auto& [level, text] : {std::pair<const char *, const char *>{"std", "(Any Severe)"}, {"sig", "(Significant)"}}) {
-                add(std::string{"gefsmlp_"} + what + "_" + level, std::string{"GEFS-MLP "} + label + " Probability " + text, std::string{"gefs_mlp/gefsmlp_"} + what + "_" + level, "",
-                    std::string{"Chance of "} + what + " severe within 25 miles (%)");
+                add(std::string{"gefsmlp_"} + what + "_" + level, std::string{"GEFS-MLP "} + label + " Probability " + text + " (North America only)", std::string{"gefs_mlp/gefsmlp_"} + what + "_" + level, "",
+                    std::string{"Chance of "} + what + " severe within 25 miles (%), North America only");
             }
         }
     }

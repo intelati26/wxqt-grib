@@ -218,7 +218,7 @@ ProductPicker::ProductPicker(QWidget * parent, const std::string& model, const s
                 what->addItem(name);
             }
             auto * when = new QComboBox{group};
-            for (const char * name : {"4-hour", "Rest of the day", "1-hour", "Days 2-8 (GEFS)", "Days 2-8, significant (GEFS)"}) {
+            for (const char * name : {"4-hour", "Rest of the day", "1-hour", "Days 2-8 (GEFS, North America)", "Days 2-8, significant (GEFS, North America)"}) {
                 when->addItem(name);
             }
             auto * note = new QLabel{group};
