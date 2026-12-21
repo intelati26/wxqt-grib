@@ -517,7 +517,8 @@ namespace NbmText {
                 }
             }
             if (best != nullptr) {
-                job.result = {job.cycle, file.kind, best->time, best->get(code)};
+                const std::string spreadCode = code == "TMP" ? "TSD" : code == "DPT" ? "DSD" : code == "WSP" ? "WSD" : code == "GST" ? "GSD" : code == "SKY" ? "SSD" : std::string{};
+                job.result = {job.cycle, file.kind, best->time, best->get(code), spreadCode.empty() ? missing : best->get(spreadCode)};
                 job.ok = true;
             }
         };

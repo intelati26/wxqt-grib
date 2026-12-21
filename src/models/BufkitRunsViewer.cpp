@@ -9,6 +9,7 @@
 #include <limits>
 #include <memory>
 #include <QPainter>
+#include <QPolygonF>
 #include <QTimeZone>
 #include <QWidget>
 #include "objects/FutureVoid.h"
@@ -22,6 +23,7 @@ public:
     struct Dot {
         QString label;   // "Mon 12Z" (the run)
         double value;    // NaN: the run does not have the valid time
+        double spread{std::nan("")};   // one standard deviation of the run's own blend (the NBM bulletins), drawn as a band; NaN none
     };
 
     void set(const QString& newTitle, const QString& newUnit, const std::vector<Dot>& newDots) {
@@ -43,8 +45,9 @@ protected:
         double lo = std::numeric_limits<double>::infinity(), hi = -std::numeric_limits<double>::infinity();
         for (const auto& dot : dots) {
             if (!std::isnan(dot.value)) {
-                lo = std::min(lo, dot.value);
-                hi = std::max(hi, dot.value);
+                const double s = std::isnan(dot.spread) ? 0.0 : dot.spread;
+                lo = std::min(lo, dot.value - s);
+                hi = std::max(hi, dot.value + s);
             }
         }
         if (!std::isfinite(lo)) {
@@ -71,6 +74,23 @@ protected:
         painter.rotate(-90);
         painter.drawText(QRect{-80, -10, 160, 20}, Qt::AlignCenter, unit);
         painter.restore();
+        // the spread of each run's own blend (one standard deviation): a band between the runs that have one
+        {
+            QPolygonF upper, lower;
+            for (size_t i = 0; i < dots.size(); i++) {
+                if (std::isnan(dots[i].value) || std::isnan(dots[i].spread)) {
+                    continue;
+                }
+                upper << QPointF{xAt(i), yAt(dots[i].value + dots[i].spread)};
+                lower.prepend(QPointF{xAt(i), yAt(dots[i].value - dots[i].spread)});
+            }
+            if (upper.size() >= 2) {
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(QColor{100, 140, 200, 55});
+                painter.drawPolygon(upper + lower);
+                painter.setBrush(Qt::NoBrush);
+            }
+        }
         // the line through the runs that have the time, the newest run's dot larger and in red
         QPointF last;
         bool have = false;
@@ -227,11 +247,18 @@ void BufkitRunsViewer::showField() {
             if (run.columnTime != valid.toSecsSinceEpoch()) {   // (the nearest column, not the hour asked for)
                 label += QString{"\n%1Z"}.arg(QDateTime::fromSecsSinceEpoch(run.columnTime, QTimeZone::utc()).toString("d HH"));
             }
-            dots.push_back({label, value});
+            double spread = std::nan("");
+            if (run.spread != NbmText::missing && field != 99) {
+                spread = run.spread;   // (a spread is a difference: no offset when the degrees change)
+                if (field < 2 && celsius) {
+                    spread /= 1.8;
+                }
+            }
+            dots.push_back({label, value, spread});
         }
         const QString unit = field == 2 ? "knots" : celsius ? "degrees C" : "degrees F";
         canvas->set(QString::fromStdString("NBM " + station + ": " + std::string{field == 0 ? "dewpoint" : field == 1 ? "temperature" : "wind speed"} + " valid ") + valid.toLocalTime().toString("ddd d MMM h:mm AP")
-                        + ", by run (UTC day and hour of the run, oldest first)",
+                        + " (band: 1 standard deviation)",
                     unit, dots);
         textInfo.setText(QString{"NBM %1, valid %2: %3 runs"}.arg(QString::fromStdString(station), valid.toLocalTime().toString("ddd h:mm AP")).arg(blendRuns.size()));
         return;

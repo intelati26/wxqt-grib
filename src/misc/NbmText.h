@@ -72,6 +72,7 @@ namespace NbmText {
         std::string kind;         // "NBS", "NBE", "NBX"
         qint64 columnTime{0};     // the column used, UTC seconds (the valid time asked for, or the nearest)
         int value{missing};
+        int spread{missing};      // the bulletin's own standard deviation of the code (TMP: TSD, DPT: DSD, WSP: WSD, GST: GSD), when it has one
     };
     bool runsAt(const std::string& station, qint64 validTime, const std::string& code, std::vector<RunValue>& out, std::string& error);
     Table fetch(const UtilityForecastPoint::Data& grid);   // (blocking: from a worker thread)
