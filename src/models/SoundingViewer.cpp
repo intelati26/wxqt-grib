@@ -22,6 +22,7 @@
 #include <QPainterPath>
 #include <QTimeZone>
 #include <QWidget>
+#include "models/BufkitRunsViewer.h"
 #include "models/UtilityGrib.h"
 #include "models/UtilityModelSounding.h"
 #include "objects/FutureVoid.h"
@@ -1570,6 +1571,20 @@ void SoundingViewer::build() {
     buttonHazard->setToolTip("SPC's flow chart of the possible hazard types (tornado, severe storms, flash flood, blizzard, excessive heat) drawn with the values of this sounding at each test");
     QObject::connect(buttonHazard, &QPushButton::clicked, this, [this] { showHazards(); });
     rowTop.addWidgetReal(buttonHazard);
+    if (bufkitMode) {   // the forecast of this hour from every run there is: how it changes as the model updates
+        auto * buttonRuns = UiStandards::button(this, "Runs...");
+        buttonRuns->setToolTip("How this station's forecast for the hour on view changes from run to run: the surface dewpoint (or temperature, wind) of each run the feed carries, oldest first, the newest marked");
+        QObject::connect(buttonRuns, &QPushButton::clicked, this, [this] {
+            const auto index = static_cast<size_t>(std::max(0, comboTime.getIndex()));
+            if (index >= bufkit.validTimes.size()) {
+                return;
+            }
+            const auto& v = bufkit.validTimes[index];
+            const QDateTime utc{QDate{2000 + To::Int(v.substr(0, 2)), To::Int(v.substr(2, 2)), To::Int(v.substr(4, 2))}, QTime{To::Int(v.substr(7, 2)), To::Int(v.substr(9, 2))}, QTimeZone::utc()};
+            new BufkitRunsViewer{this, bufkitModel, bufkitStation, utc};
+        });
+        rowTop.addWidgetReal(buttonRuns);
+    }
     auto * buttonClimo = UiStandards::button(this, "Climatology...");
     buttonClimo->setToolTip("SPC's sounding climatology page in the web browser (it has no link to a station: pick the site there)");
     QObject::connect(buttonClimo, &QPushButton::clicked, this, [] { QDesktopServices::openUrl(QUrl{"https://www.spc.noaa.gov/exper/soundingclimov2/"}); });

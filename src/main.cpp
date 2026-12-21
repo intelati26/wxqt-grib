@@ -96,6 +96,7 @@
 #include "space/SolarFleetViewer.h"
 #include "space/SunViewer.h"
 #include "models/AnalysisLoop.h"
+#include "models/BufkitRunsViewer.h"
 #include "models/SubhourlyViewer.h"
 #include "gfs/Cfs30Loader.h"
 #include "gfs/WpcPppLoader.h"
@@ -1083,6 +1084,11 @@ int main(int argc, char * argv[]) {
                 const auto parts = route.split(':');
                 const auto when = QDateTime::fromString(parts.value(3), "yyyyMMddHHmm");
                 new SoundingViewer{&w, parts.value(2, "RRFS").toStdString(), parts.value(1).toStdString(), when.isValid() ? QDateTime{when.date(), when.time(), QTimeZone::utc()} : QDateTime{}};
+            } else if (route.startsWith("bufkitruns:")) {   // WXQT_OPEN=bufkitruns:KSGF:RRFS:yyyyMMddHHmm (UTC): the run-to-run window of that station and valid time
+                const auto parts = route.split(':');
+                auto when = QDateTime::fromString(parts.value(3), "yyyyMMddHHmm");
+                when.setTimeZone(QTimeZone::utc());
+                new BufkitRunsViewer{&w, parts.value(2, "RRFS").toStdString(), parts.value(1).toStdString(), when};
             } else if (route.startsWith("recon:")) {   // WXQT_OPEN=recon:<NHC id>:<name>, e.g. recon:al092026:Isaias: the one-flight recon page
                 const auto parts = route.split(':');
                 new ReconViewer{&w, parts.value(1).toStdString(), parts.value(2).toStdString()};

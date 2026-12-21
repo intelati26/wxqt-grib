@@ -250,7 +250,7 @@ bool fetchLatest(const std::string& model, const std::string& station, Run& out,
         const int hour = ((latest - 6 * back) % 24 + 24) % 24;
         char cycle[3];
         std::snprintf(cycle, sizeof(cycle), "%02d", hour);
-        const std::string url = "https://www.meteo.psu.edu/bufkit/data/" + model + "/" + cycle + "/" + lower(model) + "_" + lower(station) + ".buf";
+        const std::string url = "https://www.meteo.psu.edu/bufkit/data/" + model + "/" + cycle + "/" + (model == "GFS" ? std::string{"gfs3"} : lower(model)) + "_" + lower(station) + ".buf";
         const auto text = UtilityIO::getHtml(url);
         Run candidate;
         std::string e;
@@ -286,6 +286,69 @@ bool fetchLatest(const std::string& model, const std::string& station, Run& out,
         part.close();
         QFile::remove(dir.filePath(mine));
         part.rename(dir.filePath(mine));
+    }
+    return true;
+}
+
+bool fetchRuns(const std::string& model, const std::string& station, std::vector<Run>& out, std::string& error) {
+    out.clear();
+    const QString folder = cacheFolder();
+    const QString upper = QString::fromStdString(station).toUpper(), modelName = QString::fromStdString(model).toUpper();
+    QDir dir{folder};
+    const auto fileOf = [&] (const std::string& runTime) {
+        QString runName = QString::fromStdString(runTime);
+        runName.replace('/', '-');
+        return "bkr_" + upper + "_" + runName + "_" + modelName + ".z";
+    };
+    for (int hour = 0; hour < 24; hour += 6) {
+        char cycle[3];
+        std::snprintf(cycle, sizeof(cycle), "%02d", hour);
+        const std::string url = "https://www.meteo.psu.edu/bufkit/data/" + model + "/" + cycle + "/" + (model == "GFS" ? std::string{"gfs3"} : lower(model)) + "_" + lower(station) + ".buf";
+        const auto text = UtilityIO::getHtml(url);
+        Run candidate;
+        std::string e;
+        if (text.empty() || !parse(text, candidate, e)) {
+            continue;
+        }
+        candidate.model = model;
+        const QString name = fileOf(candidate.runTime);
+        if (!QFile::exists(dir.filePath(name))) {   // (kept compressed, as the other files)
+            QFile part{dir.filePath(name + ".part")};
+            if (part.open(QIODevice::WriteOnly)) {
+                part.write(qCompress(QByteArray::fromRawData(text.data(), static_cast<qsizetype>(text.size())), 6));
+                part.close();
+                part.rename(dir.filePath(name));
+            }
+        }
+        out.push_back(std::move(candidate));
+    }
+    // the runs read before whose folder has a newer run now: kept four days (a run is of no use for a valid time past its own horizon)
+    for (const auto& name : dir.entryList({"bkr_" + upper + "_*_" + modelName + ".z"}, QDir::Files)) {
+        const QString run = name.mid(4 + upper.size() + 1, 11).replace('-', '/');
+        const auto runAt = runDateTime(run.toStdString());
+        if (!runAt.isValid() || runAt.addDays(4) < QDateTime::currentDateTimeUtc()) {
+            dir.remove(name);
+            continue;
+        }
+        if (std::any_of(out.begin(), out.end(), [&] (const Run& r) { return r.runTime == run.toStdString(); })) {
+            continue;
+        }
+        QFile file{dir.filePath(name)};
+        if (!file.open(QIODevice::ReadOnly)) {
+            continue;
+        }
+        const auto text = qUncompress(file.readAll());
+        Run cached;
+        std::string e;
+        if (!text.isEmpty() && parse(text.toStdString(), cached, e)) {
+            cached.model = model;
+            out.push_back(std::move(cached));
+        }
+    }
+    std::sort(out.begin(), out.end(), [] (const Run& a, const Run& b) { return a.runTime < b.runTime; });
+    if (out.empty()) {
+        error = "no BUFKIT " + model + " file for " + station + " (stations are airports and sounding sites, e.g. KSGF)";
+        return false;
     }
     return true;
 }

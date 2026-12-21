@@ -38,6 +38,9 @@ namespace UtilityBufkit {
     // the text of one BUFKIT file
     bool parse(const std::string& text, Run& out, std::string& error);
     // the newest run published for the station: the file of each of the most recent cycles is read and the later run kept
+    // the runs the feed carries for the station, oldest first: the last run of each cycle's folder (every 6 hours), with the files kept from earlier reads (a cycle's folder is overwritten by its next
+    // run, so what was read before is what lets the list reach back more than a day). For how a forecast of one valid time changes from run to run.
+    bool fetchRuns(const std::string& model, const std::string& station, std::vector<Run>& out, std::string& error);
     bool fetchLatest(const std::string& model, const std::string& station, Run& out, std::string& error);
 }
 
