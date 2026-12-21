@@ -42,6 +42,8 @@ public:
     SoundingViewer(Window * parent, const SoundingProfile& profile, const string& title);
     // a BUFKIT model sounding for a station ("RRFS", "KSGF"): the whole run in one small file, the forecast hours in the time box
     SoundingViewer(Window * parent, const string& bufkitModel, const string& bufkitStation, bool);
+    // the same, opened at the forecast hour nearest `validUtc` (the valid time of the chart it was clicked on); the first hour when `validUtc` is not valid
+    SoundingViewer(Window * parent, const string& bufkitModel, const string& bufkitStation, const QDateTime& validUtc);
 
 private:
     void build();
@@ -79,6 +81,7 @@ private:
     bool observed{false};
     bool bufkitMode{false};
     string bufkitModel, bufkitStation;
+    string bufkitNote;   // opened at a chart's time that the run does not reach
     UtilityBufkit::Run bufkit;
     bool fixed{false};               // a profile handed in: nothing to pick or fetch
     std::vector<string> timeCodes;   // yyMMddHH per comboTime entry, "" = latest

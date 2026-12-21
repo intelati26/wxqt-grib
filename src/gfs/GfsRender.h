@@ -14,6 +14,7 @@
 #include <QtGlobal>
 #include "gfs/CatalogCheck.h"
 #include "gfs/GfsChart.h"
+#include "obs/SurfaceStation.h"
 #include "sounding/SoundingProfile.h"
 #include "tropical/PhaseSpace.h"
 #include <functional>
@@ -146,6 +147,9 @@ namespace GfsRender {
     // the newest published run of the model as the screen writes a run ("12Z"); false when none is found (no connection)
     // storm is the HAFS storm ("09l"); it is the "sector" of the HAFS charts, whose grid follows the storm
     // which of the subhourly times (minutes of lead) of a run have the fields of a chart; the quarter hours are in the files of the hour they end (15, 30, 45 and 60 are in the file of hour 1)
+    // The temperature, dew point and wind of an analysis (RTMA, URMA, RTMA-RU) at the places of `stations`, for the moment `minutes` of the run: each station's own values are replaced by the analysis' (its
+    // observation time is `validSeconds`), and a station off the analysis' grid is dropped. The station plot of a loop: every frame has its own time's values, not only the newest.
+    bool analysisReports(Session& session, const std::string& model, const std::string& runId, int minutes, long validSeconds, std::vector<SurfaceStation>& stations, std::string& error);
     std::vector<int> availableMinutes(Session& session, const std::string& model, const std::string& param, const std::string& runId, const std::vector<int>& minutes);
     // the newest analysis of a model that has one every 15 minutes (RTMA-RU), within the last six hours: the run (the hour) and the minutes after it; `back` hours: the run is that many
     // hours before the analysis (for a loop up to it). False: none was found.

@@ -1411,6 +1411,12 @@ SoundingViewer::SoundingViewer(Window * parent, const SoundingProfile& given, co
     canvas->setData(&profile, &analysis, QString::fromStdString(title));
 }
 
+SoundingViewer::SoundingViewer(Window * parent, const string& model, const string& station, const QDateTime& validUtc)
+    : SoundingViewer{parent, model, station, true}
+{
+    wantedValid = validUtc;   // (read when the file is in: the constructor above has only started the fetch)
+}
+
 SoundingViewer::SoundingViewer(Window * parent, const string& model, const string& station, bool)
     : Window{parent}
     , lon{0.0}
@@ -1464,7 +1470,25 @@ void SoundingViewer::startBufkit() {
             }
             comboTime.block();
             comboTime.setList(labels);
-            comboTime.setIndex(0);
+            size_t chosen = 0;
+            string note;
+            if (wantedValid.isValid()) {   // the hour of the chart this was opened from: the nearest one the run has
+                qint64 best = -1;
+                for (size_t i = 0; i < bufkit.hours.size(); i++) {
+                    const auto& v = bufkit.validTimes[i];
+                    const QDateTime utc{QDate{2000 + To::Int(v.substr(0, 2)), To::Int(v.substr(2, 2)), To::Int(v.substr(4, 2))}, QTime{To::Int(v.substr(7, 2)), To::Int(v.substr(9, 2))}, QTimeZone::utc()};
+                    const qint64 gap = std::abs(utc.secsTo(wantedValid));
+                    if (best < 0 || gap < best) {
+                        best = gap;
+                        chosen = i;
+                    }
+                }
+                if (best > 90 * 60) {   // (the run ends before it, or starts after it)
+                    note = "the chart's time " + wantedValid.toLocalTime().toString("ddd h:mm AP").toStdString() + " is not in this run: the nearest hour is shown";
+                }
+            }
+            bufkitNote = note;
+            comboTime.setIndex(chosen);
             comboTime.unblock();
             showBufkitHour();
         }};
@@ -1483,6 +1507,10 @@ void SoundingViewer::showBufkitHour() {
                         QTime{To::Int(v.substr(7, 2)), To::Int(v.substr(9, 2))}, QTimeZone::utc()};
     status = bufkit.model + " " + bufkit.station + " " + bufkit.runTime.substr(0, 6) + " " + bufkit.cycle + "z    F" +
         (bufkit.hours[index] < 10 ? "0" : "") + To::string(bufkit.hours[index]) + " valid " + utc.toLocalTime().toString("ddd h:mm AP").toStdString();
+    if (!bufkitNote.empty()) {   // (said once, for the hour the chart asked for)
+        status += "    (" + bufkitNote + ")";
+        bufkitNote.clear();
+    }
     textInfo.setText(QString::fromStdString(status));
     canvas->setData(&profile, &analysis, QString::fromStdString(status) + "    BUFKIT");
 }

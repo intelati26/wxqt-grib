@@ -602,6 +602,61 @@ bool GfsRender::newestAnalysis(Session& session, const std::string& model, const
     return false;
 }
 
+bool GfsRender::analysisReports(Session& session, const std::string& model, const std::string& runId, int minutes, long validSeconds, std::vector<SurfaceStation>& stations, std::string& error) {
+    const auto * temperature = GfsChart::product("2m_temp_10m_wnd", model);
+    const auto * dewpoint = GfsChart::product("2m_dewp_10m_wnd", model);
+    const auto * timing = GfsModels::find(model);
+    if (temperature == nullptr || dewpoint == nullptr || runId.size() != 10) {
+        error = model + " has no temperature and dew point analysis";
+        return false;
+    }
+    auto gfs = data(session.folder(), model);
+    const GfsData::Run run{runId.substr(0, 8), runId.substr(8, 2)};
+    const bool quarter = timing != nullptr && timing->quarterAnalysis;
+    const int hour = quarter ? 0 : (minutes + 59) / 60;
+    const auto needsAt = [&] (std::vector<GfsData::Need> needs) {
+        return quarter ? analysisNeeds(std::move(needs), minutes) : minutes > 0 ? subhourlyNeeds(std::move(needs), minutes) : needs;
+    };
+    static const GfsClimate climate{UtilityGrib::gdalBinDir()};
+    GfsChart::Grids warm, damp;
+    if (!gfs.load(run, needsAt(GfsChart::needs(*temperature, hour)), warm, error) || !gfs.load(run, needsAt(GfsChart::needs(*dewpoint, hour)), damp, error)) {
+        return false;
+    }
+    if (temperature->derive) {
+        temperature->derive(warm, GfsChart::Context{hour, run, &climate, temperature->source});   // (the wind's components)
+    }
+    const auto t = temperature->fill(warm), d = dewpoint->fill(damp);   // (degrees C)
+    const auto u = warm.find("u"), v = warm.find("v");
+    if (t.empty() || d.empty()) {
+        error = "the analysis has no temperature or dew point";
+        return false;
+    }
+    std::vector<SurfaceStation> kept;
+    for (auto station : stations) {
+        const double lon = station.lon, lat = station.lat;
+        const float tc = t.sample(lon, lat), dc = d.sample(lon, lat);
+        if (std::isnan(tc) || std::isnan(dc)) {
+            continue;
+        }
+        station.seconds = validSeconds;
+        station.temperature = tc;
+        station.dewPoint = std::min<double>(dc, tc);
+        station.windGust = SurfaceStation::missing;
+        station.windSpeed = SurfaceStation::missing;
+        station.windDirection = SurfaceStation::missing;
+        if (u != warm.end() && v != warm.end()) {
+            const float wu = u->second.sample(lon, lat), wv = v->second.sample(lon, lat);
+            if (!std::isnan(wu) && !std::isnan(wv)) {
+                station.windSpeed = std::hypot(wu, wv) * 1.943844;
+                station.windDirection = std::fmod(std::atan2(-wu, -wv) * 180.0 / M_PI + 360.0, 360.0);
+            }
+        }
+        kept.push_back(std::move(station));
+    }
+    stations = std::move(kept);
+    return true;
+}
+
 std::vector<int> GfsRender::availableMinutes(Session& session, const std::string& model, const std::string& param, const std::string& runId, const std::vector<int>& minutes) {
     const auto * def = GfsModels::find(model);
     const auto * product = GfsChart::product(param, model);

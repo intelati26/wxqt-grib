@@ -339,7 +339,7 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
         });
         image.setSaveMenu(false);   // the Save button here is the one that adds the glyphs and names the file
         QObject::connect(&image, &ZoomImage::pinClicked, this, [this] (const QString& id) {
-            new SoundingViewer{this, "RRFS", id.toStdString(), true};
+            new SoundingViewer{this, "RRFS", id.toStdString(), shownProbe ? shownProbe->validUtc : QDateTime{}};
         });
         buttonHodos = entry(menuMap, "Hodographs", "A small hodograph of the RRFS sounding at each station in view, for the hour on the map: wind from the surface to 9 km (pink 0-1 km, red to 3, green to 6, yellow above), "
                                 "rings at 20 and 40 kt and the right-mover storm motion (orange dot); the 0-3 km helicity is in the tooltip. Pictures you save or open full size have them too. Each station is one small file (about 0.4 MB, every hour), read as it comes "
@@ -1617,7 +1617,7 @@ void ModelViewer::refreshHodographs() {
         if (glyph == hodoGlyphs.end()) {
             auto * created = new HodographGlyph{nullptr, QString::fromStdString(id)};
             QObject::connect(created, &HodographGlyph::clicked, this, [this] (const QString& station) {
-                new SoundingViewer{this, "RRFS", station.toStdString(), true};
+                new SoundingViewer{this, "RRFS", station.toStdString(), shownProbe ? shownProbe->validUtc : QDateTime{}};
             });
             image.addOverlay(created, pick.fx, pick.fy);
             glyph = hodoGlyphs.emplace(id, created).first;

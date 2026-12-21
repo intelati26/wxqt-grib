@@ -116,7 +116,8 @@ MapHit BufkitStationsLayer::pick(const QPointF& pixels, MapHost& host) const {
                 hit.text = QString::fromStdString(s.id) + QString{"\n0-3 km helicity %1 m2/s2 (right mover)\nClick for the RRFS sounding"}.arg(srh, 0, 'f', 0);
             }
             const string id = s.id;
-            hit.open = [id] (Window * parent) { new SoundingViewer{parent, "RRFS", id, true}; };
+            const auto when = QDateTime::fromSecsSinceEpoch(validNow(), QTimeZone::utc());   // (the time on the bar: the sounding opens at it)
+            hit.open = [id, when] (Window * parent) { new SoundingViewer{parent, "RRFS", id, when}; };
         }
     }
     return hit;

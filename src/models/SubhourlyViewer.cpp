@@ -89,8 +89,8 @@ SubhourlyViewer::SubhourlyViewer(Window * parent, const std::string& modelId, co
     stationsButton = new QPushButton{"Stations", top};
     stationsButton->setCheckable(true);
     stationsButton->setChecked(Utility::readPref("SUBHOURLY_STATIONS", "false") == "true");
-    stationsButton->setToolTip("The airports' reports on the analysis: each one's temperature over its dew point and its wind, as many as fit without touching (the coldest and warmest first, then the busiest airports), and the analysis' own wind where no airport is.\n"
-                               "The reports are the newest ones, so they are drawn on the times of the loop within 40 minutes of them; the others keep the analysis' barbs only.");
+    stationsButton->setToolTip("The airports on the analysis: each one's temperature over its dew point and its wind, as many as fit without touching (the coldest and warmest first, then the busiest airports), and the analysis' own wind where no airport is.\n"
+                               "The values are the analysis' own at each airport, for the time of each frame, so every frame of the loop has them (the airports' own reports are only used where the analysis cannot be read).");
     QObject::connect(stationsButton, &QPushButton::toggled, this, [this] (bool on) {
         Utility::writePref("SUBHOURLY_STATIONS", on ? "true" : "false");
         if (!frames.empty()) {
@@ -343,7 +343,13 @@ void SubhourlyViewer::renderFrame(size_t index, int mine, bool again) {
                            if (stations && cell.probe->valid()) {
                                std::vector<SurfaceStation> reports;
                                std::string ignored;
-                               SurfaceData::loadMetars(reports, ignored);   // (kept two minutes: the frames share one read)
+                               SurfaceData::loadMetars(reports, ignored);   // (kept two minutes: the frames share one read; it gives the airports, their places and ranks)
+                               if (cell.probe->validUtc.isValid()) {   // the values are the analysis' own at each airport, for this frame's time: every frame of the loop has its stations
+                                   std::string reason;
+                                   if (!GfsRender::analysisReports(session, id, run, lead, static_cast<long>(cell.probe->validUtc.toSecsSinceEpoch()), reports, reason)) {
+                                       qWarning("station plot from the analysis: %s", reason.c_str());
+                                   }
+                               }
                                StationPlot::Options options;
                                options.textPx = 13.0 * scale;   // (the window usually shows the chart a little smaller than drawn)
                                options.validTime = cell.probe->validUtc.isValid() ? cell.probe->validUtc.toSecsSinceEpoch() : 0;

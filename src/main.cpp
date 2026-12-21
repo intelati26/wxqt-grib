@@ -1079,9 +1079,10 @@ int main(int argc, char * argv[]) {
                 new CacheSummaryViewer{&w};
             } else if (route.startsWith("master:")) {   // WXQT_OPEN=master:<the start of a view's name>: the master map on that view (the preset the box lists)
                 new MasterMapViewer{&w, route.mid(7).toStdString()};
-            } else if (route.startsWith("bufkit:")) {   // WXQT_OPEN=bufkit:KSGF[:RRFS]: a BUFKIT model sounding of that station
+            } else if (route.startsWith("bufkit:")) {   // WXQT_OPEN=bufkit:KSGF[:RRFS[:yyyyMMddHHmm UTC]]: a BUFKIT model sounding of that station (at that valid time)
                 const auto parts = route.split(':');
-                new SoundingViewer{&w, parts.value(2, "RRFS").toStdString(), parts.value(1).toStdString(), true};
+                const auto when = QDateTime::fromString(parts.value(3), "yyyyMMddHHmm");
+                new SoundingViewer{&w, parts.value(2, "RRFS").toStdString(), parts.value(1).toStdString(), when.isValid() ? QDateTime{when.date(), when.time(), QTimeZone::utc()} : QDateTime{}};
             } else if (route.startsWith("recon:")) {   // WXQT_OPEN=recon:<NHC id>:<name>, e.g. recon:al092026:Isaias: the one-flight recon page
                 const auto parts = route.split(':');
                 new ReconViewer{&w, parts.value(1).toStdString(), parts.value(2).toStdString()};
