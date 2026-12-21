@@ -65,6 +65,15 @@ namespace NbmText {
     Block fetchProbabilistic(double lat, double lon, std::string& station, std::string& name, std::string& error);
     std::vector<Column> merge(const std::vector<Column>& api, const std::vector<Column>& nbs, const std::vector<Column>& nbe, const std::vector<Column>& nbx, qint64 fromEpoch);
     std::vector<Column> gapColumns(const UtilityForecastPoint::Data& grid, qint64 from, qint64 to);   // the NWS grid every 3 hours (UTC multiples of 3) in the bulletin's codes and units
+    // One value of a bulletin code for one valid time from every run that reaches it, oldest first: the run's own short, extended or super-extended bulletin (by how far ahead the time is: NBS to 72 hours,
+    // NBE to 192, NBX to 264) and its column nearest the time (within 6 hours). Runs every 6 hours back to the longest range. Blocking (many range reads, a few at a time): from a worker thread.
+    struct RunValue {
+        qint64 cycle{0};          // the run, UTC seconds
+        std::string kind;         // "NBS", "NBE", "NBX"
+        qint64 columnTime{0};     // the column used, UTC seconds (the valid time asked for, or the nearest)
+        int value{missing};
+    };
+    bool runsAt(const std::string& station, qint64 validTime, const std::string& code, std::vector<RunValue>& out, std::string& error);
     Table fetch(const UtilityForecastPoint::Data& grid);   // (blocking: from a worker thread)
 }
 

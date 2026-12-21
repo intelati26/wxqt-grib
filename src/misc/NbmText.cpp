@@ -467,4 +467,79 @@ namespace NbmText {
         }
         return table;
     }
+
+    bool runsAt(const std::string& station, qint64 validTime, const std::string& code, std::vector<RunValue>& out, std::string& error) {
+        out.clear();
+        const qint64 now = QDateTime::currentSecsSinceEpoch();
+        struct Job {
+            qint64 cycle;
+            std::string kind;   // "nbstx" ...
+            RunValue result;
+            bool ok{false};
+        };
+        std::vector<Job> jobs;
+        for (qint64 cycle = (std::min(now, validTime) / 21600) * 21600; cycle > validTime - 265 * 3600; cycle -= 21600) {
+            const qint64 lead = (validTime - cycle) / 3600;
+            if (lead <= 0 || cycle > now - 3600) {
+                continue;
+            }
+            jobs.push_back({cycle, lead <= 72 ? "nbstx" : lead <= 192 ? "nbetx" : "nbxtx", {}, false});
+        }
+        if (jobs.empty()) {
+            error = "no run reaches that time (the bulletins go 264 hours ahead)";
+            return false;
+        }
+        static const std::regex entry{"<Key>([^<]+)</Key>.*?<Size>(\\d+)</Size>"};
+        const auto range = [] (const std::string& url, long long a, long long b) { return URL::getBytesRangeManaged(url, a, b); };
+        const auto work = [&] (Job& job) {
+            const auto t = QDateTime::fromSecsSinceEpoch(job.cycle, QTimeZone::utc());
+            const auto day = t.toString("yyyyMMdd").toStdString(), hour = t.toString("HH").toStdString();
+            const auto prefix = "blend." + day + "/" + hour + "/text/blend_" + job.kind + ".t" + hour + "z";
+            const auto listing = URL::getText(bucket() + "/?list-type=2&max-keys=1&prefix=" + prefix);
+            std::smatch m;
+            if (!std::regex_search(listing, m, entry) || m[1].str() != prefix) {
+                return;   // (a run not in the bucket, or not posted yet)
+            }
+            File file;
+            file.url = bucket() + "/" + prefix;
+            file.kind = job.kind.substr(0, 3);
+            std::transform(file.kind.begin(), file.kind.end(), file.kind.begin(), [] (unsigned char c) { return std::toupper(c); });
+            file.size = std::stoll(m[2]);
+            const auto text = findBlock(file, station, range);
+            if (text.empty()) {
+                return;
+            }
+            const auto block = parse(text, file.kind);
+            const Column * best = nullptr;
+            for (const auto& column : block.columns) {
+                if (std::llabs(column.time - validTime) <= 6 * 3600 && column.has(code) && (best == nullptr || std::llabs(column.time - validTime) < std::llabs(best->time - validTime))) {
+                    best = &column;
+                }
+            }
+            if (best != nullptr) {
+                job.result = {job.cycle, file.kind, best->time, best->get(code)};
+                job.ok = true;
+            }
+        };
+        for (size_t from = 0; from < jobs.size(); from += 6) {   // (six runs at a time)
+            std::vector<std::future<void>> batch;
+            for (size_t i = from; i < std::min(jobs.size(), from + 6); i++) {
+                batch.push_back(std::async(std::launch::async, [&, i] { work(jobs[i]); }));
+            }
+            for (auto& f : batch) {
+                f.get();
+            }
+        }
+        for (const auto& job : jobs) {
+            if (job.ok) {
+                out.push_back(job.result);
+            }
+        }
+        std::sort(out.begin(), out.end(), [] (const RunValue& a, const RunValue& b) { return a.cycle < b.cycle; });
+        if (out.empty()) {
+            error = "no National Blend of Models bulletin run has " + station + " at that time";
+            return false;
+        }
+        return true;
+    }
 }

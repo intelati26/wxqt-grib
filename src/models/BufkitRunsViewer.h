@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include <QDateTime>
+#include "misc/NbmText.h"
 #include "sounding/UtilityBufkit.h"
 #include "ui/ComboBox.h"
 #include "ui/ControlRow.h"
@@ -26,9 +27,12 @@ class BufkitRunsViewer : public Window {
 public:
     BufkitRunsViewer(Window * parent, const string& model, const string& station, const QDateTime& validUtc);
 
+    void useBlend();   // the NBM bulletins as the source (a test route and the saved choice)
+
 private:
     void start();
     void showField();
+    void startBlend();
     void closeEventCustom() override;
 
     string model, station;
@@ -37,8 +41,11 @@ private:
     ControlRow rowTop;
     Text textInfo;
     ComboBox comboField;
+    ComboBox comboSource;   // the model's own BUFKIT runs, or the NBM bulletins of every run back to 11 days
     RunsCanvas * canvas;
     std::vector<UtilityBufkit::Run> runs;
+    std::vector<NbmText::RunValue> blendRuns;   // (the NBM source: the field's code is picked in showField)
+    std::string blendCode;
     int generation{0};
     bool closed{false};
 };

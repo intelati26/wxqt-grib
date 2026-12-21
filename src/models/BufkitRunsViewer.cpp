@@ -93,9 +93,13 @@ protected:
                 break;
             }
         }
+        const size_t every = std::max<size_t>(1, static_cast<size_t>(std::ceil(dots.size() * 62.0 / std::max(1, plot.width()))));
+        const bool numbers = dots.size() <= 14;
         for (size_t i = 0; i < dots.size(); i++) {
             painter.setPen(QColor{60, 60, 60});
-            painter.drawText(QRectF{xAt(i) - 40.0, static_cast<double>(plot.bottom()) + 6.0, 80.0, 18.0}, Qt::AlignCenter, dots[i].label);
+            if (i % every == 0 || i + 1 == dots.size()) {
+                painter.drawText(QRectF{xAt(i) - 40.0, static_cast<double>(plot.bottom()) + 6.0, 80.0, 32.0}, Qt::AlignHCenter | Qt::AlignTop, dots[i].label);
+            }
             if (std::isnan(dots[i].value)) {
                 painter.setPen(QColor{140, 140, 140});
                 painter.drawText(QRectF{xAt(i) - 40.0, static_cast<double>(plot.bottom()) + 24.0, 80.0, 16.0}, Qt::AlignCenter, "not in run");
@@ -106,8 +110,10 @@ protected:
             painter.setBrush(isNewest ? QColor{210, 50, 50} : QColor{100, 140, 200});
             const double radius = isNewest ? 6.0 : 4.5;
             painter.drawEllipse(QPointF{xAt(i), yAt(dots[i].value)}, radius, radius);
-            painter.setPen(QColor{40, 40, 40});
-            painter.drawText(QRectF{xAt(i) - 30.0, yAt(dots[i].value) - 26.0, 60.0, 16.0}, Qt::AlignCenter, QString::number(dots[i].value, 'f', 1));
+            if (numbers || isNewest) {
+                painter.setPen(QColor{40, 40, 40});
+                painter.drawText(QRectF{xAt(i) - 30.0, yAt(dots[i].value) - 26.0, 60.0, 16.0}, Qt::AlignCenter, QString::number(dots[i].value, 'f', 1));
+            }
         }
     }
 
@@ -123,17 +129,27 @@ BufkitRunsViewer::BufkitRunsViewer(Window * parent, const string& model, const s
     , valid{validUtc}
     , textInfo{this}
     , comboField{this, {"Surface dewpoint", "Surface temperature", "Surface wind speed"}}
+    , comboSource{this, {model + " BUFKIT (the last 4 cycles)", "NBM text bulletins (every 6 h, to 11 days)"}}
     , canvas{new RunsCanvas{this}}
 {
     setTitle("Run to run - " + model + " " + station);
-    comboField.connect([this] { showField(); });
+    comboField.connect([this] { comboSource.getIndex() == 1 ? startBlend() : showField(); });
+    comboSource.connect([this] { comboSource.getIndex() == 1 ? startBlend() : start(); });
     rowTop.addWidget(textInfo, 1);
+    rowTop.addWidget(comboSource);
     rowTop.addWidget(comboField);
     box.addLayout(rowTop);
     box.addWidgetReal(canvas, 1, Qt::Alignment{});
     box.getAndShow(this);
     setSize(820, 460);
     start();
+}
+
+void BufkitRunsViewer::useBlend() {
+    comboSource.block();
+    comboSource.setIndex(1);
+    comboSource.unblock();
+    startBlend();
 }
 
 void BufkitRunsViewer::closeEventCustom() {
@@ -164,8 +180,62 @@ void BufkitRunsViewer::start() {
         }};
 }
 
+void BufkitRunsViewer::startBlend() {
+    generation += 1;
+    const int thisGeneration = generation;
+    const int field = std::max(0, comboField.getIndex());
+    blendCode = field == 0 ? "DPT" : field == 1 ? "TMP" : "WSP";
+    textInfo.setText(QString::fromStdString(station + " - reading the NBM bulletins of every run (a few range reads each)..."));
+    auto result = std::make_shared<std::vector<NbmText::RunValue>>();
+    auto error = std::make_shared<string>();
+    auto ok = std::make_shared<bool>(false);
+    const auto s = station, code = blendCode;
+    const qint64 at = valid.toSecsSinceEpoch();
+    new FutureVoid{this,
+        [result, error, ok, s, code, at] { *ok = NbmText::runsAt(s, at, code, *result, *error); },
+        [this, result, error, ok, thisGeneration] {
+            if (closed || thisGeneration != generation) {
+                return;
+            }
+            if (!*ok) {
+                blendRuns.clear();
+                textInfo.setText(QString::fromStdString(*error));
+                return;
+            }
+            blendRuns = std::move(*result);
+            showField();
+        }};
+}
+
 void BufkitRunsViewer::showField() {
     const int field = std::max(0, comboField.getIndex());
+    if (comboSource.getIndex() == 1) {   // the blend's bulletins: the code the runs were read for must be the field on view
+        const string code = field == 0 ? "DPT" : field == 1 ? "TMP" : "WSP";
+        if (code != blendCode) {
+            startBlend();
+            return;
+        }
+        const bool celsius = !UIPreferences::unitsF;
+        std::vector<RunsCanvas::Dot> dots;
+        for (const auto& run : blendRuns) {
+            double value = run.value;
+            if (field < 2 && celsius) {
+                value = (value - 32.0) / 1.8;
+            }
+            const auto cycle = QDateTime::fromSecsSinceEpoch(run.cycle, QTimeZone::utc());
+            QString label = cycle.toString("d HH") + "Z";
+            if (run.columnTime != valid.toSecsSinceEpoch()) {   // (the nearest column, not the hour asked for)
+                label += QString{"\n%1Z"}.arg(QDateTime::fromSecsSinceEpoch(run.columnTime, QTimeZone::utc()).toString("d HH"));
+            }
+            dots.push_back({label, value});
+        }
+        const QString unit = field == 2 ? "knots" : celsius ? "degrees C" : "degrees F";
+        canvas->set(QString::fromStdString("NBM " + station + ": " + std::string{field == 0 ? "dewpoint" : field == 1 ? "temperature" : "wind speed"} + " valid ") + valid.toLocalTime().toString("ddd d MMM h:mm AP")
+                        + ", by run (UTC day and hour of the run, oldest first)",
+                    unit, dots);
+        textInfo.setText(QString{"NBM %1, valid %2: %3 runs"}.arg(QString::fromStdString(station), valid.toLocalTime().toString("ddd h:mm AP")).arg(blendRuns.size()));
+        return;
+    }
     const bool fahrenheit = UIPreferences::unitsF;
     const QString wanted = valid.toUTC().toString("yyMMdd/HHmm");
     std::vector<RunsCanvas::Dot> dots;

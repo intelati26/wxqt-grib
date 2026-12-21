@@ -1088,7 +1088,10 @@ int main(int argc, char * argv[]) {
                 const auto parts = route.split(':');
                 auto when = QDateTime::fromString(parts.value(3), "yyyyMMddHHmm");
                 when.setTimeZone(QTimeZone::utc());
-                new BufkitRunsViewer{&w, parts.value(2, "RRFS").toStdString(), parts.value(1).toStdString(), when};
+                auto * runsViewer = new BufkitRunsViewer{&w, parts.value(2, "RRFS").toStdString(), parts.value(1).toStdString(), when};
+                if (parts.value(4) == "nbm") {   // WXQT_OPEN=bufkitruns:KSGF:RRFS:202612230000:nbm
+                    runsViewer->useBlend();
+                }
             } else if (route.startsWith("recon:")) {   // WXQT_OPEN=recon:<NHC id>:<name>, e.g. recon:al092026:Isaias: the one-flight recon page
                 const auto parts = route.split(':');
                 new ReconViewer{&w, parts.value(1).toStdString(), parts.value(2).toStdString()};
