@@ -226,7 +226,7 @@ bool fetchLatest(const std::string& model, const std::string& station, Run& out,
         auto names = dir.entryList({"bk_" + upper + "_*_" + modelName + ".z"}, QDir::Files, QDir::Name);
         if (!names.isEmpty()) {
             const QString name = names.last();
-            const QString run = name.mid(4 + upper.size() + 1, 11).replace('-', '/');
+            const QString run = name.mid(3 + upper.size() + 1, 11).replace('-', '/');   // (bk_ is 3 characters)
             const auto runAt = runDateTime(run.toStdString());
             QFile file{dir.filePath(name)};
             if (runAt.isValid() && QDateTime::currentDateTimeUtc() < runAt.addSecs(static_cast<qint64>(9.5 * 3600.0)) && file.open(QIODevice::ReadOnly)) {
