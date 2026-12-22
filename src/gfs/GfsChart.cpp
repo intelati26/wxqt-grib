@@ -2430,7 +2430,8 @@ void drawLegend(LegendState& state, const Label& drawLabel) {
         const size_t i = std::min(static_cast<size_t>(position), stops.size() - 2);
         return stops[i].first + (stops[i + 1].first - stops[i].first) * (position - static_cast<double>(i));
     };
-    const bool noBar = product.linesOnly || layerKey;   // (no scale to show: the lines, or the sets of a paintball, are the chart)
+    const bool paintball = product.source == "SPCREFS" && !product.overlays.empty() && product.overlays.front().first.rfind("Member ", 0) == 0;
+    const bool noBar = product.linesOnly || layerKey || paintball;   // (no scale to show: the lines, or the sets of a paintball, are the chart)
     for (int x = 0; !noBar && x < static_cast<int>(barWidth); x++) {
         const QRgb c = ramp->at(valueAt(x / barWidth));
         // a ramp that begins clear is drawn as the pale ground on the bar
@@ -2440,7 +2441,7 @@ void drawLegend(LegendState& state, const Label& drawLabel) {
     }
     p.setPen(QColor{60, 60, 60});
     p.setBrush(Qt::NoBrush);
-    if (layerKey) {   // (the key of the sets is drawn below, with the chance lines)
+    if (layerKey || paintball) {   // (the key of the sets is drawn below)
     } else if (!product.linesOnly) {
         p.drawRect(QRectF{barLeft, barTop, barWidth, barHeight});
     } else if (product.contours.size() > 1) {   // lines of several sets (models compared): a key, a sample of each line's color and what it is
@@ -2546,18 +2547,22 @@ void drawLegend(LegendState& state, const Label& drawLabel) {
     }
     // a small key for each overlay's colors (the same amounts as the main scale, from light to heavy)
     double keyLeft = barLeft;
-    const bool paintball = product.source == "SPCREFS" && !product.overlays.empty() && product.overlays.front().first.rfind("Member ", 0) == 0;
     if (paintball) {   // the members' colors, each with its name (the old REFS screen's key): the first is the chart's own fill
         const auto names = UtilitySpcRefs::memberNames();
         std::vector<QColor> colors{product.ramp.stops.back().second};
         for (const auto& overlay : product.overlays) {
             colors.push_back(overlay.second.stops.back().second);
         }
-        const double top = image.height() / S - 15.0;
+        double top = barTop;
         const QFontMetricsF metrics{p.font()};
         p.setPen(QColor{70, 70, 70});
         for (size_t i = 0; i < colors.size(); i++) {
-            const QString name = i < names.size() ? QString::fromStdString(names[i]) : QString{"Member %1"}.arg(i + 1);
+            // the store's ten by its names, then any sets added to them by their own; a second row when the first is full
+            const QString name = i >= 10 ? QString::fromStdString(product.overlays[i - 1].first) : i < names.size() ? QString::fromStdString(names[i]) : QString{"Member %1"}.arg(i + 1);
+            if (keyLeft + 13 + metrics.horizontalAdvance(name) > image.width() / S - margin) {
+                keyLeft = barLeft;
+                top += 13;
+            }
             p.setBrush(QColor{colors[i].red(), colors[i].green(), colors[i].blue()});
             p.setPen(QColor{60, 60, 60});
             p.drawRect(QRectF{keyLeft, top, 9, 9});

@@ -10,6 +10,105 @@
 namespace GfsChart {
 namespace detail {
 
+namespace {
+// the mean of the cells with a value within halfX columns and halfY rows (running sums along the rows, then down the columns); a cell with no value stays so
+GfsGrid::Grid boxMean(const GfsGrid::Grid& in, int halfX, int halfY) {
+        auto out = in;
+        const int columns = in.columns, rows = in.rows;
+        const auto pass = [] (std::vector<float>& values, size_t first, size_t stride, int length, int half, std::vector<double>& sum, std::vector<int>& n) {
+            for (int i = 0; i < length; i++) {
+                const float v = values[first + static_cast<size_t>(i) * stride];
+                sum[static_cast<size_t>(i) + 1] = sum[static_cast<size_t>(i)] + (std::isnan(v) ? 0.0 : v);
+                n[static_cast<size_t>(i) + 1] = n[static_cast<size_t>(i)] + (std::isnan(v) ? 0 : 1);
+            }
+            for (int i = 0; i < length; i++) {
+                float& v = values[first + static_cast<size_t>(i) * stride];
+                if (std::isnan(v)) {
+                    continue;
+                }
+                const auto lo = static_cast<size_t>(std::max(0, i - half)), hi = static_cast<size_t>(std::min(length, i + half + 1));
+                v = static_cast<float>((sum[hi] - sum[lo]) / (n[hi] - n[lo]));
+            }
+        };
+        GfsGrid::forRows(rows, out.values.size(), [&] (int from, int to) {
+            std::vector<double> sum(static_cast<size_t>(columns) + 1, 0.0);
+            std::vector<int> n(static_cast<size_t>(columns) + 1, 0);
+            for (int r = from; r < to; r++) {
+                pass(out.values, static_cast<size_t>(r) * static_cast<size_t>(columns), 1, columns, halfX, sum, n);
+            }
+        });
+        std::vector<double> sum(static_cast<size_t>(rows) + 1, 0.0);
+        std::vector<int> n(static_cast<size_t>(rows) + 1, 0);
+        for (int c = 0; c < columns; c++) {
+            pass(out.values, static_cast<size_t>(c), static_cast<size_t>(columns), rows, halfY, sum, n);
+        }
+        return out;
+    }
+}
+
+// SPC's neighborhood chance of 40 dBZ (%) from the reflectivity grids of `keys` (a member each): the share of them with a hit nearby, then smoothed
+GfsGrid::Grid nearbyShare(const Grids& g, const std::vector<std::string>& keys) {
+            GfsGrid::Grid out;
+            for (const auto& key : keys) {   // (the first member there is gives the pattern of the grid)
+                if (const auto found = g.find(key); found != g.end() && !found->second.empty()) {
+                    out = found->second;
+                    break;
+                }
+            }
+            if (out.empty()) {
+                return out;
+            }
+            const int columns = out.columns, rows = out.rows;
+            std::vector<int> count(out.values.size(), 0), have(out.values.size(), 0);
+            // SPC's neighborhood is 13 cells of 3 km each way: the same 39 km here, on a latitude / longitude grid (a degree of longitude is taken at the grid's middle latitude)
+            const double cellKm = out.step * 111.2;
+            const double middle = out.lat0 - out.step * rows / 2.0;
+            const int halfY = std::max(1, static_cast<int>(std::lround(39.0 / cellKm)));
+            const int halfX = std::max(1, static_cast<int>(std::lround(39.0 / (cellKm * std::cos(middle * 3.14159265358979 / 180.0)))));
+            for (const auto& key : keys) {
+                const auto found = g.find(key);
+                if (found == g.end() || found->second.values.size() != out.values.size()) {
+                    continue;
+                }
+                const auto& grid = found->second;
+                // a square neighborhood: a cell is near a hit if there is one within halfX cells along the row in any row within halfY (a running total along each
+                // row, then another down each column, makes each of those one subtraction)
+                const auto w = static_cast<size_t>(columns);
+                std::vector<uint8_t> inRow(grid.values.size(), 0);
+                GfsGrid::forRows(rows, grid.values.size(), [&] (int from, int to) {   // (each band writes only its own rows)
+                    std::vector<int> run(w + 1, 0);
+                    for (int r = from; r < to; r++) {
+                        for (int c = 0; c < columns; c++) {
+                            const float v = grid.values[static_cast<size_t>(r) * w + static_cast<size_t>(c)];
+                            run[static_cast<size_t>(c) + 1] = run[static_cast<size_t>(c)] + (!std::isnan(v) && v >= 40.0f ? 1 : 0);
+                        }
+                        for (int c = 0; c < columns; c++) {
+                            inRow[static_cast<size_t>(r) * w + static_cast<size_t>(c)] = run[static_cast<size_t>(std::min(columns, c + halfX + 1))] > run[static_cast<size_t>(std::max(0, c - halfX))] ? 1 : 0;
+                        }
+                    }
+                });
+                std::vector<int> run(static_cast<size_t>(rows) + 1, 0);
+                for (int c = 0; c < columns; c++) {
+                    for (int r = 0; r < rows; r++) {
+                        run[static_cast<size_t>(r) + 1] = run[static_cast<size_t>(r)] + inRow[static_cast<size_t>(r) * w + static_cast<size_t>(c)];
+                    }
+                    for (int r = 0; r < rows; r++) {
+                        const size_t at = static_cast<size_t>(r) * w + static_cast<size_t>(c);
+                        have[at] += std::isnan(grid.values[at]) ? 0 : 1;
+                        count[at] += run[static_cast<size_t>(std::min(rows, r + halfY + 1))] > run[static_cast<size_t>(std::max(0, r - halfY))] ? 1 : 0;
+                    }
+                }
+            }
+            for (size_t i = 0; i < out.values.size(); i++) {
+                out.values[i] = have[i] > 0 ? static_cast<float>(100.0 * count[i] / have[i]) : std::nanf("");
+            }
+            // then SPC's sigma of about 40 km: three box blurs as wide as the neighborhood (the yes / no edges of a few members become a smooth chance)
+            for (int pass = 0; pass < 3; pass++) {
+                out = boxMean(out, halfX, halfY);
+            }
+    return out;
+}
+
 void refsProducts(std::vector<Product>& p) {
     const auto make = [] (const char * id, const char * label) {
         Product x;
@@ -86,96 +185,17 @@ void refsProducts(std::vector<Product>& p) {
         x.legendStep = 0;
         p.push_back(x);
     }
-    // the mean of the cells with a value within halfX columns and halfY rows (running sums along the rows, then down the columns); a cell with no value stays so
-    const auto boxMean = [] (const GfsGrid::Grid& in, int halfX, int halfY) {
-        auto out = in;
-        const int columns = in.columns, rows = in.rows;
-        const auto pass = [] (std::vector<float>& values, size_t first, size_t stride, int length, int half, std::vector<double>& sum, std::vector<int>& n) {
-            for (int i = 0; i < length; i++) {
-                const float v = values[first + static_cast<size_t>(i) * stride];
-                sum[static_cast<size_t>(i) + 1] = sum[static_cast<size_t>(i)] + (std::isnan(v) ? 0.0 : v);
-                n[static_cast<size_t>(i) + 1] = n[static_cast<size_t>(i)] + (std::isnan(v) ? 0 : 1);
-            }
-            for (int i = 0; i < length; i++) {
-                float& v = values[first + static_cast<size_t>(i) * stride];
-                if (std::isnan(v)) {
-                    continue;
-                }
-                const auto lo = static_cast<size_t>(std::max(0, i - half)), hi = static_cast<size_t>(std::min(length, i + half + 1));
-                v = static_cast<float>((sum[hi] - sum[lo]) / (n[hi] - n[lo]));
-            }
-        };
-        GfsGrid::forRows(rows, out.values.size(), [&] (int from, int to) {
-            std::vector<double> sum(static_cast<size_t>(columns) + 1, 0.0);
-            std::vector<int> n(static_cast<size_t>(columns) + 1, 0);
-            for (int r = from; r < to; r++) {
-                pass(out.values, static_cast<size_t>(r) * static_cast<size_t>(columns), 1, columns, halfX, sum, n);
-            }
-        });
-        std::vector<double> sum(static_cast<size_t>(rows) + 1, 0.0);
-        std::vector<int> n(static_cast<size_t>(rows) + 1, 0);
-        for (int c = 0; c < columns; c++) {
-            pass(out.values, static_cast<size_t>(c), static_cast<size_t>(columns), rows, halfY, sum, n);
-        }
-        return out;
-    };
     // the SPC's neighborhood chance for the paintballs: the grids "chance" (%) and an all-clear "base" for the fill
-    const auto paintballChance = [boxMean] (Grids& g, const Context&) {
-            GfsGrid::Grid out;
-            for (const auto& [key, grid] : g) {   // (any layer left: the first one is the pattern of the grid)
+    const auto paintballChance = [] (Grids& g, const Context&) {
+            std::vector<std::string> keys;
+            for (const auto& [key, grid] : g) {
                 if (key[0] == 'r' && !grid.empty()) {
-                    out = grid;
-                    break;
+                    keys.push_back(key);
                 }
             }
+            auto out = nearbyShare(g, keys);
             if (out.empty()) {
                 return;
-            }
-            const int columns = out.columns, rows = out.rows;
-            std::vector<int> count(out.values.size(), 0), have(out.values.size(), 0);
-            // SPC's neighborhood is 13 cells of 3 km each way: the same 39 km here, on a latitude / longitude grid (a degree of longitude is taken at the grid's middle latitude)
-            const double cellKm = out.step * 111.2;
-            const double middle = out.lat0 - out.step * rows / 2.0;
-            const int halfY = std::max(1, static_cast<int>(std::lround(39.0 / cellKm)));
-            const int halfX = std::max(1, static_cast<int>(std::lround(39.0 / (cellKm * std::cos(middle * 3.14159265358979 / 180.0)))));
-            for (const auto& [key, grid] : g) {
-                if (key[0] != 'r' || grid.empty() || grid.values.size() != out.values.size()) {
-                    continue;
-                }
-                // a square neighborhood: a cell is near a hit if there is one within halfX cells along the row in any row within halfY (a running total along each
-                // row, then another down each column, makes each of those one subtraction)
-                const auto w = static_cast<size_t>(columns);
-                std::vector<uint8_t> inRow(grid.values.size(), 0);
-                GfsGrid::forRows(rows, grid.values.size(), [&] (int from, int to) {   // (each band writes only its own rows)
-                    std::vector<int> run(w + 1, 0);
-                    for (int r = from; r < to; r++) {
-                        for (int c = 0; c < columns; c++) {
-                            const float v = grid.values[static_cast<size_t>(r) * w + static_cast<size_t>(c)];
-                            run[static_cast<size_t>(c) + 1] = run[static_cast<size_t>(c)] + (!std::isnan(v) && v >= 40.0f ? 1 : 0);
-                        }
-                        for (int c = 0; c < columns; c++) {
-                            inRow[static_cast<size_t>(r) * w + static_cast<size_t>(c)] = run[static_cast<size_t>(std::min(columns, c + halfX + 1))] > run[static_cast<size_t>(std::max(0, c - halfX))] ? 1 : 0;
-                        }
-                    }
-                });
-                std::vector<int> run(static_cast<size_t>(rows) + 1, 0);
-                for (int c = 0; c < columns; c++) {
-                    for (int r = 0; r < rows; r++) {
-                        run[static_cast<size_t>(r) + 1] = run[static_cast<size_t>(r)] + inRow[static_cast<size_t>(r) * w + static_cast<size_t>(c)];
-                    }
-                    for (int r = 0; r < rows; r++) {
-                        const size_t at = static_cast<size_t>(r) * w + static_cast<size_t>(c);
-                        have[at] += std::isnan(grid.values[at]) ? 0 : 1;
-                        count[at] += run[static_cast<size_t>(std::min(rows, r + halfY + 1))] > run[static_cast<size_t>(std::max(0, r - halfY))] ? 1 : 0;
-                    }
-                }
-            }
-            for (size_t i = 0; i < out.values.size(); i++) {
-                out.values[i] = have[i] > 0 ? static_cast<float>(100.0 * count[i] / have[i]) : std::nanf("");
-            }
-            // then SPC's sigma of about 40 km: three box blurs as wide as the neighborhood (the yes / no edges of a few members become a smooth chance)
-            for (int pass = 0; pass < 3; pass++) {
-                out = boxMean(out, halfX, halfY);
             }
             g["chance"] = out;
             auto none = out;   // the fill is clear (a layer taken out cannot leave the chart without one): every layer is an overlay in its own color

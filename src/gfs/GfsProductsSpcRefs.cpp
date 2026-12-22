@@ -129,6 +129,47 @@ void spcRefsProducts(std::vector<Product>& p) {
             x.fillTitle = source.label + ": each member over the limit in its own color";
             x.legendStep = 0;
             p.push_back(x);
+            if (source.id == "cref_pb_t040") {   // the same with NSSL's two MPAS runs painted in and counted in the lines
+                auto m = x;
+                m.id = source.id + "_mpas";
+                m.label = source.label + ", with NSSL MPAS";
+                m.extras = {{"MPAS-HT", GfsData::Want{"r1", "REFC", "entire atmosphere", "", "", ""}, "MPAS-HT"}, {"MPAS-RN", GfsData::Want{"r2", "REFC", "entire atmosphere", "", "", ""}, "MPAS-RN"}};
+                m.derive = [members = x.derive] (Grids& g, const Context& context) {
+                    members(g, context);
+                    std::vector<std::string> added;
+                    for (const auto& [key, name] : {std::pair{"r1", "MPAS-HT"}, std::pair{"r2", "MPAS-RN"}}) {
+                        const auto found = g.find(key);
+                        if (found == g.end() || found->second.empty()) {
+                            continue;
+                        }
+                        auto bit = found->second;
+                        for (auto& v : bit.values) {
+                            v = std::isnan(v) ? v : v >= 40.0f ? 1.0f : 0.0f;
+                        }
+                        g[name] = std::move(bit);
+                        added.push_back(key);
+                    }
+                    // SPC's own chance for its members, weighted with the added runs' by their counts (the smoothing of an average is the average of the smoothings). An HRRR run ends
+                    // at its hour 48, so the HRRR and the ones 6 and 12 hours older leave SPC's ten after hours 48, 42 and 36
+                    const int spc = 10 - (context.hour > 48) - (context.hour > 42) - (context.hour > 36);
+                    const auto extra = nearbyShare(g, added);
+                    const auto chance = g.find("n1");
+                    if (chance == g.end() || extra.values.size() != chance->second.values.size()) {
+                        return;
+                    }
+                    const auto n = static_cast<float>(added.size());
+                    for (size_t i = 0; i < extra.values.size(); i++) {
+                        float& v = chance->second.values[i];
+                        if (!std::isnan(v) && !std::isnan(extra.values[i])) {
+                            v = (static_cast<float>(spc) * v + n * extra.values[i] / 100.0f) / (static_cast<float>(spc) + n);
+                        }
+                    }
+                };
+                m.overlays.push_back({"MPAS-HT", solid(0xe377c2)});
+                m.overlays.push_back({"MPAS-RN", solid(0xd62728)});
+                m.fillTitle = source.label + ": each member over the limit in its own color; NSSL MPAS (experimental) painted and counted";
+                p.push_back(m);
+            }
             continue;
         }
         const double factor = source.factor, offset = source.offset;

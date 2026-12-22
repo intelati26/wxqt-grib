@@ -234,6 +234,7 @@ void pppProducts(std::vector<Product>& p);
 void cfs30Products(std::vector<Product>& p);
 
 void spcRefsProducts(std::vector<Product>& p);
+GfsGrid::Grid nearbyShare(const Grids& g, const std::vector<std::string>& keys);   // the paintballs' neighborhood chance (%)
 
 // ECMWF's two ensembles (the physical IFS-ENS and the AI AIFS-ENS) are one family: their charts come from one function, and this table is the only place that names them. `name` is what their members
 // are called in the layers, `prefix` starts the ids of the charts made from the user's amounts, `step` is the hours between their files
