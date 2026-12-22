@@ -1166,7 +1166,7 @@ namespace {
                 targets.push_back({extra.want.key, valid});
             }
             for (const auto& [key, validAt] : targets) {
-                const int first = extra.lag > 0 ? baseBack[extra.source] + extra.lag : 0, last = extra.lag > 0 ? first + 1 : 3;
+                const int first = extra.lag > 0 ? baseBack[extra.source] + extra.lag : 0, last = extra.lag > 0 ? first + 1 : extra.tries;
                 for (int back = first; back < last; back++) {
                     const auto t = start.addSecs(-static_cast<qint64>(back) * step * 3600 - static_cast<qint64>(start.time().hour() % step) * 3600);
                     const GfsData::Run used{t.toString("yyyyMMdd").toStdString(), t.toString("HH").toStdString()};

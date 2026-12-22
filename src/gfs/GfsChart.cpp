@@ -2557,6 +2557,9 @@ void drawLegend(LegendState& state, const Label& drawLabel) {
         const QFontMetricsF metrics{p.font()};
         p.setPen(QColor{70, 70, 70});
         for (size_t i = 0; i < colors.size(); i++) {
+            if (i >= 10 && grids.find(product.overlays[i - 1].first) == grids.end()) {   // (an added run that is not posted, or ends before this hour)
+                continue;
+            }
             // the store's ten by its names, then any sets added to them by their own; a second row when the first is full
             const QString name = i >= 10 ? QString::fromStdString(product.overlays[i - 1].first) : i < names.size() ? QString::fromStdString(names[i]) : QString{"Member %1"}.arg(i + 1);
             if (keyLeft + 13 + metrics.horizontalAdvance(name) > image.width() / S - margin) {

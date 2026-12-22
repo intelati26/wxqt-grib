@@ -134,6 +134,9 @@ void spcRefsProducts(std::vector<Product>& p) {
                 m.id = source.id + "_mpas";
                 m.label = source.label + ", with NSSL MPAS";
                 m.extras = {{"MPAS-HT", GfsData::Want{"r1", "REFC", "entire atmosphere", "", "", ""}, "MPAS-HT"}, {"MPAS-RN", GfsData::Want{"r2", "REFC", "entire atmosphere", "", "", ""}, "MPAS-RN"}};
+                // the newest run of each that has the hour, as far back as 30 hours before the chart's (48 hours of MPAS then still reach the chart's run + 18, where the hourly HRRR and
+                // RRFS runs end): 6 runs of MPAS-HT (every 6 hours), 3 of MPAS-RN (every 12)
+                m.extras[0].tries = 6;
                 m.derive = [members = x.derive] (Grids& g, const Context& context) {
                     members(g, context);
                     std::vector<std::string> added;
