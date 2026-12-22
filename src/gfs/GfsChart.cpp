@@ -2665,8 +2665,16 @@ void drawLegend(LegendState& state, const Label& drawLabel) {
         keyLeft += 13 + 52;
     }
     p.setPen(QColor{110, 110, 110});
-    drawLabel(QRectF{0, image.height() / S - 16.0, image.width() / S - static_cast<double>(margin), 14}, Qt::AlignRight, QString::fromStdString("Data: " + [&product, &run] {
+    drawLabel(QRectF{0, image.height() / S - 16.0, image.width() / S - static_cast<double>(margin), 14}, Qt::AlignRight, QString::fromStdString("Data: " + [&product, &run, &grids] {
         auto text = sourceLabel(product.source, run.date + run.cycle);
+        if (product.source == "CFS30") {   // the runs the mean was made of, by name
+            for (const auto& [key, grid] : grids) {
+                if (!grid.run.empty()) {
+                    text = "NOAA/NCEP CFSv2, the mean of " + grid.run;
+                    break;
+                }
+            }
+        }
         for (const auto& extra : product.extras) {   // the other models a chart draws from
             if (extra.lag > 0) {   // (an older run of a source that is credited already)
                 continue;

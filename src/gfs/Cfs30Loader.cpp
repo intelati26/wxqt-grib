@@ -52,6 +52,11 @@ namespace {
         out.step = step;
         out.values.resize(static_cast<size_t>(columns) * static_cast<size_t>(rows));
         in.readRawData(reinterpret_cast<char *>(out.values.data()), static_cast<int>(out.values.size() * sizeof(float)));
+        if (!in.atEnd()) {   // the runs it was made from (a file of before has none)
+            QByteArray runs;
+            in >> runs;
+            out.run = runs.toStdString();
+        }
         return true;
     }
     void writeCache(const QString& path, const GfsGrid::Grid& grid) {
@@ -59,6 +64,7 @@ namespace {
         QDataStream out{&raw, QIODevice::WriteOnly};
         out << static_cast<qint32>(grid.columns) << static_cast<qint32>(grid.rows) << grid.lon0 << grid.lat0 << grid.step;
         out.writeRawData(reinterpret_cast<const char *>(grid.values.data()), static_cast<int>(grid.values.size() * sizeof(float)));
+        out << QByteArray::fromStdString(grid.run);
         QDir{}.mkpath(cacheDir());
         QFile file{path};
         if (file.open(QIODevice::WriteOnly)) {
@@ -116,6 +122,12 @@ namespace {
         }
         // the four newest runs' member 1 (whole nine month forecasts six hours apart): their mean is steadier than one run's
         const auto runs = UtilityCfs::recentRuns(run, 4);
+        const auto stamp = [] (const UtilityCfs::Run& r) { return UtilityCfs::runTime(r).toString("MM-dd HH").toStdString() + "z"; };
+        std::string used;   // what the chart's "Data:" line says they were
+        if (!runs.empty()) {
+            const bool newestFirst = UtilityCfs::runTime(runs.front()) > UtilityCfs::runTime(runs.back());
+            used = std::to_string(runs.size()) + " runs, " + stamp(newestFirst ? runs.back() : runs.front()) + " to " + stamp(newestFirst ? runs.front() : runs.back());
+        }
         struct Job {
             UtilityCfs::Run run;
             int hour;
@@ -171,6 +183,7 @@ namespace {
         for (auto& v : sum.values) {
             v /= static_cast<float>(count);
         }
+        sum.run = used;
         if (values) {   // the stretch's own mean, no normal
             out = sum;
             writeCache(cacheFile(today, length, key, baseline, true), out);
