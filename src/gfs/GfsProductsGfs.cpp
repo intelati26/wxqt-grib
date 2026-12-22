@@ -64,7 +64,7 @@ for (const auto& [id, label, level, interval] : {std::tuple{"500_vort_ht", "500m
     p.push_back(x);
 }
 // the lower levels: temperature filled
-for (const auto& [id, label, level, interval] : {std::tuple{"850_temp_ht", "850mb Temperature, Wind and Height", "850 mb", 3.0}, {"925_temp_ht", "925mb Temperature, Wind and Height", "925 mb", 3.0}}) {
+for (const auto& [id, label, level, interval] : {std::tuple{"850_temp_ht", "850mb Temperature, Wind and Height", "850 mb", 3.0}, {"925_temp_ht", "925mb Temperature, Wind and Height", "925 mb", 3.0}, {"1000_temp_ht", "1000mb Temperature, Wind and Height", "1000 mb", 3.0}}) {
     auto x = upper(id, label, level, interval);
     x.wants.push_back(want("t", "TMP", level));
     x.fill = [] (const Grids& g) { return pick(g, "t"); };
@@ -226,6 +226,11 @@ for (const auto& [theta0, levels, top, name] : {std::tuple{850.0, std::vector<in
     y.wants = {want("z", "HGT", "850 mb"), want("rh", "RH", "850 mb"), want("u", "UGRD", "850 mb"), want("v", "VGRD", "850 mb")};
     y.contours = {heights(3)};
     p.push_back(y);
+    auto low = y;
+    low.id = "925_rh_ht";
+    low.label = "925mb Relative Humidity and Height";
+    low.wants = {want("z", "HGT", "925 mb"), want("rh", "RH", "925 mb"), want("u", "UGRD", "925 mb"), want("v", "VGRD", "925 mb")};
+    p.push_back(low);
     auto w = x;   // 700 mb: with the vertical motion (omega) as lines, the rising air only
     w.id = "700_rh_ht";
     w.label = "700mb Relative Humidity, Height and Omega";
@@ -1466,6 +1471,11 @@ for (auto& chart : p) {
 }
 {
     auto x = upper("850_wnd_ht", "850mb Height and Wind", "850 mb", 3);
+    x.ramp = lowWind();
+    p.push_back(x);
+}
+for (const auto& [id, label, level] : {std::tuple{"925_wnd_ht", "925mb Height and Wind", "925 mb"}, {"1000_wnd_ht", "1000mb Height and Wind", "1000 mb"}}) {
+    auto x = upper(id, label, level, 3);
     x.ramp = lowWind();
     p.push_back(x);
 }

@@ -937,6 +937,10 @@ const std::vector<Entry>& table() {
         {"z500_trend", "500mb Height and 48-hour Change", "Changes and trends", 38, "Change", "#mb height change", "500 mb", "Change", "", "", "", "", "", "", "500", "Heights", false, false, false, "z#_trend", true, false},
         {"z700_mean", "700 mb Height (ensemble mean)", "SPC REFS: Surface and upper air", 1, "Product grid (product, hour, type)", "# mb Height (ensemble mean)", "700 mb", "Value", "700 mb Height | instant | Ensemble mean", "700 mb Height", "instant", "", "Ensemble mean", "", "700", "", false, false, false, "z#_mean", false, false},
         {"z850_mean", "850 mb Height (ensemble mean)", "SPC REFS: Surface and upper air", 1, "Product grid (product, hour, type)", "# mb Height (ensemble mean)", "850 mb", "Value", "850 mb Height | instant | Ensemble mean", "850 mb Height", "instant", "", "Ensemble mean", "", "850", "", false, false, false, "z#_mean", false, false},
+        {"925_wnd_ht", "925mb Height and Wind", "Upper air", 38, "Value (field at a level)", "Wind speed", "925 mb", "Value", "", "", "", "", "", "", "925", "Heights", true, false, false, "#_wnd_ht", false, false},
+        {"1000_wnd_ht", "1000mb Height and Wind", "Upper air", 38, "Value (field at a level)", "Wind speed", "1000 mb", "Value", "", "", "", "", "", "", "1000", "Heights", true, false, false, "#_wnd_ht", false, false},
+        {"925_rh_ht", "925mb Relative Humidity and Height", "Upper air", 38, "Value (field at a level)", "Relative humidity", "925 mb", "Value", "", "", "", "", "", "", "925", "Heights", true, false, false, "#_rh_ht", false, false},
+        {"1000_temp_ht", "1000mb Temperature, Wind and Height", "Upper air", 35, "Value (field at a level)", "Temperature", "1000 mb", "Value", "", "", "", "", "", "", "1000", "Heights", true, false, false, "#_temp_ht", false, false},
     };
     return entries;
 }
