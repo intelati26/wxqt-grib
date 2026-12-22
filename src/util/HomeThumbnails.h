@@ -41,6 +41,9 @@ namespace HomeThumbnails {
     // blocking: the latest picture as image bytes (a download, or a render for the GRIB entries); empty on failure.
     // Use off the UI thread.
     QByteArray fetch(const string& token);
+    // the picture a tile showed last time (the RTMA tiles: shown at once while the newest is drawn behind it); empty when none
+    QByteArray fetchNew(const string& token);   // (fetch without keeping the picture)
+    QByteArray keptPicture(const string& token);
 }
 
 #endif  // HOMETHUMBNAILS_H

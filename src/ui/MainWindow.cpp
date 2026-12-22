@@ -294,6 +294,14 @@ void MainWindow::startStage(unsigned generation, int stage) {
 }
 
 void MainWindow::loadThumbnail(const string& token, std::function<void()> done) {
+    if (const auto kept = HomeThumbnails::keptPicture(token); !kept.isEmpty()) {   // the picture of last time at once; the newest replaces it when drawn
+        const auto found = imageWidgets.find(token);
+        if (found != imageWidgets.end() && imageBytes.find(token) == imageBytes.end()) {
+            const auto * entry = HomeThumbnails::find(token);
+            imageBytes[token] = kept;
+            found->second.setToWidth(kept, thumbnailSize(), entry != nullptr && entry->white);
+        }
+    }
     const auto bytes = std::make_shared<QByteArray>();
     new FutureVoid{this,
         [token, bytes] { *bytes = HomeThumbnails::fetch(token); },

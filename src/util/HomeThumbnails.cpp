@@ -40,6 +40,7 @@
 #include <atomic>
 #include <thread>
 #include <QDir>
+#include <QRegularExpression>
 #include <QFileInfo>
 #include "settings/Location.h"
 #include "util/Utility.h"
@@ -304,7 +305,40 @@ namespace {
     }
 }
 
+// the file of a tile's last picture: the RTMA tiles differ by the chart and the area they draw
+static QString keptFile(const string& token) {
+    if (token != "RTMA_AREA" && token != "RTMA_SECOND") {
+        return {};
+    }
+    const auto chart = token == "RTMA_AREA" ? string{"2m_temp_10m_wnd"} : HomeThumbnails::rtmaSecondChart();
+    QString name = QString::fromStdString(token + "_" + chart + "_" + Utility::readPref("MODELNCEPSECTORLASTUSED", "CONUS"));
+    name.replace(QRegularExpression{"[^A-Za-z0-9_-]"}, "_");
+    return GfsCache::folder() + "/home/" + name + ".png";
+}
+
+QByteArray HomeThumbnails::keptPicture(const string& token) {
+    const auto file = keptFile(token);
+    QFile in{file};
+    if (file.isEmpty() || !in.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    const auto bytes = in.readAll();
+    return decodes(bytes) ? bytes : QByteArray{};
+}
+
 QByteArray HomeThumbnails::fetch(const string& token) {
+    const auto bytes = fetchNew(token);
+    if (const auto file = keptFile(token); !file.isEmpty() && !bytes.isEmpty()) {
+        QDir{}.mkpath(QFileInfo{file}.absolutePath());
+        QFile out{file};
+        if (out.open(QIODevice::WriteOnly)) {
+            out.write(bytes);
+        }
+    }
+    return bytes;
+}
+
+QByteArray HomeThumbnails::fetchNew(const string& token) {
     if (token == "WX_STORY") {   // the newest story of the location's office in effect, a title line above it, and a red note when its decision support packet is in effect
         const auto office = Location::wfo();
         const auto stories = WeatherStory::active(office);
