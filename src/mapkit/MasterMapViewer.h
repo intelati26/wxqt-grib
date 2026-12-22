@@ -286,7 +286,7 @@ private:
     QLabel * optionsTitle{};
     vector<std::unique_ptr<MapLayer>> layers;       // in painting order
     std::map<string, QTreeWidgetItem *> items;      // layer id -> its tree item
-    std::set<long long> cells;                      // the patches claimed in this painting
+    std::set<std::array<long long, 4>> cells;       // the patches claimed in this painting (column, row, spacing, copy of the world)
     std::map<string, std::time_t> refreshed;
     QTimer timer;
     QTimer listTimer;   // the list of layers on is made again a moment after the map is painted again

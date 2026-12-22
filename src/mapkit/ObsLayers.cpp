@@ -195,7 +195,8 @@ void StationLayer::paint(QPainter& painter, MapHost& host) {
             continue;
         }
         const QPointF at = t(s.lat, s.lon);
-        if (at.x() < -500.0 || at.x() > 500.0 || at.y() < -250.0 || at.y() > -250.0 + 1000.0 * host.view().pixelHeight() / std::max(1, host.view().pixelWidth())) {
+        const double margin = spacing * perPixel;   // (a patch half off the screen keeps its station while the other half shows)
+        if (at.x() < -500.0 - margin || at.x() > 500.0 + margin || at.y() < -250.0 - margin || at.y() > -250.0 + margin + 1000.0 * host.view().pixelHeight() / std::max(1, host.view().pixelWidth())) {
             continue;
         }
         const QPointF pixels{(at.x() + 500.0) / perPixel, (at.y() + 250.0) / perPixel};

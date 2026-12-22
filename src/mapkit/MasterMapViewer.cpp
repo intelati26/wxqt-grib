@@ -4397,10 +4397,13 @@ void MasterMapViewer::tick() {
 
 bool MasterMapViewer::claimCell(const QPointF& pixels, double spacing) {
     spacing *= thinning;   // a picture made for the globe or an export is finer than the screen: the marks keep the spacing, in degrees, they have on screen
-    const long long columns = static_cast<long long>(std::ceil(mapView->pixelWidth() / spacing)) + 2;
-    const long long cell = static_cast<long long>(std::floor(pixels.y() / spacing) + 1) * columns + static_cast<long long>(std::floor(pixels.x() / spacing) + 1);
-    // two spacings share nothing: the spacing is part of the key
-    return cells.insert(cell * 64 + static_cast<long long>(spacing) % 64).second;
+    // the patches are fixed to the map, not to the screen (they are counted from where latitude 0, longitude 0 falls), so that dragging the map does not change which mark of a
+    // patch is the one drawn; each copy of the world has its own, and two spacings share nothing
+    const QPointF zero = mapView->transform()(0.0, 0.0);
+    const double px = mapView->unitsPerPixel();
+    const auto column = static_cast<long long>(std::floor((pixels.x() - (zero.x() + 500.0) / px) / spacing));
+    const auto row = static_cast<long long>(std::floor((pixels.y() - (zero.y() + 250.0) / px) / spacing));
+    return cells.insert({column, row, static_cast<long long>(spacing), mapView->worldCopyNow()}).second;
 }
 
 void MasterMapViewer::background(std::function<void()> work, std::function<void()> done) {
