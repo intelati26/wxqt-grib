@@ -158,7 +158,7 @@ protected:
             titleFont.setBold(true);
             painter.setFont(titleFont);
             painter.drawText(QRect{10, 4, width - 20, 20}, Qt::AlignLeft | Qt::AlignVCenter, title);
-            const int skewWidth = static_cast<int>(width * 0.56);
+            const int skewWidth = static_cast<int>(width * 0.50);
             const QRect skew{46, 30, skewWidth - 46 - 8, height - 30 - 22};
             const int rightX = skewWidth + 6;
             const int rightWidth = width - rightX - 8;
@@ -1157,18 +1157,20 @@ private:
                             true});
 
         // SPC's "best guess precip type", from the profile (SoundingPrecip, after SHARPpy)
+        QString precipType;
+        QString precipDetail;
         {
             const auto guess = SoundingPrecip::bestGuess(*profile);
-            QString text = QString::fromStdString(guess.type.empty() ? std::string{"--"} : guess.type);
+            precipType = QString::fromStdString(guess.type.empty() ? std::string{"--"} : guess.type);
             if (have(guess.surfaceTempC)) {
-                text += QString("  -  sfc temp %1 F").arg(guess.surfaceTempC * 1.8 + 32.0, 0, 'f', 1);
+                precipDetail = QString("sfc temp %1 F").arg(guess.surfaceTempC * 1.8 + 32.0, 0, 'f', 1);
             }
             if (guess.phase >= 0 && have(guess.sourcePressure)) {
-                text += QString(", source ~%1 mb (%2 C)").arg(guess.sourcePressure, 0, 'f', 0).arg(guess.sourceTemp, 0, 'f', 0);
+                precipDetail += QString(", source ~%1 mb (%2 C)").arg(guess.sourcePressure, 0, 'f', 0).arg(guess.sourceTemp, 0, 'f', 0);
             } else if (guess.phase < 0) {
-                text += ", no saturated layer below 5 km";
+                precipDetail += ", no saturated layer below 5 km";
             }
-            sections.push_back({{"Best guess precip type"}, {{text}}, false});
+            sections.push_back({{"Best guess precip type"}, {{precipDetail.isEmpty() ? precipType : precipType + "  -  " + precipDetail}}, false});
         }
         {   // SPC's flow chart of the possible hazard types, run on this sounding (the chart is under the Hazards button)
             const auto hazard = SoundingHazard::classify(*profile, a);
@@ -1200,44 +1202,85 @@ private:
             sections = chosen;
         }
 
-        painter.save();
-        QFont font{painter.font()};
-        // the largest size (14 px down to 7) at which every table fits the area, in height and (for the widest cell) width
+        // the columns the tables are stacked in: one, except that the dynamic layout's single tall stack (42 rows) forces tiny
+        // type in most windows, so it goes into two side by side when that lets the text be larger
+        std::vector<std::vector<GridSection>> columnsOf{sections};
+        int pixelSize = fittingSize(painter.font(), sections, area.width(), area.height());
+        const int columnGap = 6;
+        const int half = (area.width() - columnGap) / 2;
+        if (group < 0) {
+            auto wide = sections;
+            // the two that would set the size in half the width: the precip text on two rows, the six moisture values on two
+            wide[7] = {{"Best guess precip type"}, {{precipType}, {precipDetail}}, false};
+            const auto moisture = sections[4];
+            const auto part = [&moisture] (size_t from) {
+                const auto slice = [from] (const vector<QString>& cells) { return vector<QString>{cells[from], cells[from + 1], cells[from + 2]}; };
+                return GridSection{slice(moisture.header), {slice(moisture.rows[0])}, false};
+            };
+            const std::vector<GridSection> left{wide[0], wide[1], wide[2], wide[9]};
+            const std::vector<GridSection> right{wide[3], part(0), part(3), wide[5], wide[6], wide[7], wide[8], wide[10], wide[11], wide[12]};
+            const int twoSize = std::min(fittingSize(painter.font(), left, half, area.height()), fittingSize(painter.font(), right, half, area.height()));
+            if (twoSize > pixelSize) {
+                pixelSize = twoSize;
+                columnsOf = {left, right};
+            }
+        }
+        for (size_t i = 0; i < columnsOf.size(); i += 1) {
+            const QRect column = columnsOf.size() == 1 ? area : QRect{area.left() + static_cast<int>(i) * (half + columnGap), area.top(), half, area.height()};
+            drawSections(painter, columnsOf[i], column, std::max(pixelSize, 7));
+        }
+    }
+
+    static constexpr int tableGap{3};
+
+    // the largest size (14 px down to 7) at which every table fits, in height and (for the widest cell) width; 0 if none does
+    static int fittingSize(QFont font, const vector<GridSection>& sections, int width, int height) {
         int rowsTotal = 0;
         for (const auto& section : sections) {
             rowsTotal += static_cast<int>(section.rows.size()) + 1 + (section.banner ? 2 : 0);
         }
-        const int gap = 3;
         const int gaps = static_cast<int>(sections.size()) - 1;
         int pixelSize = 14;
-        for (; pixelSize > 7; pixelSize -= 1) {
+        for (; pixelSize >= 7; pixelSize -= 1) {
             font.setPixelSize(pixelSize);
+            QFont boldFont = font;
+            boldFont.setBold(true);
             const QFontMetrics metrics{font};
+            const QFontMetrics boldMetrics{boldFont};
             const int rowHeight = metrics.height() + 2;
-            bool fits = rowHeight * rowsTotal + gap * gaps <= area.height();
+            bool fits = rowHeight * rowsTotal + tableGap * gaps <= height;
             for (const auto& section : sections) {
                 const int columns = static_cast<int>(section.header.size());
                 const double labelShare = section.labelColumn ? 1.45 : 1.0;
-                const double unit = area.width() / (columns - 1 + labelShare);
+                const double unit = width / (columns - 1 + labelShare);
                 auto widest = [&] (const vector<QString>& cells, bool header) {
                     for (size_t c = 0; c < cells.size(); c += 1) {
                         const double cellWidth = (c == 0 ? labelShare : 1.0) * unit - 8;
-                        if (metrics.horizontalAdvance(cells[c]) > cellWidth) {
+                        const bool heavy = header || (c == 0 && section.labelColumn);
+                        if ((heavy ? boldMetrics : metrics).horizontalAdvance(cells[c]) > cellWidth) {
                             return false;
                         }
                     }
-                    (void) header;
                     return true;
                 };
                 fits = fits && widest(section.header, true);
-                for (const auto& row : section.rows) {
-                    fits = fits && widest(row, false);
+                if (!section.banner) {
+                    for (const auto& row : section.rows) {
+                        fits = fits && widest(row, false);
+                    }
                 }
             }
             if (fits) {
-                break;
+                return pixelSize;
             }
         }
+        return 0;
+    }
+
+    // one stack of tables, top to bottom, in the given size
+    static void drawSections(ChartPainter& painter, const vector<GridSection>& sections, const QRect& area, int pixelSize) {
+        painter.save();
+        QFont font{painter.font()};
         font.setPixelSize(pixelSize);
         const QFontMetrics metrics{font};
         const int rowHeight = metrics.height() + 2;
@@ -1297,7 +1340,7 @@ private:
             }
             painter.setPen(lines);
             painter.drawRect(QRectF{static_cast<double>(area.left()), static_cast<double>(sectionTop), static_cast<double>(area.width()), static_cast<double>(y - sectionTop)});
-            y += gap;
+            y += tableGap;
         }
         painter.restore();
     }
