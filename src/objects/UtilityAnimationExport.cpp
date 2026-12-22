@@ -728,7 +728,7 @@ QString UtilityAnimationExport::updatedText(const QByteArray& bytes) {
 
 bool UtilityAnimationExport::saveWithDialog(QWidget * parent, const vector<QByteArray>& loadedFrames, int frameDelayMs,
                                             const QByteArray& still, const QString& baseName,
-                                            const QByteArray& metaBytes, bool datePrefix, const QString& stillBaseName) {
+                                            const QByteArray& metaBytes, bool datePrefix, const QString& stillBaseName, const Render& render) {
     QString name = baseName;
     // A loop that has been rendered stays loaded after it is stopped, so when there is both a loop and the
     // image on screen, ask which one is wanted (the last answer is remembered as the default button)
@@ -859,7 +859,13 @@ bool UtilityAnimationExport::saveWithDialog(QWidget * parent, const vector<QByte
     }
 
     // the encode runs in the animation renderer window, off the UI thread, so a long one does not lock the program up
-    AnimationRenderer::submit(parent, chosen, frames, frameDelayMs, still, path, webpOptionsInUse());
+    const auto webp = webpOptionsInUse();
+    if (render) {   // the renderer draws the pictures itself: nothing is drawn here
+        AnimationRenderer::submit(parent, chosen, frames, frameDelayMs, still, path, webp,
+                                  [render, animated] (vector<QByteArray>& drawn, QByteArray& picture) { render(animated, drawn, picture); });
+    } else {
+        AnimationRenderer::submit(parent, chosen, frames, frameDelayMs, still, path, webp);
+    }
     Utility::writePref(prefKey, chosen.id.toStdString());
     return true;
 }

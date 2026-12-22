@@ -50,7 +50,7 @@ AnimationRenderer::AnimationRenderer(QWidget * parent)
 
 void AnimationRenderer::submit(QWidget * from, const UtilityAnimationExport::Format& format, const vector<QByteArray>& frames,
                                int frameDelayMs, const QByteArray& still, const QString& path,
-                               const UtilityAnimationExport::WebpOptions& webp) {
+                               const UtilityAnimationExport::WebpOptions& webp, const Draw& draw) {
     if (instance.isNull()) {
         // a child of the main window (the top of the asking screen's parent chain), so it lives and dies with the program
         QWidget * top = from;
@@ -65,6 +65,7 @@ void AnimationRenderer::submit(QWidget * from, const UtilityAnimationExport::For
     job->frameCount = frames.size();
     job->frameDelayMs = frameDelayMs;
     job->still = still;
+    job->draw = draw;
     job->path = path;
     job->webp = webp;
     job->status = "Waiting";
@@ -138,7 +139,7 @@ void AnimationRenderer::startNext() {
         }
         busy = true;
         job->running = true;
-        job->status = "Rendering...";
+        job->status = job->draw ? "Drawing and rendering..." : "Rendering...";
         job->started.start();
         refreshRow(i);
         updateTitle();
@@ -154,6 +155,12 @@ void AnimationRenderer::startNext() {
                 return QString{"the program was closing"};
             }
             QString error;
+            if (job->draw) {
+                job->draw(job->frames, job->still);
+                if (job->frames.empty() && job->still.isEmpty()) {
+                    return QString{"the pictures could not be drawn"};
+                }
+            }
             const auto ok = UtilityAnimationExport::encodeToFileWith(job->webp, job->format, job->frames, job->frameDelayMs,
                                                                      job->still, job->path, error);
             if (!ok) {
@@ -183,6 +190,7 @@ void AnimationRenderer::finish(const std::shared_ptr<Job>& job, bool ok, const Q
     }
     job->frames.clear();    // the pictures are no longer needed: free them
     job->still.clear();
+    job->draw = {};
     for (size_t i = 0; i < jobs.size(); i += 1) {
         if (jobs[i] == job) {
             refreshRow(i);

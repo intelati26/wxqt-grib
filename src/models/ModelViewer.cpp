@@ -1037,41 +1037,29 @@ void ModelViewer::saveLoop() {
                 gfsSession = std::make_shared<GfsRender::Session>();
             }
             auto session = gfsSession;
-            auto out = std::make_shared<std::vector<QByteArray>>();
-            const auto titleBefore = windowTitle();
-            setWindowTitle("Drawing the pictures to save...");
             for (auto& variant : variants) {
                 variant.legendLow = low;
                 variant.legendHigh = high;
             }
-            new FutureVoid{this, [=, this] {
-                               for (size_t i = 0; i < jobs.size(); i++) {
-                                   const auto& [model, param, sector, cycle, hour, overlays] = jobs[i];
-                                   string error;
-                                   out->push_back(GfsRender::png(*session, model, param, sector, cycle, hour, overlays, error, nullptr, variants[i]));
-                               }
-                           },
-                           [this, out, stem, titleBefore] {
-                               setWindowTitle(titleBefore);
-                               UtilityAnimationExport::saveWithDialog(this, std::vector<QByteArray>{}, strip->intervalMs(), compositePicture(*out), stem, QByteArray{}, false, stem);
-                           }};
+            const auto render = [session, jobs, variants, compose = compositor(900)] (bool, std::vector<QByteArray>&, QByteArray& still) {
+                std::vector<QByteArray> out;
+                for (size_t i = 0; i < jobs.size(); i++) {
+                    const auto& [model, param, sector, cycle, hour, overlays] = jobs[i];
+                    string error;
+                    out.push_back(GfsRender::png(*session, model, param, sector, cycle, hour, overlays, error, nullptr, variants[i]));
+                }
+                still = compose(out);
+            };
+            UtilityAnimationExport::saveWithDialog(this, std::vector<QByteArray>{}, strip->intervalMs(), QByteArray{"to draw"}, stem, QByteArray{}, false, stem, render);
             return;
         }
         const auto picture = compositePicture();   // (the tiles' pictures go as they are)
         UtilityAnimationExport::saveWithDialog(this, std::vector<QByteArray>{}, strip->intervalMs(), picture, stem, QByteArray{}, false, stem);
         return;
     }
-    std::vector<std::pair<int, QByteArray>> drawn;
+    size_t drawnCount = 0;
     for (const auto& t : objectModel.times) {
-        const int hour = std::atoi(t.c_str());
-        const auto found = frames.find(frameKey(hour));
-        if (found != frames.end()) {
-            drawn.emplace_back(hour, withGlyphs(found->second.picture.png(), found->second.probe));
-        }
-    }
-    std::vector<QByteArray> loop;
-    for (const auto& [hour, bytes] : drawn) {
-        loop.push_back(bytes);
+        drawnCount += frames.count(frameKey(std::atoi(t.c_str())));
     }
     string versus;
     for (const auto& other : picked.overlayModels) {
@@ -1081,7 +1069,7 @@ void ModelViewer::saveLoop() {
     // The color bar of an export holds only the values of what is saved: the picture's, or the whole loop's, every hour of it, the smallest at the left and the largest at the right.
     // The pictures are drawn again with that bar; a chart with no fill to range over, or that cannot be drawn again, is saved as it is on view.
     {
-        const bool single = drawn.size() < 2;
+        const bool single = drawnCount < 2;
         const int shownHour = std::atoi(objectModel.getTime().c_str());
         std::vector<int> hours;
         if (single) {
@@ -1103,7 +1091,7 @@ void ModelViewer::saveLoop() {
                 high = std::max(high, found->second.probe->fillMax);
             }
         }
-        std::vector<GfsRender::Variant> variants, plain;
+        std::vector<GfsRender::Variant> plain;
         std::vector<std::tuple<string, string, string, string, int, std::vector<string>>> jobs;
         for (const int hour : hours) {
             const auto job = makeJob(0, hour, false);
@@ -1111,11 +1099,7 @@ void ModelViewer::saveLoop() {
                 ranged = false;
                 break;
             }
-            auto variant = job.variant;
-            plain.push_back(variant);
-            variant.legendFit = single;
-            variant.legendRange = !single;
-            variants.push_back(variant);
+            plain.push_back(job.variant);
             jobs.emplace_back(job.model, job.param, job.sector, job.cycle, job.hour, job.overlays);
         }
         if (ranged && !jobs.empty()) {
@@ -1123,61 +1107,63 @@ void ModelViewer::saveLoop() {
                 gfsSession = std::make_shared<GfsRender::Session>();
             }
             auto session = gfsSession;
-            struct Out {
-                std::vector<QByteArray> bytes;
-                std::vector<std::shared_ptr<GfsChart::Probe>> probes;
+            const double shownLow = shownProbe->fillMin, shownHigh = shownProbe->fillMax;
+            // drawn by the renderer: the one picture, or every hour of the loop
+            const auto render = [session, jobs, plain, known, hours, shownHour, low, high, shownLow, shownHigh, glyphs = glyphPainter()] (bool animated, std::vector<QByteArray>& loop, QByteArray& still) {
+                std::vector<size_t> wanted;
+                for (size_t i = 0; i < hours.size(); i++) {
+                    if (animated || hours[i] == shownHour) {
+                        wanted.push_back(i);
+                    }
+                }
+                double lo = animated ? low : shownLow, hi = animated ? high : shownHigh;
+                if (animated) {
+                    for (const size_t i : wanted) {   // an hour not drawn yet: drawn for its values
+                        if (!known[i]) {
+                            const auto& [model, param, sector, cycle, hour, overlays] = jobs[i];
+                            string error;
+                            GfsChart::Probe probe;
+                            GfsRender::png(*session, model, param, sector, cycle, hour, overlays, error, &probe, plain[i]);
+                            if (probe.hasRange) {
+                                lo = std::min(lo, probe.fillMin);
+                                hi = std::max(hi, probe.fillMax);
+                            }
+                        }
+                    }
+                }
+                loop.clear();
+                still.clear();
+                for (const size_t i : wanted) {
+                    const auto& [model, param, sector, cycle, hour, overlays] = jobs[i];
+                    string error;
+                    auto probe = std::make_shared<GfsChart::Probe>();
+                    auto variant = plain[i];
+                    variant.legendFit = !animated;
+                    variant.legendRange = animated;
+                    variant.legendLow = lo;
+                    variant.legendHigh = hi;
+                    const auto bytes = GfsRender::png(*session, model, param, sector, cycle, hour, overlays, error, probe.get(), variant);
+                    if (bytes.isEmpty()) {   // one that would not draw: the loop goes without it
+                        continue;
+                    }
+                    const auto picture = glyphs(bytes, probe);
+                    if (animated) {
+                        loop.push_back(picture);
+                    }
+                    if (hours[i] == shownHour || still.isEmpty()) {
+                        still = picture;
+                    }
+                }
             };
-            auto out = std::make_shared<Out>();
-            const auto titleBefore = windowTitle();
-            const int interval = strip->intervalMs();
-            setWindowTitle("Drawing the pictures to save...");
-            new FutureVoid{this, [=, this] {
-                               double lo = low, hi = high;
-                               if (!single) {
-                                   for (size_t i = 0; i < jobs.size(); i++) {   // an hour not drawn yet: drawn for its values
-                                       if (!known[i]) {
-                                           const auto& [model, param, sector, cycle, hour, overlays] = jobs[i];
-                                           string error;
-                                           GfsChart::Probe probe;
-                                           GfsRender::png(*session, model, param, sector, cycle, hour, overlays, error, &probe, plain[i]);
-                                           if (probe.hasRange) {
-                                               lo = std::min(lo, probe.fillMin);
-                                               hi = std::max(hi, probe.fillMax);
-                                           }
-                                       }
-                                   }
-                               }
-                               for (size_t i = 0; i < jobs.size(); i++) {
-                                   const auto& [model, param, sector, cycle, hour, overlays] = jobs[i];
-                                   string error;
-                                   auto probe = std::make_shared<GfsChart::Probe>();
-                                   auto variant = variants[i];
-                                   variant.legendLow = lo;
-                                   variant.legendHigh = hi;
-                                   out->bytes.push_back(GfsRender::png(*session, model, param, sector, cycle, hour, overlays, error, probe.get(), variant));
-                                   out->probes.push_back(probe);
-                               }
-                           },
-                           [this, out, name, interval, titleBefore, single, hours, shownHour] {
-                               setWindowTitle(titleBefore);
-                               std::vector<QByteArray> pictures;
-                               QByteArray still;
-                               for (size_t i = 0; i < out->bytes.size(); i++) {
-                                   if (out->bytes[i].isEmpty()) {   // one that would not draw: the loop goes without it
-                                       continue;
-                                   }
-                                   const auto glyphed = withGlyphs(out->bytes[i], out->probes[i]);
-                                   pictures.push_back(glyphed);
-                                   if (hours[i] == shownHour || still.isEmpty()) {
-                                       still = glyphed;
-                                   }
-                               }
-                               if (still.isEmpty()) {
-                                   return;
-                               }
-                               UtilityAnimationExport::saveWithDialog(this, single || pictures.size() < 2 ? std::vector<QByteArray>{} : pictures, interval, still, name, QByteArray{}, false, name);
-                           }};
+            UtilityAnimationExport::saveWithDialog(this, std::vector<QByteArray>(single ? 0 : hours.size()), strip->intervalMs(), QByteArray{"to draw"}, name, QByteArray{}, false, name, render);
             return;
+        }
+    }
+    std::vector<QByteArray> loop;
+    for (const auto& t : objectModel.times) {
+        const auto found = frames.find(frameKey(std::atoi(t.c_str())));
+        if (found != frames.end()) {
+            loop.push_back(withGlyphs(found->second.picture.png(), found->second.probe));
         }
     }
     UtilityAnimationExport::saveWithDialog(this, loop.size() >= 2 ? loop : std::vector<QByteArray>{}, strip->intervalMs(), withGlyphs(shownPng(), shownProbe), name, QByteArray{}, false, name);
@@ -1259,30 +1245,28 @@ void ModelViewer::saveHighRes() {
         gfsSession = std::make_shared<GfsRender::Session>();
     }
     auto session = gfsSession;
-    auto result = std::make_shared<std::pair<QByteArray, string>>();
-    auto probe = std::make_shared<GfsChart::Probe>();
-    const auto titleBefore = windowTitle();
-    setWindowTitle("Drawing the hi-res picture...");
-    new FutureVoid{this, [=, this] { result->first = GfsRender::png(*session, job.model, job.param, job.sector, job.cycle, job.hour, job.overlays, result->second, probe.get(), job.variant); },
-                   [this, result, probe, job, titleBefore, dev, devSpec, longestGap] {
-                       setWindowTitle(titleBefore);
-                       if (dev) {   // the save as the dialog would start it, in the format named last (PNG, WEBP, AVIF, JXL ...)
-                           const auto wanted = devSpec.value(3, "png");
-                           for (const auto& format : UtilityAnimationExport::formats(false)) {
-                               if (format.id == wanted) {
-                                   AnimationRenderer::submit(this, format, {}, 100, result->first, devSpec[2] + "." + format.ext, UtilityAnimationExport::webpOptionsInUse());
-                                   break;
-                               }
-                           }
-                           QTimer::singleShot(25000, qApp, [longestGap] {
-                               qWarning("HIRES: the main thread's longest gap %lld ms", static_cast<long long>(*longestGap));
-                               QCoreApplication::quit();
-                           });
-                           return;
-                       }
-                       const auto name = QString::fromStdString(objectModel.model + "_" + objectModel.param + "_" + objectModel.run + "_hires" + std::to_string(static_cast<int>(std::lround(job.variant.scale * 1100.0))));
-                       UtilityAnimationExport::saveWithDialog(this, std::vector<QByteArray>{}, strip->intervalMs(), withGlyphs(result->first, probe), name, QByteArray{}, false, name);
-                   }};
+    const auto render = [session, job, glyphs = glyphPainter()] (bool, std::vector<QByteArray>&, QByteArray& still) {
+        string error;
+        auto probe = std::make_shared<GfsChart::Probe>();
+        still = glyphs(GfsRender::png(*session, job.model, job.param, job.sector, job.cycle, job.hour, job.overlays, error, probe.get(), job.variant), probe);
+    };
+    if (dev) {   // the save as the dialog would start it, in the format named last (PNG, WEBP, AVIF, JXL ...)
+        const auto wanted = devSpec.value(3, "png");
+        for (const auto& format : UtilityAnimationExport::formats(false)) {
+            if (format.id == wanted) {
+                AnimationRenderer::submit(this, format, {}, 100, {}, devSpec[2] + "." + format.ext, UtilityAnimationExport::webpOptionsInUse(),
+                                          [render] (std::vector<QByteArray>& frames, QByteArray& still) { render(false, frames, still); });
+                break;
+            }
+        }
+        QTimer::singleShot(25000, qApp, [longestGap] {
+            qWarning("HIRES: the main thread's longest gap %lld ms", static_cast<long long>(*longestGap));
+            QCoreApplication::quit();
+        });
+        return;
+    }
+    const auto name = QString::fromStdString(objectModel.model + "_" + objectModel.param + "_" + objectModel.run + "_hires" + std::to_string(static_cast<int>(std::lround(job.variant.scale * 1100.0))));
+    UtilityAnimationExport::saveWithDialog(this, std::vector<QByteArray>{}, strip->intervalMs(), QByteArray{"to draw"}, name, QByteArray{}, false, name, render);
 }
 
 // Hi-res with the comparison tiles on: every tile drawn again, larger, and put together as on the screen. box: the part in view (all the tiles show the same place), "" for each tile's whole chart.
@@ -1329,67 +1313,58 @@ void ModelViewer::saveHighResTiles(int totalWidth, const string& box, const QStr
         gfsSession = std::make_shared<GfsRender::Session>();
     }
     auto session = gfsSession;
-    struct Out {
-        std::vector<QByteArray> bytes;
-        std::vector<std::shared_ptr<GfsChart::Probe>> probes;
+    const auto render = [session, jobs, valid, cellWidth, glyphs = glyphPainter(), compose = compositor(cellWidth)] (bool, std::vector<QByteArray>&, QByteArray& still) {
+        std::vector<QByteArray> drawn;
+        for (size_t i = 0; i < jobs.size(); i++) {
+            const auto& job = jobs[i];
+            auto probe = std::make_shared<GfsChart::Probe>();
+            QByteArray bytes;
+            string error;
+            if (job.ok) {
+                bytes = GfsRender::png(*session, job.model, job.param, job.sector, job.cycle, job.hour, job.overlays, error, probe.get(), job.variant);
+                if (bytes.isEmpty() && !valid[i].empty()) {
+                    auto variant = job.variant;
+                    variant.validTime = valid[i];
+                    bytes = GfsRender::png(*session, job.model, job.param, job.sector, string{}, job.hour, job.overlays, error, probe.get(), variant);
+                }
+            }
+            if (i == 0) {
+                if (bytes.isEmpty()) {   // the main chart: no picture without it
+                    return;
+                }
+                bytes = glyphs(bytes, probe);
+            }
+            if (bytes.isEmpty()) {   // said in its place: the picture on the tile may be another chart's
+                QImage blank{cellWidth, cellWidth * 2 / 3, QImage::Format_RGB32};
+                blank.fill(QColor{225, 225, 225});
+                QPainter painter{&blank};
+                auto font = painter.font();
+                font.setPixelSize(cellWidth / 40);
+                painter.setFont(font);
+                painter.drawText(blank.rect(), Qt::AlignCenter, "This chart could not be drawn.");
+                painter.end();
+                QBuffer buffer{&bytes};
+                buffer.open(QIODevice::WriteOnly);
+                blank.save(&buffer, "PNG");
+            }
+            drawn.push_back(bytes);
+        }
+        still = compose(drawn);
     };
-    auto out = std::make_shared<Out>();
-    const auto titleBefore = windowTitle();
-    setWindowTitle("Drawing the hi-res picture...");
-    new FutureVoid{this, [session, jobs, valid, out] {
-                       for (size_t i = 0; i < jobs.size(); i++) {
-                           const auto& job = jobs[i];
-                           auto probe = std::make_shared<GfsChart::Probe>();
-                           QByteArray bytes;
-                           string error;
-                           if (job.ok) {
-                               bytes = GfsRender::png(*session, job.model, job.param, job.sector, job.cycle, job.hour, job.overlays, error, probe.get(), job.variant);
-                               if (bytes.isEmpty() && !valid[i].empty()) {
-                                   auto variant = job.variant;
-                                   variant.validTime = valid[i];
-                                   bytes = GfsRender::png(*session, job.model, job.param, job.sector, string{}, job.hour, job.overlays, error, probe.get(), variant);
-                               }
-                           }
-                           out->bytes.push_back(bytes);
-                           out->probes.push_back(probe);
-                       }
-                   },
-                   [this, out, titleBefore, cellWidth, devOut] {
-                       setWindowTitle(titleBefore);
-                       auto drawn = out->bytes;
-                       if (drawn.empty() || drawn[0].isEmpty()) {
-                           showNotice("The hi-res picture could not be drawn.");
-                           return;
-                       }
-                       drawn[0] = withGlyphs(drawn[0], out->probes[0]);
-                       for (auto& bytes : drawn) {
-                           if (bytes.isEmpty()) {   // said in its place: the picture on the tile may be another chart's
-                               QImage blank{cellWidth, cellWidth * 2 / 3, QImage::Format_RGB32};
-                               blank.fill(QColor{225, 225, 225});
-                               QPainter painter{&blank};
-                               auto font = painter.font();
-                               font.setPixelSize(cellWidth / 40);
-                               painter.setFont(font);
-                               painter.drawText(blank.rect(), Qt::AlignCenter, "This chart could not be drawn.");
-                               painter.end();
-                               QBuffer buffer{&bytes};
-                               buffer.open(QIODevice::WriteOnly);
-                               blank.save(&buffer, "PNG");
-                           }
-                       }
-                       const auto picture = compositePicture(drawn, cellWidth);
-                       if (!devOut.isEmpty()) {
-                           QFile file{devOut + ".png"};
-                           if (file.open(QIODevice::WriteOnly)) {
-                               file.write(picture);
-                           }
-                           file.close();
-                           QCoreApplication::quit();
-                           return;
-                       }
-                       const auto name = QString::fromStdString(objectModel.model + "_compare_" + objectModel.sector + "_" + objectModel.run + "_hires");
-                       UtilityAnimationExport::saveWithDialog(this, std::vector<QByteArray>{}, strip->intervalMs(), picture, name, QByteArray{}, false, name);
-                   }};
+    if (!devOut.isEmpty()) {
+        std::vector<QByteArray> frames;
+        QByteArray picture;
+        render(false, frames, picture);
+        QFile file{devOut + ".png"};
+        if (file.open(QIODevice::WriteOnly)) {
+            file.write(picture);
+        }
+        file.close();
+        QCoreApplication::quit();
+        return;
+    }
+    const auto name = QString::fromStdString(objectModel.model + "_compare_" + objectModel.sector + "_" + objectModel.run + "_hires");
+    UtilityAnimationExport::saveWithDialog(this, std::vector<QByteArray>{}, strip->intervalMs(), QByteArray{"to draw"}, name, QByteArray{}, false, name, render);
 }
 
 // a card over the picture for why the chart is not there (a run that has not posted an hour, a lost connection): plain sentences, not file names
@@ -1486,7 +1461,7 @@ void ModelViewer::refreshStationPins() {
 
 // the stations that get a glyph: those in `visible` (fractions of the picture of width x height pixels), the NWS offices' first, then the other US airports, then the rest, none nearer than
 // `spacing` pixels to another (up to 150); every station of the feed is a candidate
-std::vector<ModelViewer::GlyphPick> ModelViewer::glyphStations(const GfsChart::Probe& probe, const QRectF& visible, double width, double height, double spacing) const {
+std::vector<ModelViewer::GlyphPick> ModelViewer::glyphStations(const GfsChart::Probe& probe, const QRectF& visible, double width, double height, double spacing) {
     std::vector<GlyphPick> inView, picks;
     const auto& offices = UtilityBufkit::officeStations();
     for (const auto& station : UtilityBufkit::stations()) {
@@ -1516,7 +1491,13 @@ std::vector<ModelViewer::GlyphPick> ModelViewer::glyphStations(const GfsChart::P
 
 // a picture of the map with the hodographs drawn on it (when the Hodographs button is on): those of the stations whose files have been read, for the picture's own hour
 QByteArray ModelViewer::withGlyphs(const QByteArray& bytes, const std::shared_ptr<GfsChart::Probe>& probe) const {
-    if (buttonHodos == nullptr || !buttonHodos->isChecked() || !probe || !probe->valid() || bytes.isEmpty()) {
+    return glyphPainter()(bytes, probe);
+}
+
+std::function<QByteArray(const QByteArray&, const std::shared_ptr<GfsChart::Probe>&)> ModelViewer::glyphPainter() const {
+    const bool on = buttonHodos != nullptr && buttonHodos->isChecked();
+    return [on, runs = on ? bufkitRuns : decltype(bufkitRuns){}] (const QByteArray& bytes, const std::shared_ptr<GfsChart::Probe>& probe) -> QByteArray {
+    if (!on || !probe || !probe->valid() || bytes.isEmpty()) {
         return bytes;
     }
     QImage picture = QImage::fromData(bytes);
@@ -1531,8 +1512,8 @@ QByteArray ModelViewer::withGlyphs(const QByteArray& bytes, const std::shared_pt
                                probe->areaWidth / probe->imageWidth * picture.width(), probe->areaWidth > 0.0 ? probe->areaHeight / probe->imageHeight * picture.height() : 0.0});
     int drawn = 0;
     for (const auto& pick : glyphStations(*probe, QRectF{0, 0, 1, 1}, 1100.0, 1100.0 * probe->imageHeight / std::max(1.0, probe->imageWidth), 64.0)) {
-        const auto run = bufkitRuns.find(pick.id);
-        if (run == bufkitRuns.end()) {
+        const auto run = runs.find(pick.id);
+        if (run == runs.end()) {
             continue;
         }
         const auto& times = run->second->validTimes;
@@ -1556,6 +1537,7 @@ QByteArray ModelViewer::withGlyphs(const QByteArray& bytes, const std::shared_pt
     buffer.open(QIODevice::WriteOnly);
     picture.save(&buffer, "PNG");
     return out;
+    };
 }
 
 // the hodograph glyphs: the NWS offices' stations first, then the other airports, none closer than a glyph to another (up to 150); each station's file is read the first time it
@@ -3845,6 +3827,10 @@ void ModelViewer::pickFromTiles(int source, double fx, double fy) {
 
 // all the tiles in one picture, each under its caption
 QByteArray ModelViewer::compositePicture(const std::vector<QByteArray>& drawnAgain, int cellWidth) const {
+    return compositor(cellWidth)(drawnAgain);
+}
+
+std::function<QByteArray(const std::vector<QByteArray>&)> ModelViewer::compositor(int cellWidth) const {
     struct Cell {
         QImage image;
         QString text;
@@ -3855,14 +3841,20 @@ QByteArray ModelViewer::compositePicture(const std::vector<QByteArray>& drawnAga
         const auto job = makeJob(spec, std::atoi(objectModel.getTime().c_str()), false);
         return job.ok && GfsRender::drawsModel(job.model);
     };
-    std::vector<Cell> cells;
-    cells.push_back({(drawnAgain.size() > 0 && !drawnAgain[0].isEmpty() ? QImage::fromData(drawnAgain[0]) : shownPicture.image()), mainCaption->text(), titledPicture(0)});
+    std::vector<Cell> shown;
+    shown.push_back({shownPicture.image(), mainCaption->text(), titledPicture(0)});
     for (int i = 0; i < tileCount(); i++) {
-        const auto at = static_cast<size_t>(i) + 1;
-        cells.push_back({(at < drawnAgain.size() && !drawnAgain[at].isEmpty() ? QImage::fromData(drawnAgain[at]) : tiles[static_cast<size_t>(i)]->shownPicture.image()), tiles[static_cast<size_t>(i)]->caption->text(), titledPicture(i + 1)});
+        shown.push_back({tiles[static_cast<size_t>(i)]->shownPicture.image(), tiles[static_cast<size_t>(i)]->caption->text(), titledPicture(i + 1)});
+    }
+    return [shown, cellWidth, tileTotal = tileCount()] (const std::vector<QByteArray>& drawnAgain) -> QByteArray {
+    auto cells = shown;
+    for (size_t i = 0; i < cells.size() && i < drawnAgain.size(); i++) {
+        if (!drawnAgain[i].isEmpty()) {
+            cells[i].image = QImage::fromData(drawnAgain[i]);
+        }
     }
     const int headFull = std::max(30, cellWidth / 30);   // (the caption grows with a larger picture)
-    const int columns = tileCount() == 3 ? 2 : tileCount() + 1;
+    const int columns = tileTotal == 3 ? 2 : tileTotal + 1;
     const int rows = (static_cast<int>(cells.size()) + columns - 1) / columns;
     std::vector<int> rowHeight(static_cast<size_t>(rows), 100);
     std::vector<int> rowHead(static_cast<size_t>(rows), 0);   // the caption strip is kept only in a row with a picture that has no header of its own
@@ -3909,6 +3901,7 @@ QByteArray ModelViewer::compositePicture(const std::vector<QByteArray>& drawnAga
     buffer.open(QIODevice::WriteOnly);
     out.save(&buffer, "PNG");
     return bytes;
+    };
 }
 
 // ---- charts made to order ----

@@ -39,23 +39,15 @@ public:
     // formats offered for an animation (animated == true) or a single image
     static vector<Format> formats(bool animated);
 
-    // Save dialog + encode + error report. `frames` are encoded images
-    // (PNG/JPEG/GIF bytes) in playback order; with fewer than two, `still` is
-    // exported as a single image instead. Returns true only if a file was written.
-    //
-    // The default file name is "<yyyyMMdd_HHmm>Z_<baseName>" when the picture
-    // was downloaded here and the server said when it was produced (see
-    // datedName); `metaBytes` names which bytes to look that up for (default:
-    // the still image, else the newest frame). Rendered images that have no
-    // download record keep `baseName` as given (it already carries run / hour).
-    // `datePrefix` = false skips that lookup (the caller already put the time in
-    // baseName, e.g. via modelName() / validName()). When both a loop and the
-    // current image exist the user is asked which to save; `stillBaseName` (if
-    // given) names the single image, since `baseName` then describes the whole loop.
+    // For pictures that take a while to draw: run by the animation renderer, on its worker thread, once the user has chosen what to save and where (`animated`: the loop);
+    // it puts the pictures in `frames` (the loop) or `still`, so it must hold all it needs itself. `frames` and `still` as given to saveWithDialog then only say what
+    // there is to choose from (the number of frames; a still that is not empty).
+    using Render = std::function<void(bool animated, vector<QByteArray>& frames, QByteArray& still)>;
+
     static bool saveWithDialog(QWidget * parent, const vector<QByteArray>& frames, int frameDelayMs,
                                const QByteArray& still, const QString& baseName,
                                const QByteArray& metaBytes = QByteArray{}, bool datePrefix = true,
-                               const QString& stillBaseName = QString{});
+                               const QString& stillBaseName = QString{}, const Render& render = {});
 
     // File-name building for images WE render from model runs (RRFS, REFS,
     // SHIP/STP, SPC Post): "<run date>_<cycle>z_f<hour>_v<valid time>Z_<product>",

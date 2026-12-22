@@ -162,6 +162,8 @@ private:
     void chooseTileBarbs(int index);   // the pane's own Barbs button: the main chart's, none, or a set
     void pickFromTiles(int source, double fx, double fy);
     QByteArray compositePicture(const std::vector<QByteArray>& drawnAgain = {}, int cellWidth = 900) const;
+    // the same, holding the captions and the tiles' pictures itself: usable on a worker thread, and after this screen is closed
+    std::function<QByteArray(const std::vector<QByteArray>&)> compositor(int cellWidth) const;
     QDateTime runTime(const string& run) const;
     ComboBox comboTiles, comboTilesShow;
     std::vector<string> memberLabels;     // what comboMember lists, by memberValues
@@ -222,7 +224,9 @@ private:
         string id;
         double fx, fy;
     };
-    std::vector<GlyphPick> glyphStations(const GfsChart::Probe&, const QRectF& visible, double width, double height, double spacing) const;
+    // withGlyphs, holding what it needs itself (as compositor)
+    std::function<QByteArray(const QByteArray&, const std::shared_ptr<GfsChart::Probe>&)> glyphPainter() const;
+    static std::vector<GlyphPick> glyphStations(const GfsChart::Probe&, const QRectF& visible, double width, double height, double spacing);
     QByteArray withGlyphs(const QByteArray& bytes, const std::shared_ptr<GfsChart::Probe>&) const;
     void refreshHodographs();
     void pumpBufkit();

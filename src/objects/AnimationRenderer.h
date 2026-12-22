@@ -7,6 +7,7 @@
 #define ANIMATIONRENDERER_H
 
 #include <deque>
+#include <functional>
 #include <memory>
 #include <vector>
 #include <QByteArray>
@@ -29,9 +30,11 @@ using std::vector;
 // in the order they were queued, and keeps working while the viewers it came from are used or closed.
 class AnimationRenderer : public Window {
 public:
+    // the pictures of a job that are not drawn yet: run on the worker before the encoding (see UtilityAnimationExport::Render)
+    using Draw = std::function<void(vector<QByteArray>& frames, QByteArray& still)>;
     // queue a job (and show the window); `from` is the screen that asked, only used to find the main window
     static void submit(QWidget * from, const UtilityAnimationExport::Format&, const vector<QByteArray>& frames, int frameDelayMs,
-                       const QByteArray& still, const QString& path, const UtilityAnimationExport::WebpOptions&);
+                       const QByteArray& still, const QString& path, const UtilityAnimationExport::WebpOptions&, const Draw& draw = {});
 
 private:
     explicit AnimationRenderer(QWidget * parent);
@@ -41,6 +44,7 @@ private:
         int frameDelayMs;
         size_t frameCount{0};
         QByteArray still;
+        Draw draw;
         QString path;
         UtilityAnimationExport::WebpOptions webp;
         QString status;     // "Waiting", "Rendering...", "Done", "Failed"
