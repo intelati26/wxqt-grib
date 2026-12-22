@@ -42,6 +42,7 @@ namespace GfsGrid {
         double lat0{90.0};    // latitude of the first row
         double step{0.25};    // degrees, both ways
         std::vector<float> values;
+        std::string run;      // the run it was read from, "MM-DD HHz", for a field of another model on a chart (the key names it); empty otherwise
 
         bool empty() const { return values.empty(); }
         bool global() const { return columns * step > 359.0; }

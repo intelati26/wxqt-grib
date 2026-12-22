@@ -1192,6 +1192,7 @@ namespace {
                         continue;
                     }
                     grids[key] = GfsGrid::sampledOnto(found->second, *reference);
+                    grids[key].run = used.date.substr(4, 2) + "-" + used.date.substr(6, 2) + " " + used.cycle + "z";
                     if (extra.lag == 0 && !extra.samples) {
                         baseBack[extra.source] = back;
                     }
