@@ -353,6 +353,16 @@ void ForecastPointChart::paintEvent(QPaintEvent *) {
     for (qint64 t = t0; t < t1; t += 3600) {
         const auto local = QDateTime::fromSecsSinceEpoch(t, data->zone);
         if (local.time().hour() == 0 || t == t0) {
+            // the label at the start of the window gives way to a midnight label within its width
+            if (t == t0 && local.time().hour() != 0) {
+                bool crowded = false;
+                for (qint64 u = t0 + 3600; u < t1 && x(u) - x(t0) < 70.0; u += 3600) {
+                    crowded = crowded || QDateTime::fromSecsSinceEpoch(u, data->zone).time().hour() == 0;
+                }
+                if (crowded) {
+                    continue;
+                }
+            }
             if (local.time().hour() == 0) {
                 p.setPen(QColor{128, 128, 128, 120});
                 p.drawLine(QPointF{x(t), plot.top()}, QPointF{x(t), plot.bottom()});
