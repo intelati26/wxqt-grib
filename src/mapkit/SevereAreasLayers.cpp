@@ -502,9 +502,9 @@ void MesoscaleDiscussionLayer::refresh(MapHost& host) {
                     const auto full = QString::fromUtf8(UtilityIO::downloadAsByteArray("https://www.spc.noaa.gov/products/md/md" + file.toStdString() + ".txt"));
                     if (!full.isEmpty()) {
                         const auto grab = [&full] (const QString& label) {
-                            const QRegularExpression re{label + "\\.\\.\\.([^\\n]*)"};
+                            const QRegularExpression re{label + "\\.\\.\\.(.*?)\\n\\n", QRegularExpression::DotMatchesEverythingOption};   // (to the blank line: the areas run over two lines or more)
                             const auto m = re.match(full);
-                            return m.hasMatch() ? m.captured(1).trimmed() : QString{};
+                            return m.hasMatch() ? m.captured(1).simplified() : QString{};
                         };
                         QString summary;
                         const QRegularExpression sm{"SUMMARY\\.\\.\\.(.*?)\\n\\n", QRegularExpression::DotMatchesEverythingOption};

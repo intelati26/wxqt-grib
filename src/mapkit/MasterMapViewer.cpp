@@ -4723,9 +4723,9 @@ void MasterMapViewer::showHover(const QPointF& pixels) {
     }
     mapView->map()->setCursor(hit.open ? Qt::PointingHandCursor : Qt::ArrowCursor);
     hoverLabel->setWordWrap(false);
-    hoverLabel->setText(hit.text + (hit.open ? "\n(click to open)" : ""));
+    hoverLabel->setText(hit.text + (hit.open && !hit.text.contains("(click ") ? "\n(click to open)" : ""));   // (a mark that says what a click gives is not told twice)
     hoverLabel->adjustSize();
-    if (const int most = std::max(200, mapView->map()->width() - 24); hoverLabel->width() > most) {   // a long line in a narrow window: wrapped, not cut off
+    if (const int most = std::clamp(mapView->map()->width() - 24, 200, 460); hoverLabel->width() > most) {   // a long line wrapped to a card's width, not run across the map
         hoverLabel->setWordWrap(true);
         hoverLabel->resize(most, hoverLabel->heightForWidth(most));
     }
