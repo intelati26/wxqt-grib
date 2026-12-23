@@ -2391,7 +2391,17 @@ struct LegendState {
     QFont& font;
     const QFontMetricsF& metrics;
     bool us;
+    std::map<std::string, double> typeMax;   // the largest snow, ice... on view, of a fill split by what is falling (the legend's own "max" is the rain's)
 };
+
+// The fills beside the chart's own that hold the other types of what is falling; WPC's snow is a depth, its "mix" is ice.
+bool fallingType(const std::string& key) {
+    return key == "snow" || key == "sleet" || key == "freezing" || key == "mix";
+}
+
+Quantity typeQuantity(const Product& product, const std::string& key) {
+    return product.source == "WPC-PPP" && key == "snow" ? Quantity::Centimeters : product.quantity;
+}
 
 template <class Label>
 void drawLegend(LegendState& state, const Label& drawLabel) {
@@ -2615,7 +2625,7 @@ void drawLegend(LegendState& state, const Label& drawLabel) {
         if (paintball || layerKey) {
             break;
         }
-        const QString name = key == "snow" ? "Snow" : key == "mix" ? "Mixed" : QString::fromStdString(key.substr(key.rfind('|') == std::string::npos ? 0 : key.rfind('|') + 1));   // (an overlay's fill is named after its "|")
+        const QString name = key == "snow" ? "Snow" : key == "mix" ? (product.source == "WPC-PPP" ? "Ice" : "Mixed") : QString::fromStdString(key.substr(key.rfind('|') == std::string::npos ? 0 : key.rfind('|') + 1));   // (an overlay's fill is named after its "|")
         const double top = image.height() / S - 15.0, width = 80.0;
         p.setPen(QColor{70, 70, 70});
         const double nameWidth = std::max(44.0, QFontMetricsF{p.font()}.horizontalAdvance(name) + 6.0);   // (an overlay's name is longer than "Snow")
@@ -2629,6 +2639,13 @@ void drawLegend(LegendState& state, const Label& drawLabel) {
         p.setBrush(Qt::NoBrush);
         p.drawRect(QRectF{keyLeft + nameWidth, top, width, 9});
         keyLeft += nameWidth + width + 22;
+        if (const auto most = state.typeMax.find(key); most != state.typeMax.end()) {
+            const QString text = "max " + numberText(shown(typeQuantity(product, key), most->second, us));
+            const double textWidth = QFontMetricsF{p.font()}.horizontalAdvance(text) + 6.0;
+            p.setPen(QColor{150, 0, 0});
+            drawLabel(QRectF{keyLeft - 17.0, top - 1, textWidth, 12}, Qt::AlignLeft | Qt::AlignVCenter, text);
+            keyLeft += textWidth;
+        }
     }
     for (const auto& set : product.contours) {   // lines at set levels in set colors (the SPC's chances): each percentage with a sample of its line, so the colors need not be remembered
         if (paintball || layerKey || set.levels.empty()) {
@@ -3360,9 +3377,9 @@ void fillProbe(MapFrame& f, const GfsGrid::Grid& fill, const std::string& windU,
             const auto found = grids.find(key);
             const auto bar = key.find("fill|");
             // the other types of a fill that is split by what is falling (the chart's own fill is then the rain): without these the snow and ice read as no rain
-            if (found != grids.end() && !product.linesOnly && !probe.fields.empty() && (key == "snow" || key == "sleet" || key == "freezing" || key == "mix")) {
+            if (found != grids.end() && !product.linesOnly && !probe.fields.empty() && fallingType(key)) {
                 const bool wpc = product.source == "WPC-PPP";
-                const auto quantity = wpc && key == "snow" ? Quantity::Centimeters : product.quantity;   // (WPC's snow is a depth; its "mix" is ice)
+                const auto quantity = typeQuantity(product, key);
                 std::string name = key == "snow" ? "Snow" : key == "sleet" ? "Sleet" : key == "freezing" ? "Freezing rain" : wpc ? "Ice" : "Mixed";
                 if (const auto unit = unitText(quantity, us); !unit.isEmpty()) {
                     name += " (" + unit.toStdString() + ")";
@@ -3844,7 +3861,26 @@ QImage render(const Product& drawn, const Sector& sector, const Grids& fetched, 
         options.probe->fillMax = fillMax;
     }
     {   // the legend and the key under the map
-        LegendState legend{product, grids, options, run, p, image, S, area, margin, *ramp, layerKey, deviationLow, deviationHigh, fillMin, fillMax, font, metrics, us};
+        LegendState legend{product, grids, options, run, p, image, S, area, margin, *ramp, layerKey, deviationLow, deviationHigh, fillMin, fillMax, font, metrics, us, {}};
+        for (const auto& [key, overlayRamp] : product.overlays) {
+            const auto found = grids.find(key);
+            if (!fallingType(key) || found == grids.end()) {
+                continue;
+            }
+            double most = std::nan("");
+            for (double y = area.top() + 0.5; y < area.bottom(); y += 1.0) {
+                const double lat = view.latAt(y);
+                for (double x = area.left() + 0.5; x < area.right(); x += 1.0) {
+                    const float value = found->second.sample(view.lonAt(x), lat);
+                    if (!std::isnan(value) && qAlpha(overlayRamp.at(value)) >= 128 && !(value <= most)) {   // (what the picture shows)
+                        most = value;
+                    }
+                }
+            }
+            if (!std::isnan(most)) {
+                legend.typeMax[key] = most;
+            }
+        }
         drawLegend(legend, drawLabel);
     }
     lap("text");   // (the numbers, point values, header and legend)
