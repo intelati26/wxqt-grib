@@ -223,6 +223,10 @@ namespace {
                 result.status = tooLarge ? 413 : reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();   // (413: not tried again)
                 result.lastModified = reply->header(QNetworkRequest::LastModifiedHeader).toDateTime();
                 const auto retryAfter = reply->rawHeader("Retry-After").toInt();
+                // the status line came but the answer did not finish (the connection closed or stalled part way): a piece of a file is never handed over as the file. No answer, so tried again
+                if (!tooLarge && result.status >= 200 && result.status < 300 && reply->error() != QNetworkReply::NoError) {
+                    result = {};
+                }
                 reply->deleteLater();
                 entry->reply = nullptr;
                 // a failure that may pass (no answer, too many requests, a server that is busy): tried again after a wait, the host asked less often for a while

@@ -155,6 +155,9 @@ namespace {
         Fetched result;
         result.bytes = tooLarge ? QByteArray{} : response->readAll();
         result.status = response->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (result.status >= 200 && result.status < 300 && response->error() != QNetworkReply::NoError) {   // cut off part way: not the file
+            result = {};
+        }
         result.lastModified = response->header(QNetworkRequest::LastModifiedHeader).toDateTime();
         delete response;
         return result;

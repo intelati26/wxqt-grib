@@ -2178,6 +2178,14 @@ namespace {
 // The fields of one forecast hour from a box request. Every field must be one that can be named to the server (an instantaneous field, or a total since the start of the run, at a level GDAL
 // names the same way); the file that comes back holds the messages of every variable x level asked for, and each field is picked out by its variable and level. A total is told from the
 // shorter period's amount of the same name and level (the file holds both) by where its period begins: at the run's own time. false: the caller goes the usual way for all of them.
+namespace {
+    // a server that cuts boxes and is in trouble (its failures come after waits and tries) is left alone for a while: every chart would wait it out again before it fetched the whole fields
+    std::mutex boxMutex;
+    std::map<std::string, std::chrono::steady_clock::time_point> boxPausedUntil;   // by model
+    constexpr auto boxSlowFailure = std::chrono::seconds(2);                        // (a file that is not there is said at once: no reason to stop asking)
+    constexpr auto boxPause = std::chrono::minutes(2);
+}
+
 bool GfsData::loadBox(const Run& run, const std::vector<Need>& needs, std::map<std::string, GfsGrid::Grid>& out) const {
     if (runRelative(needs)) {
         return loadBox(run, resolvedNeeds(run, needs), out);
@@ -2230,8 +2238,20 @@ bool GfsData::loadBox(const Run& run, const std::vector<Need>& needs, std::map<s
                 levels.push_back(need->want.level);
             }
         }
+        const auto asked = std::chrono::steady_clock::now();
+        {
+            const std::lock_guard lock{boxMutex};
+            if (const auto paused = boxPausedUntil.find(source.id); paused != boxPausedUntil.end() && asked < paused->second) {
+                ok[i] = false;
+                return;
+            }
+        }
         const auto bytes = config.bytes(source.subsetUrl(run, hour, variables, levels, box), 0, -1);
         if (bytes.size() < 100 || !bytes.startsWith("GRIB")) {
+            if (const auto now = std::chrono::steady_clock::now(); now - asked > boxSlowFailure) {
+                const std::lock_guard lock{boxMutex};
+                boxPausedUntil[source.id] = now + boxPause;
+            }
             ok[i] = false;   // the server said no (a busy server, a run it does not hold any more)
             return;
         }
