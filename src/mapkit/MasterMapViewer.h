@@ -69,6 +69,8 @@ public:
                                         const ChartSelection& chosen = ChartSelection{"", ""});   // (with a selection of that model and chart: its lines, members and variants too)
     // the radar: the master map at the current location with the MRMS mosaic, the warning polygons and the mesoscale discussions (the MRMS screen's place: it has no window of its own)
     static MasterMapViewer * openRadar(Window * parent);
+    // a live map with these layers on an area (a sector id or a local one), for a starter view: what the person had on their own map stays as it was kept
+    static MasterMapViewer * openLayers(Window * parent, const vector<string>& layerIds, const string& area);
     void openAt(const QDateTime& utc, double lat, double lon, double radiusKm, const vector<string>& layerIds, bool liveView = false);
     void showSystem(const string& atcfId);   // the ensemble tracks of that one system only (as the track map of a storm)
 
@@ -292,6 +294,7 @@ private:
     QTimer listTimer;   // the list of layers on is made again a moment after the map is painted again
     string extra;
     bool building{false};
+    bool keepsState{true};   // the layers on are remembered for the next map (not those of a starter view)
     bool closed{false};
 };
 

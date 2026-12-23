@@ -140,6 +140,7 @@
 #include "spc/SpcSwoStateGraphics.h"
 #include "tornado/TornadoYearsViewer.h"
 #include "ui/MainWindow.h"
+#include "views/StarterViewer.h"
 #include "ui/ToolbarGroups.h"
 #include "util/AppState.h"
 #include "util/ContactPrompt.h"
@@ -382,6 +383,9 @@ int main(int argc, char * argv[]) {
                 std::fprintf(stderr, "\n");
             }
         }
+        if (!qEnvironmentVariableIsSet("WXQT_OPEN") && StarterViewer::atStart()) {
+            new StarterViewer{&w};
+        }
         if (const auto route = qEnvironmentVariable("WXQT_OPEN"); !route.isEmpty()) {
             const auto before = QApplication::topLevelWidgets();
             if (route.startsWith("mrmsat:")) {   // WXQT_OPEN=mrmsat:<yyyyMMddHHmm UTC>[:lat:lon:km[:layer,layer]]: the master map at that time, MRMS (or the layers named) only
@@ -577,6 +581,17 @@ int main(int argc, char * argv[]) {
                 new AhdViewer{&w};
             } else if (route == "radar") {   // WXQT_OPEN=radar: the radar doorway (the master map at the current location with MRMS, warnings and discussions)
                 MasterMapViewer::openRadar(&w);
+            } else if (route.startsWith("starter:")) {   // WXQT_OPEN=starter:<view id>:<map | number of the set of charts>: that part of a starter view, as its button opens it
+                std::vector<std::string> problems;
+                for (const auto& view : StarterViews::all(problems)) {
+                    if (view.id == route.section(':', 1, 1).toStdString()) {
+                        if (const auto part = route.section(':', 2, 2); part == "map") {
+                            StarterViewer::openMap(&w, view, false);
+                        } else {
+                            StarterViewer::openCharts(&w, view, part.toUInt(), false);
+                        }
+                    }
+                }
             } else if (route == "notices") {   // WXQT_OPEN=notices [WXQT_NOTICES_PNG=<file>]: the NWS notices window (its picture after 8 seconds)
                 auto * notices = new NwsNoticesViewer{&w};
                 if (const auto file = qEnvironmentVariable("WXQT_NOTICES_PNG"); !file.isEmpty()) {

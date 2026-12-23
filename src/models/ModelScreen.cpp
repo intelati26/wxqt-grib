@@ -180,6 +180,13 @@ void ModelScreen::applySelection(const ChartSelection& chosen) {
     }
 }
 
+void ModelScreen::openPanes(const std::vector<std::pair<string, string>>& panes, const string& sector, const QDateTime& valid) {
+    showSource("NCEP");
+    if (auto * viewer = dynamic_cast<ModelViewer *>(pages["NCEP"])) {
+        viewer->openPanes(panes, sector, valid);
+    }
+}
+
 void ModelScreen::applyVariants(const ChartSelection& chosen) {
     showSource("NCEP");
     if (auto * viewer = dynamic_cast<ModelViewer *>(pages["NCEP"])) {

@@ -28,6 +28,7 @@ public:
     // the Model Viewer on a model, at the run and hour whose valid time is `validUtc` (the history page)
     void openAt(const string& model, const QDateTime& validUtc);
     void applySelection(const ChartSelection& chosen);   // opens the NCEP page on that chart
+    void openPanes(const std::vector<std::pair<string, string>>& panes, const string& sector, const QDateTime& valid);   // up to four charts (model, chart) side by side (ModelViewer::openPanes)
     void showMap(const ChartSelection& chosen);          // the map (the model chart on it, the same selection) in the place of the pictures; applySelection brings the pictures back
     void applyVariants(const ChartSelection& chosen);   // the Model Viewer page takes the lines, members and variants of a chart handed over (ModelViewer::applyVariants)
     struct Source {

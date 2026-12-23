@@ -76,6 +76,8 @@ public:
     ChartSelection selection() const;
     void applySelection(const ChartSelection& chosen);   // the model, chart and area, the time, and the variants (applyVariants)
     void applyVariants(const ChartSelection& chosen);
+    // up to four charts side by side (model, chart; the first is the main one) at a valid time, or the first hour when it is not set. The number of tiles the person last chose stays kept as it was.
+    void openPanes(const std::vector<std::pair<string, string>>& panes, const string& sector, const QDateTime& valid);
     void setCrossFill(const string& cross, bool fade);   // another model's field over the chart, "model:chart id" ("" none), as the dialog sets it
     void setTileModel(int index, const string& model, const string& run);   // the tile's model (and run), as its Change... menu does (a development aid)
     void setTileBarbs(int index, const string& value);   // as the pane's Barbs button does (a development aid)
@@ -178,6 +180,7 @@ private:
     void hideNotice();
     std::array<CompareTile *, 3> tiles{};
     std::array<Spec, 3> tileSpecs;
+    std::vector<std::pair<string, string>> givenPanes;   // openPanes: put on the tiles each time they are set, while its first model is the main one
     std::array<int, 3> tileGeneration{};
     class PaneLink * paneLink{};   // the panes as one view (zoom, read-outs, cursor)
     void showFrame(const Frame&);

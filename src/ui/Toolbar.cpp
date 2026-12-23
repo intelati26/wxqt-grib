@@ -73,6 +73,7 @@
 #include "util/To.h"
 #include "vis/GoesGlobal.h"
 #include "vis/GoesViewer.h"
+#include "views/StarterViewer.h"
 #include "outages/OutageDashboard.h"
 #include "wpc/NationalImages.h"
 #include "wpc/NationalText.h"
@@ -91,6 +92,7 @@ Toolbar::Toolbar(Window * parent, const function<void()>& reloadFn)
     refreshNow.connect([reloadFn] { reloadFn(); });
     // routeItems.emplace_back("reload.png", "Reload data, Ctrl-u", [reloadFn] { reloadFn(); });
     routeItems.emplace_back("baseline_settings_black_48dp.png", "Settings", [this] { launchSettings(); });
+    routeItems.emplace_back("baseline_star_black_48dp.png", "Start from... (winter storm, severe, heavy rain, a quick look: a map and charts opened ready)", [parent] { new StarterViewer{parent}; });
     routeItems.emplace_back("baseline_storage_black_48dp.png", "Data kept: caches and what is in them", [parent] { new CacheSummaryViewer{parent}; });
     routeItems.emplace_back("baseline_show_chart_black_48dp.png", "Forecast plumes at a place (GEFS, GFS, CFSv2, and the ECMWF's EC46 and SEAS5)", [parent] { new CfsPlumeViewer{parent}; });
     routeItems.emplace_back("baseline_show_chart_black_48dp.png", "Ensemble percentiles at a place (temperature and precipitation: the bands, the median, the chance of rain)", [parent] { new EnsemblePercentileViewer{parent}; });

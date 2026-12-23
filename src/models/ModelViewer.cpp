@@ -416,6 +416,7 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
         });
         comboTilesShow.connect([this] {
             Utility::writePref("MODEL_TILES_SHOW", std::to_string(comboTilesShow.getIndex()));
+            givenPanes.clear();
             resetTileSpecs();
             renderTiles();
             prefetch(prefetchGeneration);
@@ -2826,6 +2827,32 @@ void ModelViewer::applySelection(const ChartSelection& chosen) {
     applyVariants(chosen);
 }
 
+void ModelViewer::openPanes(const std::vector<std::pair<string, string>>& panes, const string& sector, const QDateTime& valid) {
+    if (panes.empty()) {
+        return;
+    }
+    const bool oneModel = std::all_of(panes.begin(), panes.end(), [&panes] (const auto& pane) { return pane.first == panes[0].first; });
+    givenPanes = panes;
+    comboTiles.block();
+    comboTiles.setIndex(std::min<size_t>(panes.size(), 4) - 1);
+    comboTiles.unblock();
+    comboTilesShow.block();
+    comboTilesShow.setIndex(oneModel ? 0 : 4);   // charts of one model, or models at the same valid time
+    comboTilesShow.unblock();
+    applyTileLayout();
+    ChartSelection chosen;
+    chosen.model = panes[0].first;
+    chosen.param = panes[0].second;
+    chosen.sector = sector;
+    chosen.valid = valid;
+    const bool sameModel = objectModel.model == chosen.model;
+    applySelection(chosen);
+    if (sameModel) {   // (another model sets its tiles once its runs are known)
+        resetTileSpecs();
+        renderTiles();
+    }
+}
+
 void ModelViewer::applyVariants(const ChartSelection& chosen) {
     picked.overlays = chosen.overlays;
     picked.overlayModels = chosen.overlayModels;
@@ -3165,6 +3192,12 @@ void ModelViewer::resetTileSpecs(bool keepPicked) {
             spec.shift = 6 * static_cast<int>(k + 1);
         }
         tileSpecs[k] = spec;
+    }
+    if (!givenPanes.empty() && givenPanes[0].first == objectModel.model) {
+        for (size_t k = 0; k + 1 < givenPanes.size() && k < tileSpecs.size(); k++) {
+            tileSpecs[k] = Spec{givenPanes[k + 1].first, givenPanes[k + 1].second, objectModel.sector, 0};
+            tileSpecs[k].picked = true;
+        }
     }
     fitTimesToTiles();
 }

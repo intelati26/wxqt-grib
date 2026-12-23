@@ -3744,6 +3744,9 @@ void MasterMapViewer::exportTo(const QString& path) {
 }
 
 void MasterMapViewer::saveState() {
+    if (!keepsState) {
+        return;
+    }
     string ids;
     for (const auto& layer : layers) {
         if (layer->enabled()) {
@@ -4306,6 +4309,19 @@ MasterMapViewer * MasterMapViewer::openRadar(Window * parent) {
     auto * map = new MasterMapViewer{parent};
     const auto here = Location::getLatLonCurrent();
     map->openAt(QDateTime::currentDateTimeUtc(), here.lat(), here.lon(), 250.0, {"radar/mrms", "severe/warnings", "severe/mcd", "severe/mpd"}, true);   // live: the layers follow the newest data and refresh by themselves
+    return map;
+}
+
+MasterMapViewer * MasterMapViewer::openLayers(Window * parent, const vector<string>& layerIds, const string& area) {
+    auto * map = new MasterMapViewer{parent};
+    map->keepsState = false;
+    double lat = 0, lon = 0, km = 0;
+    string name;
+    const bool local = GfsChart::parseLocalId(area, lat, lon, km, name);
+    map->openAt(QDateTime::currentDateTimeUtc(), local ? lat : 38.0, local ? lon : -97.0, local ? km / 2.0 : 1500.0, layerIds, true);
+    if (const auto * found = local ? nullptr : GfsChart::sector(area)) {
+        map->mapView->showRegion(found->south, found->north, found->west, found->east);
+    }
     return map;
 }
 

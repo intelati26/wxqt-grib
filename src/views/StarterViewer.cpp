@@ -1,0 +1,175 @@
+// *****************************************************************************
+// * This file is part of wxqt.  Licensed under the GNU General Public License v3.
+// * See the COPYING file for the full license text.
+// *****************************************************************************
+
+#include "views/StarterViewer.h"
+#include <QCheckBox>
+#include <QDateTime>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QTimeZone>
+#include <QUrl>
+#include "gfs/GfsChart.h"
+#include "mapkit/MasterMapViewer.h"
+#include "models/ModelScreen.h"
+#include "settings/Location.h"
+#include "ui/UiStandards.h"
+#include "util/Utility.h"
+
+namespace {
+    const std::string atStartPref{"STARTER_VIEWS_AT_START"};
+
+    std::string areaOf(const StarterViews::View& view, bool atPlace) {
+        const double km = StarterViews::placeKm(view.area);
+        if (!atPlace && km == 0.0) {
+            return view.area;
+        }
+        const auto here = Location::getLatLonCurrent();
+        return GfsChart::localId(here.lat(), here.lon(), km > 0.0 ? km : 600.0, Location::getName(Location::getCurrentLocation()));
+    }
+}
+
+bool StarterViewer::atStart() {
+    return Utility::readPref(atStartPref, "false") == "true";
+}
+
+StarterViewer::StarterViewer(Window * parent) : Window{parent}, home{parent} {
+    setAttribute(Qt::WA_DeleteOnClose);
+    setTitle("Start from...");
+    auto * body = new QWidget{this};
+    auto * column = new QVBoxLayout{body};
+    auto * top = new QHBoxLayout;
+    top->addWidget(new QLabel{"Area:", body});
+    area = UiStandards::combo(body);
+    area->addItem("Each view's own");
+    area->addItem("Round " + QString::fromStdString(Location::getName(Location::getCurrentLocation())) + " (600 km)");
+    area->setToolTip("Where the map and the charts open: the area the view names, or round the location chosen on the home screen");
+    top->addWidget(area);
+    top->addStretch();
+    auto * edit = UiStandards::button(body, "My views...", "Opens the text file of your own views (made with an example the first time)");
+    top->addWidget(edit);
+    auto * again = UiStandards::button(body, "Reload", "Reads your views again after a change to the file");
+    top->addWidget(again);
+    column->addLayout(top);
+    problemsLabel = new QLabel{body};
+    problemsLabel->setWordWrap(true);
+    UiStandards::error(problemsLabel);
+    column->addWidget(problemsLabel);
+    auto * scroll = new QScrollArea{body};
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    list = new QWidget{scroll};
+    listColumn = new QVBoxLayout{list};
+    listColumn->setContentsMargins(0, 0, 0, 0);
+    scroll->setWidget(list);
+    column->addWidget(scroll, 1);
+    auto * starts = new QCheckBox{"Open this window when the program starts", body};
+    starts->setChecked(atStart());
+    column->addWidget(starts);
+    setCentralWidget(body);
+    setSize(820, 760);
+    QObject::connect(starts, &QCheckBox::toggled, this, [] (bool on) { Utility::writePref(atStartPref, on ? "true" : "false"); });
+    QObject::connect(edit, &QPushButton::clicked, this, [this] { editOwn(); });
+    QObject::connect(again, &QPushButton::clicked, this, [this] { fill(); });
+    fill();
+    QWidget::show();
+}
+
+void StarterViewer::fill() {
+    while (auto * item = listColumn->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    std::vector<std::string> problems;
+    for (const auto& view : StarterViews::all(problems)) {
+        auto * card = new QFrame{list};
+        UiStandards::card(card, QColor{70, 130, 180});
+        auto * column = new QVBoxLayout{card};
+        auto * title = new QLabel{QString::fromStdString(view.label), card};
+        auto font = title->font();
+        font.setBold(true);
+        title->setFont(font);
+        title->setTextFormat(Qt::PlainText);
+        column->addWidget(title);
+        if (!view.note.empty()) {
+            auto * note = new QLabel{QString::fromStdString(view.note), card};
+            note->setTextFormat(Qt::PlainText);
+            note->setWordWrap(true);
+            UiStandards::muted(note);
+            column->addWidget(note);
+        }
+        auto * row = new QHBoxLayout;
+        if (!view.layers.empty()) {
+            auto * map = new QPushButton{"Map", card};
+            map->setToolTip("The master map with this view's layers (your own map is left as you had it)");
+            QObject::connect(map, &QPushButton::clicked, this, [this, view] { openMap(home, view, area->currentIndex() == 1); });
+            row->addWidget(map);
+        }
+        for (size_t i = 0; i < view.charts.size(); i++) {
+            QStringList tip;
+            for (const auto& [model, chart] : view.charts[i].panes) {
+                tip << QString::fromStdString(model + ": " + GfsChart::product(chart, model)->label);
+            }
+            auto * charts = new QPushButton{QString::fromStdString(view.charts[i].name).replace("&", "&&"), card};
+            charts->setToolTip(tip.join('\n'));
+            QObject::connect(charts, &QPushButton::clicked, this, [this, view, i] { openCharts(home, view, i, area->currentIndex() == 1); });
+            row->addWidget(charts);
+        }
+        row->addStretch();
+        column->addLayout(row);
+        listColumn->addWidget(card);
+    }
+    listColumn->addStretch();
+    QStringList lines;
+    for (const auto& problem : problems) {
+        lines << QString::fromStdString(problem);
+    }
+    problemsLabel->setText(lines.join('\n'));
+    problemsLabel->setVisible(!lines.isEmpty());
+}
+
+void StarterViewer::openMap(Window * parent, const StarterViews::View& view, bool atPlace) {
+    MasterMapViewer::openLayers(parent, view.layers, areaOf(view, atPlace));
+}
+
+void StarterViewer::openCharts(Window * parent, const StarterViews::View& view, size_t set, bool atPlace) {
+    if (set >= view.charts.size()) {
+        return;
+    }
+    auto valid = QDateTime::currentDateTimeUtc();
+    if (view.hours > 0) {   // on a 6 hour mark, which every model has
+        valid = valid.addSecs(3600LL * view.hours);
+        valid.setTime(QTime{valid.time().hour() / 6 * 6, 0});
+    } else {
+        valid = QDateTime{};
+    }
+    (new ModelScreen{parent, "NCEP"})->openPanes(view.charts[set].panes, areaOf(view, atPlace), valid);
+}
+
+void StarterViewer::editOwn() {
+    const auto path = QString::fromStdString(StarterViews::userFile());
+    if (!QFile::exists(path)) {
+        QDir{}.mkpath(QFileInfo{path}.path());
+        QFile file{path};
+        if (file.open(QIODevice::WriteOnly)) {
+            file.write("# Your own starter views. Take the # off the lines below to try one, save, and press Reload in the \"Start from...\" window.\n"
+                       "# A view with the id of one of the program's (winter, severe, quick ...) takes its place.\n"
+                       "#\n"
+                       "# [mine]\n"
+                       "# label = My view\n"
+                       "# note = One line shown with it\n"
+                       "# area = place 600\n"
+                       "# hours = 24\n"
+                       "# layers = radar/mrms, obs/airports\n"
+                       "# charts = Two charts | GFS1:500_vort_ht, GFS1:precip_type\n");
+        }
+    }
+    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+}

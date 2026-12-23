@@ -29,6 +29,16 @@ A saved view is the model, the chart, the area, and the lines and barbs ticked o
 name already used is replaced); each saved view has **Show** and **Delete** under its name. Showing a view on another model
 switches to that model first. A view does not keep the time on show or a variant such as a change or a maximum.
 
+## Starter views (the star on the toolbar, "Start from...")
+
+Start from what you want to look at instead of from a model. Each card (Now, Quick look, Winter storm, Severe storms, Heavy
+rain, Tropical, Fire weather, Air quality) has a **Map** button for the master map with the layers that suit it, and a button
+for each set of up to four charts, opened side by side at a time that suits it. **Area** opens them round your location
+instead. The map of a starter view does not change the layers your own master map remembers.
+
+**My views...** opens a text file for views of your own, made with an example the first time; press **Reload** after a change.
+A view there with the id of one of the program's takes its place. **Open this window when the program starts** is at the bottom.
+
 ## Which to use
 
 Favorites for a chart you open often; a preset for a chart with the extras you always want on it; a saved view for the whole
