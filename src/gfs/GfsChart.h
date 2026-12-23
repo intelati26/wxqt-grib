@@ -341,6 +341,7 @@ namespace GfsChart {
             double scale{1.0};      // the number shown = value * scale (before the units)
             Quantity quantity{Quantity::Other};
             bool convert{false};    // shown in the user's units
+            bool split{false};      // one type's share of a fill that is split by what is falling (rain, snow, ice): read out where it is more than zero
             std::vector<std::string> names;   // a grid of whole numbers read as names (0 the first): "Limited by: Dewpoint"; the value is left out where there is no name for it
         };
         double west{0}, east{0}, south{0}, north{0};

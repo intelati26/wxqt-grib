@@ -1911,9 +1911,10 @@ QString Probe::read(double fx, double fy) const {
     const QChar degree{0x00B0};
     QStringList lines;
     lines << QString::number(std::abs(lat), 'f', 2) + degree + (lat >= 0.0 ? " N" : " S") + "   " + QString::number(std::abs(lon), 'f', 2) + degree + (lon >= 0.0 ? " E" : " W");
+    const bool falling = std::any_of(fields.begin(), fields.end(), [lon, lat] (const Field& field) { return field.split && field.grid.sample(lon, lat) > 0.0f; });
     for (const auto& field : fields) {
         const float value = field.grid.sample(lon, lat);
-        if (std::isnan(value)) {
+        if (std::isnan(value) || (field.split && !(value > 0.0f) && (falling || &field != &fields.front()))) {   // of a split fill only what is there; nothing there: the one "0"
             continue;
         }
         if (!field.names.empty()) {   // a whole number that is a name
@@ -3358,6 +3359,18 @@ void fillProbe(MapFrame& f, const GfsGrid::Grid& fill, const std::string& windU,
         for (const auto& [key, overlayRamp] : product.overlays) {   // the fills ticked onto the chart (each its own read-out line)
             const auto found = grids.find(key);
             const auto bar = key.find("fill|");
+            // the other types of a fill that is split by what is falling (the chart's own fill is then the rain): without these the snow and ice read as no rain
+            if (found != grids.end() && !product.linesOnly && !probe.fields.empty() && (key == "snow" || key == "sleet" || key == "freezing" || key == "mix")) {
+                const bool wpc = product.source == "WPC-PPP";
+                const auto quantity = wpc && key == "snow" ? Quantity::Centimeters : product.quantity;   // (WPC's snow is a depth; its "mix" is ice)
+                std::string name = key == "snow" ? "Snow" : key == "sleet" ? "Sleet" : key == "freezing" ? "Freezing rain" : wpc ? "Ice" : "Mixed";
+                if (const auto unit = unitText(quantity, us); !unit.isEmpty()) {
+                    name += " (" + unit.toStdString() + ")";
+                }
+                probe.fields.front().split = true;
+                probe.fields.push_back({name, reduce(found->second), 1.0, quantity, true, true});
+                continue;
+            }
             if (found == grids.end() || bar == std::string::npos) {   // (the key may carry the prefix of the model it is of)
                 continue;
             }
@@ -3370,19 +3383,19 @@ void fillProbe(MapFrame& f, const GfsGrid::Grid& fill, const std::string& windU,
                     name += " (" + unit.toStdString() + ")";
                 }
             }
-            probe.fields.push_back({name, reduce(found->second), 1.0, quantity, quantity != Quantity::Other});
+            probe.fields.push_back({name, reduce(found->second), 1.0, quantity, quantity != Quantity::Other, false});
         }
         for (const auto& set : product.contours) {
-            probe.fields.push_back({set.title.empty() ? set.key : set.title, reduce(grids.at(set.key)), set.scale, Quantity::Other, false});
+            probe.fields.push_back({set.title.empty() ? set.key : set.title, reduce(grids.at(set.key)), set.scale, Quantity::Other, false, false});
         }
         for (const auto& value : product.pointValues) {
             if (grids.count(value.key)) {
-                probe.fields.push_back({value.title.empty() ? value.key : value.title, reduce(grids.at(value.key)), 1.0, product.quantity, true});
+                probe.fields.push_back({value.title.empty() ? value.key : value.title, reduce(grids.at(value.key)), 1.0, product.quantity, true, false});
             }
         }
         for (const auto& value : product.hoverValues) {
             if (grids.count(value.key)) {
-                probe.fields.push_back({value.title, reduce(grids.at(value.key)), 1.0, Quantity::Other, false, value.names});
+                probe.fields.push_back({value.title, reduce(grids.at(value.key)), 1.0, Quantity::Other, false, false, value.names});
             }
         }
         if (options.vectorOut != nullptr) {   // the ticked winds, for a layer that draws the barbs itself
