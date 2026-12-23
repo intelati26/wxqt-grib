@@ -2175,8 +2175,9 @@ namespace {
     }
 }
 
-// The fields of one forecast hour from a box request. Every field must be one that can be named to the server (an instantaneous field at a level GDAL names the same way); the file that
-// comes back holds the messages of every variable x level asked for, and each field is picked out by its variable and level. false: the caller goes the usual way for all of them.
+// The fields of one forecast hour from a box request. Every field must be one that can be named to the server (an instantaneous field, or a total since the start of the run, at a level GDAL
+// names the same way); the file that comes back holds the messages of every variable x level asked for, and each field is picked out by its variable and level. A total is told from the
+// shorter period's amount of the same name and level (the file holds both) by where its period begins: at the run's own time. false: the caller goes the usual way for all of them.
 bool GfsData::loadBox(const Run& run, const std::vector<Need>& needs, std::map<std::string, GfsGrid::Grid>& out) const {
     if (runRelative(needs)) {
         return loadBox(run, resolvedNeeds(run, needs), out);
@@ -2186,14 +2187,17 @@ bool GfsData::loadBox(const Run& run, const std::vector<Need>& needs, std::map<s
     }
     std::map<int, std::vector<const Need *>> byHour;
     for (const auto& need : needs) {
-        if (!need.want.forecast.empty() || !need.want.detail.empty() || !need.want.stat.empty() || bandLevel(need.want.level).empty() || fileFor(need.want).size() > 0) {
-            return false;   // an accumulation, a statistic, a level GDAL names otherwise: not for the box
+        if ((!need.want.forecast.empty() && need.want.forecast != "0-*") || !need.want.detail.empty() || !need.want.stat.empty() || bandLevel(need.want.level).empty() || fileFor(need.want).size() > 0) {
+            return false;   // another period, a statistic, a level GDAL names otherwise: not for the box
         }
         byHour[need.hour].push_back(&need);
     }
     const QString boxTag = QString{"_b%1_%2_%3_%4"}.arg(static_cast<int>(box.west)).arg(static_cast<int>(box.south)).arg(static_cast<int>(box.east)).arg(static_cast<int>(box.north));
     const auto cachePath = [&] (const Need& need) {
         QString name = QString::fromStdString(source.id + "_" + run.id() + "_f" + pad(need.hour, 3) + "__" + need.want.variable + "_" + need.want.level + "___p") + boxTag;
+        if (!need.want.forecast.empty()) {
+            name += "_total";
+        }
         if (const double factor = source.valueScale ? source.valueScale(need.want) : 1.0; factor != 1.0) {   // (kept scaled: another scale is another entry)
             name += "_x" + QString::number(factor, 'g', 8);
         }
@@ -2245,17 +2249,27 @@ bool GfsData::loadBox(const Run& run, const std::vector<Need>& needs, std::map<s
         QProcess info;
         info.start(QString::fromStdString(config.gdalBin) + "/gdalinfo", {"-json", gribPath});
         info.waitForFinished(60000);
-        std::map<std::string, int> bandOf;   // "HGT 500-ISBL" -> band number
+        std::map<std::string, int> plain, totalOf;   // "HGT 500-ISBL" -> band number; totalOf: the totals since the run's time, "APCP 0-SFC" (GDAL calls them APCP06, APCP48...)
         const auto document = QJsonDocument::fromJson(info.readAllStandardOutput());
         for (const auto& b : document.object().value("bands").toArray()) {
             const auto metadata = b.toObject().value("metadata").toObject().value("").toObject();
             const auto key = metadata.value("GRIB_ELEMENT").toString().toStdString() + " " + metadata.value("GRIB_SHORT_NAME").toString().toStdString();
-            if (!bandOf.count(key)) {
-                bandOf[key] = b.toObject().value("band").toInt();
+            if (!plain.count(key)) {
+                plain[key] = b.toObject().value("band").toInt();
+            }
+            auto element = metadata.value("GRIB_ELEMENT").toString();
+            int digits = 0;
+            while (!element.isEmpty() && element.back().isDigit()) {
+                element.chop(1);
+                digits++;
+            }
+            if (digits > 0 && metadata.value("GRIB_FORECAST_SECONDS").toVariant().toString().section(' ', 0, 0) == "0") {   // (a period's amount: it "forecasts" from where the period begins)
+                totalOf[element.toStdString() + " " + metadata.value("GRIB_SHORT_NAME").toString().toStdString()] = b.toObject().value("band").toInt();
             }
         }
         for (const auto * need : missing) {
             // (GDAL names a pressure level in hPa or in Pa, by its version: "500-ISBL" or "50000-ISBL")
+            const auto& bandOf = need->want.forecast.empty() ? plain : totalOf;
             auto found = bandOf.find(need->want.variable + " " + bandLevel(need->want.level));
             if (found == bandOf.end() && bandLevel(need->want.level).size() > 5 && bandLevel(need->want.level).compare(bandLevel(need->want.level).size() - 5, 5, "-ISBL") == 0) {
                 found = bandOf.find(need->want.variable + " " + std::to_string(std::atoi(bandLevel(need->want.level).c_str()) * 100) + "-ISBL");
