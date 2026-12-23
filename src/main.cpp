@@ -35,6 +35,7 @@
 #include "space/SatellitePassViewer.h"
 #include "space/SatellitePasses.h"
 #include "vis/GoesViewer.h"
+#include "vis/UtilityGoes.h"
 #include "util/HomeThumbnails.h"
 #include "objects/NetManager.h"
 #include "objects/URL.h"
@@ -592,6 +593,19 @@ int main(int argc, char * argv[]) {
                         }
                     }
                 }
+                for (const auto save : {true, false}) {   // WXQT_VIEW_SAVE=<name>: the Model Viewer's screen as a saved view after 12 seconds; WXQT_VIEW_SHOW=<name>: a saved view shown after 6
+                    if (const auto name = qEnvironmentVariable(save ? "WXQT_VIEW_SAVE" : "WXQT_VIEW_SHOW"); !name.isEmpty()) {
+                        QTimer::singleShot(save ? 12000 : 6000, &w, [name, save] {
+                            for (auto * widget : QApplication::allWidgets()) {
+                                if (auto * viewer = dynamic_cast<ModelViewer *>(widget); viewer != nullptr && save) {
+                                    viewer->saveViewAs(name.toStdString());
+                                } else if (viewer != nullptr && !viewer->showView(name.toStdString())) {
+                                    std::fprintf(stderr, "VIEW none of that name\n");
+                                }
+                            }
+                        });
+                    }
+                }
                 if (const auto name = qEnvironmentVariable("WXQT_STARTER_KEEP"); !name.isEmpty()) {   // WXQT_STARTER_KEEP=<name>: what it opened kept as a view of that name after 12 seconds
                     QTimer::singleShot(12000, &w, [name] {
                         for (auto * widget : QApplication::allWidgets()) {
@@ -1121,6 +1135,9 @@ int main(int argc, char * argv[]) {
                 auto * runsViewer = new BufkitRunsViewer{&w, parts.value(2, "RRFS").toStdString(), parts.value(1).toStdString(), when};
                 if (parts.value(4) == "nbm") {   // WXQT_OPEN=bufkitruns:KSGF:RRFS:202612230000:nbm
                     runsViewer->useBlend();
+                }
+                if (!parts.value(5).isEmpty()) {   // ...:<source, bufkit or nbm>:<n>: the n-th field of its list
+                    runsViewer->showNumber(parts.value(5).toInt());
                 }
             } else if (route.startsWith("recon:")) {   // WXQT_OPEN=recon:<NHC id>:<name>, e.g. recon:al092026:Isaias: the one-flight recon page
                 const auto parts = route.split(':');
@@ -1943,6 +1960,26 @@ int main(int argc, char * argv[]) {
                         }
                     });
                 }
+            } else if (route.startsWith("sunloop:")) {   // WXQT_OPEN=sunloop:<band, e.g. He304>: the pictures the 24 hour loop of the Sun takes, listed
+                const auto urls = UtilityGoes::getAnimation(route.section(':', 1, 1).toStdString(), "SUVI", 48);
+                for (const auto& url : urls) {
+                    std::fprintf(stderr, "SUNLOOP %s\n", url.c_str());
+                }
+                new GoesViewer{&w, "", route.section(':', 1, 1).toStdString(), "SUVI", false};
+            } else if (route.startsWith("pointmenu:")) {   // WXQT_OPEN=pointmenu:<lat>:<lon>[:forecast]: the master map with the menu of a right click there, or its forecast
+                const auto parts = route.split(':');
+                auto * map = MasterMapViewer::openLayers(&w, {}, "CONUS");
+                QTimer::singleShot(3000, map, [map, parts] {
+                    map->pointMenu(parts.value(1).toDouble(), parts.value(2).toDouble());
+                    if (parts.value(3) == "forecast") {
+                        for (auto * action : map->findChildren<QAction *>()) {
+                            if (action->text() == "Forecast for this point") {
+                                action->trigger();
+                                break;
+                            }
+                        }
+                    }
+                });
             } else if (route.startsWith("goesbig:")) {   // WXQT_OPEN=goesbig:<sector>: the GOES viewer as the home screen thumbnail opens it (the size nearest 1200 pixels wide)
                 auto * goes = new GoesViewer{&w, "", "GEOCOLOR", route.section(':', 1, 1).toStdString(), false};
                 goes->preferWidth(1200);

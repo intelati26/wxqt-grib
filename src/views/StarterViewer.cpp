@@ -182,6 +182,23 @@ bool StarterViewer::keep(QWidget * parent, const StarterViews::View& part) {
     return true;
 }
 
+void StarterViewer::addMenu(QMenu * menu, Window * parent) {
+    auto * sub = menu->addMenu("Starter views");
+    QObject::connect(sub, &QMenu::aboutToShow, sub, [sub, parent] {
+        sub->clear();   // (the person's own may have changed since)
+        std::vector<std::string> problems;
+        for (const auto& view : StarterViews::all(problems)) {
+            auto * each = sub->addMenu(QString::fromStdString(view.label).replace('&', "&&"));
+            if (!view.layers.empty()) {
+                QObject::connect(each->addAction("Map"), &QAction::triggered, parent, [parent, view] { openMap(parent, view, false); });
+            }
+            for (size_t set = 0; set < view.charts.size(); set++) {
+                QObject::connect(each->addAction(QString::fromStdString(view.charts[set].name).replace('&', "&&")), &QAction::triggered, parent, [parent, view, set] { openCharts(parent, view, set, false); });
+            }
+        }
+    });
+}
+
 void StarterViewer::openMap(Window * parent, const StarterViews::View& view, bool atPlace) {
     auto map = view;
     if (!map.mapArea.empty()) {

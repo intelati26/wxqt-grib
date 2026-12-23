@@ -37,6 +37,8 @@ private:
     void changeSector();
     void changeProduct();
     void changeCount();
+    void offerDay(bool sun);
+    int framesWanted();
     void changeSize();
     void loadSizes();
     void loadImage();

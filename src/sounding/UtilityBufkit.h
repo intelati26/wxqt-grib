@@ -6,6 +6,8 @@
 #ifndef UTILITYBUFKIT_H
 #define UTILITYBUFKIT_H
 
+#include <cmath>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -23,6 +25,14 @@ namespace UtilityBufkit {
     const std::vector<Station>& stations();
     // the station of each NWS forecast office (its own airport when the feed has it, else the nearest K station within about 0.3 degrees): these are the ones a national view shows first
     const std::set<std::string>& officeStations();
+    // The surface part of the file, one row for each time. NaN where the file has none (the RRFS files carry no sea level pressure and no cloud).
+    struct Surface {
+        double pressure{std::nan("")};        // hPa, at the station
+        double seaLevelPressure{std::nan("")};   // hPa; computed from the station's pressure, temperature and height where the file has none
+        bool seaLevelComputed{false};
+        double precipitation{std::nan("")};   // mm since the row before (an hour, or three far out in the GFS)
+        double cloud{std::nan("")};           // percent: the most of the low, middle and high cloud
+    };
     struct Run {
         std::string model;                     // "RRFS", "HRRR", "RAP", "NAM", "NAMNEST", "GFS"
         std::string station;                   // "KSGF"
@@ -34,6 +44,9 @@ namespace UtilityBufkit {
         std::vector<int> hours;                // forecast hour of each profile
         std::vector<std::string> validTimes;   // "261015/1800" per profile
         std::vector<SoundingProfile> profiles;
+        std::map<std::string, Surface> surface;   // by valid time, as in validTimes (every hour of the file, in order)
+        // the rain of the `hours` that end at a valid time, mm; NaN when the run does not hold the whole of them
+        double precipitationTo(const std::string& validTime, int hours) const;
     };
     // the text of one BUFKIT file
     bool parse(const std::string& text, Run& out, std::string& error);

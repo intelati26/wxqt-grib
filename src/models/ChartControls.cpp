@@ -335,7 +335,7 @@ bool readRecipe(const std::string& id, std::string& group, std::string& values, 
 }
 
 // The value of a field: charts of one field that show a different statistic of the ensemble (the mean, the spread, a percentile, the extreme forecast index, a chance) are one product with a Value
-// dropdown. Each family lists its charts by id, in the order of the dropdown; a model offers the ones it has (three or more make the fold).
+// dropdown. Each family lists its charts by id, in the order of the dropdown; a model offers the ones it has (two or more make the fold, one of them a statistic: see statistic()).
 struct ValueFamily {
     const char * title;
     std::vector<std::pair<const char *, const char *>> charts;   // id, what it shows
@@ -343,14 +343,33 @@ struct ValueFamily {
 
 const std::vector<ValueFamily>& valueFamilies() {
     static const std::vector<ValueFamily> all{
-        {"2 m Temperature", {{"2m_temp", "Mean and spread"}, {"mean_2m_temp", "Mean of the members"}, {"ens_2m_temp", "Mean (REFS file)"}, {"spread_2m_temp", "Spread"}, {"pct10_2m_temp", "10th percentile"},
+        {"2 m Temperature", {{"2m_temp", "Mean and spread"}, {"mean_2m_temp", "Mean of the members"}, {"ens_2m_temp", "Mean (REFS file)"}, {"spread_2m_temp", "Spread"}, {"2m_temp_anom", "Mean, departure from normal"}, {"pct10_2m_temp", "10th percentile"},
                              {"pct50_2m_temp", "Median"}, {"pct90_2m_temp", "90th percentile"}, {"pct50_2m_temp_range", "Median with the 10th / 90th percentile"},
                              {"efi_2m_temp", "Extreme forecast index"}, {"prob_2m_temp_freezing", "Chance at or under freezing"}, {"prob_2m_temp_90f", "Chance at or over 90 F"},
                              {"ens_prob_2m_temp_0C", "Chance under 0 C"}}},
         {"10 m Wind", {{"10m_wnd", "Mean and spread"}, {"ens_10m_wind", "Mean"}, {"spread_10m_wnd", "Spread"}, {"pct10_10m_wnd", "10th percentile"}, {"pct50_10m_wnd", "Median"},
                        {"pct90_10m_wnd", "90th percentile"}, {"efi_10m_wnd", "Extreme forecast index"}, {"ens_prob_10m_wind_25kt", "Chance over 25 kt"}}},
+        {"Sea Level Pressure", {{"mslp", "Mean and spread"}, {"ens_mslp", "Mean and spread (REFS file)"}, {"spread_mslp", "Spread"}, {"mslp_anom", "Mean, departure from normal"},
+                                {"efi_mslp", "Extreme forecast index"}}},
+        {"Precipitable Water", {{"mslp_pwat", "Mean"}, {"spread_pwat", "Spread"}, {"pwat_anom", "Mean, departure from normal"}}},
+        {"CAPE", {{"cape", "Mean and spread"}, {"ens_cape", "Mean"}, {"spread_cape", "Spread"}, {"prob_cape_250", "Chance over 250 J/kg"}, {"prob_cape_500", "Chance over 500 J/kg"},
+                  {"prob_cape_1000", "Chance over 1000 J/kg"}, {"prob_cape_2000", "Chance over 2000 J/kg"}, {"prob_cape_4000", "Chance over 4000 J/kg"},
+                  {"ens_prob_cape_500", "Chance over 500 J/kg"}, {"ens_prob_cape_1000", "Chance over 1000 J/kg"}, {"ens_prob_cape_2000", "Chance over 2000 J/kg"}}},
+        {"Precipitation since the Start", {{"ens_range_total", "Median with the 10th / 90th percentile"}, {"prob_total_0.01in", "Chance of 0.01 in or more"},
+                  {"prob_total_0.1in", "Chance of 0.1 in or more"}, {"prob_total_0.25in", "Chance of 0.25 in or more"}, {"prob_total_0.5in", "Chance of 0.5 in or more"},
+                  {"prob_total_1in", "Chance of 1 in or more"}, {"prob_total_2in", "Chance of 2 in or more"}, {"ens_prob_total_0.01in", "Chance of 0.01 in or more"},
+                  {"ens_prob_total_0.1in", "Chance of 0.1 in or more"}, {"ens_prob_total_0.25in", "Chance of 0.25 in or more"}, {"ens_prob_total_0.5in", "Chance of 0.5 in or more"},
+                  {"ens_prob_total_1in", "Chance of 1 in or more"}, {"ens_prob_total_2in", "Chance of 2 in or more"}}},
+        {"Snow since the Start", {{"ens_snow_total_mean", "Mean"}, {"ens_snow_total_sprd", "Spread"}}},
+        {"Snow Depth Change, 24 hours", {{"snodpth_chng_mean", "Mean"}, {"snodpth_chng_sprd", "Spread"}}},
     };
     return all;
+}
+
+// a chart only an ensemble has: a single run's field and its departure from normal ("mslp", "mslp_anom") are not the "mean" of anything, and stay charts of their own
+bool statistic(const std::string& id) {
+    return id.find("spread") != std::string::npos || id.find("sprd") != std::string::npos || id.find("prob_") != std::string::npos || id.compare(0, 3, "pct") == 0 || id.compare(0, 4, "ens_") == 0 ||
+           id.compare(0, 4, "efi_") == 0;
 }
 
 struct View {
@@ -461,6 +480,9 @@ std::vector<Folded> fold(const std::vector<std::string>& ids, const std::vector<
             continue;
         }
         const auto first = viewOf(ids[members.front()]);
+        if (first.names == std::vector<std::string>{"Value"} && std::none_of(members.begin(), members.end(), [&ids] (size_t m) { return statistic(ids[m]); })) {
+            continue;
+        }
         Naming naming;
         if (first.names.empty()) {
             naming = nameDimensions(pattern, first.family);

@@ -56,6 +56,8 @@ class QSplitter;
 class QPushButton;
 class ModelViewer : public Window {
 public:
+    void saveViewAs(const string& name);     // what is on the screen as a saved view (test routes: the menu asks for the name)
+    bool showView(const string& name);
     StarterViews::View starterPart() const;   // what is on the screen, to keep as a starter view (views/StarterViewer.h)
     ModelViewer(Window *, const string&);
     // set when this viewer is a page of the model screen: another source is shown there (its id, ModelScreen::sources) instead of in a window of its own
@@ -197,8 +199,11 @@ private:
     void saveLoop();
     void loadViews();
     void saveView();
-    void applyView(const std::array<string, 5>&);
+    void applyView(const std::array<string, 6>&);
     void rebuildViewsMenu();
+    void storeViews();              // the saved views to the preferences, and the menu made again
+    string tilesText() const;       // the charts side by side as a saved view keeps them: "tiles;what they show;model:chart;..." ("0" one chart)
+    void setTiles(const string& text);   // puts them back ("": a view kept before there were any, the tiles stay as they are)
     FlowBox boxH2;   // wraps onto more rows when the window is narrowed, so the buttons never set a minimum width
     ComboBox comboCompare, comboPreload;
     std::vector<std::string> memberValues;   // the members' names in the model's files, as the combo lists them
@@ -291,8 +296,8 @@ private:
     PackedPicture shownPicture;          // the chart on view (shownPng(): its PNG, made when asked for)
     QByteArray shownPng() const { return shownPicture.png(); }
     std::shared_ptr<GfsChart::Probe> shownProbe;
-    std::vector<std::array<string, 5>> views;   // name, model, chart, area, extras (comma separated)
-    std::array<string, 5> pendingView;          // a saved view of another model: applied when its runs are in
+    std::vector<std::array<string, 6>> views;   // name, model, chart, area, extras (comma separated)
+    std::array<string, 6> pendingView;          // a saved view of another model: applied when its runs are in
     TimeStrip * strip{};
     QTimer playTimer;
     void storeFrame(const string& key, const Frame&);

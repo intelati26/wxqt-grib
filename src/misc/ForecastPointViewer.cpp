@@ -626,6 +626,20 @@ void ForecastPointViewer::openSynoptic(const QDateTime& validUtc) {
                    }};
 }
 
+void ForecastPointViewer::openAt(Window * parent, double lat, double lon, const std::function<void(const QString&)>& say) {
+    const auto place = QString::number(lat, 'f', 2) + ", " + QString::number(lon, 'f', 2);
+    say("Reading the forecast of " + place + "...");
+    auto fetched = std::make_shared<UtilityForecastPoint::Data>();
+    new FutureVoid{parent, [lat, lon, fetched] { *fetched = UtilityForecastPoint::fetch(lat, lon); }, [parent, fetched, say, place] {
+                       if (!fetched->ok) {   // (the sea, another country: the NWS has no grid there)
+                           say("No forecast for " + place + ": " + fetched->error);
+                           return;
+                       }
+                       say("");
+                       new ForecastPointViewer{parent, fetched};
+                   }};
+}
+
 void ForecastPointViewer::loadPoint(double lat, double lon) {
     const int mine = ++generation;
     title->setText("Loading the forecast of " + QString::number(lat, 'f', 3) + ", " + QString::number(lon, 'f', 3) + "...");

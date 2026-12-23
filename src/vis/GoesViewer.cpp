@@ -16,6 +16,10 @@
 #include "vis/UtilityGoes.h"
 #include "ui/UiStandards.h"
 
+namespace {
+    const string wholeDay{"24 hours"};
+}
+
 GoesViewer::GoesViewer(Window * parent, const string& url, const string& product, const string& sector, bool savePref)
     : Window{parent}
     , autoUpdate{parent, "GOES_AUTO_UPDATE_INTERVAL", 5, [this] { reload(); }}
@@ -97,6 +101,7 @@ GoesViewer::GoesViewer(Window * parent, const string& url, const string& product
     comboboxProduct.connect([this] { changeProduct(); });
 
     comboboxCount.setIndex(1);
+    offerDay(objectAnimate.sector == "SUVI");
     comboboxCount.connect([this] { changeCount(); });
 
     if (!goesFloater) {
@@ -237,6 +242,7 @@ void GoesViewer::changeSector() {
         comboboxProduct.setList(productLabels);
         comboboxProduct.setIndex(0);
         comboboxProduct.unblock();
+        offerDay(sun);
     }
     reload();
 }
@@ -247,7 +253,28 @@ void GoesViewer::changeProduct() {
 }
 
 void GoesViewer::changeCount() {
-    objectAnimate.setFrameCount(To::Int(comboboxCount.getValue()));
+    objectAnimate.setFrameCount(framesWanted());
+}
+
+int GoesViewer::framesWanted() {
+    const auto value = comboboxCount.getValue();
+    return value == wholeDay ? 48 : To::Int(value);   // (every half hour)
+}
+
+// the Sun's pictures come every few minutes, so its loop can also be the last 24 hours, thinned
+void GoesViewer::offerDay(bool sun) {
+    auto counts = vector<string>{"6", "12", "18", "24"};
+    if (sun) {
+        counts.push_back(wholeDay);
+    }
+    const auto before = static_cast<size_t>(std::max(0, comboboxCount.getIndex()));
+    comboboxCount.block();
+    comboboxCount.setList(counts);
+    comboboxCount.setIndex(before < counts.size() ? before : 1);
+    comboboxCount.unblock();
+    if (before >= counts.size()) {
+        objectAnimate.setFrameCount(framesWanted());
+    }
 }
 
 void GoesViewer::resizeEventCustom() {

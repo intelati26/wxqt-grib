@@ -17,3 +17,8 @@ Settings > **Locations** keeps the places the program works around.
 The home screen's conditions and forecast, the radar centre and the forecast point page use your saved places. A place's
 coordinates go to the services that answer for a point: the National Weather Service (`api.weather.gov`) for its forecast and
 forecast office, and Open-Meteo for some graphs.
+
+## A place you have not saved
+
+A right click on the master map opens a menu for that place: **Forecast for this point** (the National Weather Service forecast,
+so the United States and its territories only) and **Plume for this point**. Nothing is saved. The globe view does not have it.

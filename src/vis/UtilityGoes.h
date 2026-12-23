@@ -24,6 +24,7 @@ public:
     static string getImage(const string&, const string&, const string& size = "");
     // the image sizes ("2500x1500") STAR publishes in the directory listing html, smallest first
     static vector<string> parseSizes(const string& directoryHtml);
+    static vector<string> lastDay(const vector<string>& urls, size_t count);   // `count` pictures evenly spread over the 24 hours that end at the last of a STAR list (oldest first)
     static vector<string> getAnimation(const string&, const string&, size_t);
     static vector<string> getAnimationGoesFloater(const string&, const string&, size_t);
     static const unordered_map<string, LatLon> sectorToLatLon;

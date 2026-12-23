@@ -5,9 +5,13 @@
 // *****************************************************************************
 
 #include "UtilityGoes.h"
+#include <algorithm>
+#include <cstdlib>
 #include <list>
 #include <map>
 #include <regex>
+#include <QDateTime>
+#include <QTimeZone>
 #include "common/GlobalVariables.h"
 #include "objects/WString.h"
 #include "settings/UtilityLocation.h"
@@ -106,13 +110,35 @@ string UtilityGoes::getImage(const string& product, const string& sector, const 
 //     // <a href="20211842100_GOES16-ABI-FL-GEOCOLOR-AL052021-1000x1000.jpg">
 // }
 
+vector<string> UtilityGoes::lastDay(const vector<string>& urls, size_t count) {
+    const auto timeOf = [] (const string& url) {   // ".../20263571058068_GOES19-...": the year, the day of the year, the time
+        const auto name = QString::fromStdString(url.substr(url.rfind('/') + 1));
+        const QDateTime day{QDate{name.left(4).toInt(), 1, 1}, QTime{name.mid(7, 2).toInt(), name.mid(9, 2).toInt()}, QTimeZone::utc()};
+        return day.isValid() ? day.addDays(name.mid(4, 3).toInt() - 1).toSecsSinceEpoch() : qint64{0};
+    };
+    if (urls.empty() || count < 2) {
+        return urls;
+    }
+    const qint64 last = timeOf(urls.back()), span = 24 * 3600, step = span / static_cast<qint64>(count - 1);
+    vector<string> out;
+    for (size_t k = 0; k < count; k++) {
+        const qint64 want = last - span + static_cast<qint64>(k) * step + (k + 1 == count ? span - static_cast<qint64>(k) * step : 0);
+        const auto nearest = std::min_element(urls.begin(), urls.end(), [&] (const string& a, const string& b) { return std::llabs(timeOf(a) - want) < std::llabs(timeOf(b) - want); });
+        if (std::llabs(timeOf(*nearest) - want) <= step && (out.empty() || out.back() != *nearest)) {   // (a gap in the pictures is left a gap)
+            out.push_back(*nearest);
+        }
+    }
+    return out;
+}
+
 vector<string> UtilityGoes::getAnimation(const string& product, const string& sector, size_t frameCnt) {
     const auto frameCount = To::string(frameCnt);
     string url;
     string satellite = "G19";
     if (sector == "SUVI") {
-        const auto html = WString::replace(WString::replace(UtilityIO::getHtml("https://www.star.nesdis.noaa.gov/GOES/SUVI_band.php?sat=G19&band=" + product + "&length=" + frameCount), "\n", ""), "\r", "");
-        return UtilityString::parseColumn(UtilityString::parse(html, "animationImages = \\[(.*?)\\];"), "'(https.*?jpg)'");
+        const auto html = WString::replace(WString::replace(UtilityIO::getHtml("https://www.star.nesdis.noaa.gov/GOES/SUVI_band.php?sat=G19&band=" + product + "&length=" + (frameCnt > 24 ? "720" : frameCount)), "\n", ""), "\r", "");
+        const auto urls = UtilityString::parseColumn(UtilityString::parse(html, "animationImages = \\[(.*?)\\];"), "'(https.*?jpg)'");
+        return frameCnt > 24 ? lastDay(urls, frameCnt) : urls;   // (a picture comes every two to four minutes: 720 is the most the page lists, some 32 to 52 hours)
     }
     if (contains(sectorsInGoes17, sector)) {
         satellite = "G18";

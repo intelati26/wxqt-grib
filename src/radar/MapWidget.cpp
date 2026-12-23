@@ -131,6 +131,9 @@ void MapWidget::mouseMoveEvent(QMouseEvent * event) {
     if (event->buttons() == Qt::NoButton) {
         return;   // a screen that tracks the pointer (MRMS value readout) gets moves with no button down: not a drag
     }
+    if (rightClickHandler && event->buttons() == Qt::RightButton) {
+        return;
+    }
     // mapState.xPos -= mouseStartX - event->pos().x();
     // mapState.yPos -= mouseStartY - event->pos().y();
 
@@ -157,7 +160,12 @@ void MapWidget::performSingleClickAction() {
     }
 }
 
-void MapWidget::mouseReleaseEvent([[maybe_unused]] QMouseEvent * event) {
+void MapWidget::mouseReleaseEvent(QMouseEvent * event) {
+    if (rightClickHandler && event->button() == Qt::RightButton) {   // (without a handler the right button does what the left does)
+        lastMouseType = "";
+        rightClickHandler(event->position());
+        return;
+    }
     if (lastMouseType == "Drag") {
         update();
     } else if (lastMouseType == "Click") {

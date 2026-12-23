@@ -910,7 +910,7 @@ void ModelViewer::showMax(bool day1) {
 }
 
 namespace {
-    const string viewsPref{"MODEL_SAVED_VIEWS"};   // one view per line: name|model|chart|area|extras
+    const string viewsPref{"MODEL_SAVED_VIEWS"};   // one view per line: name|model|chart|area|extras|tiles (the last since 2026-12-23)
 }
 
 void ModelViewer::loadViews() {
@@ -918,11 +918,57 @@ void ModelViewer::loadViews() {
     const auto text = QString::fromStdString(Utility::readPref(viewsPref, ""));
     for (const auto& line : text.split('\n', Qt::SkipEmptyParts)) {
         const auto parts = line.split('|');
-        if (parts.size() == 5) {
-            views.push_back({parts[0].toStdString(), parts[1].toStdString(), parts[2].toStdString(), parts[3].toStdString(), parts[4].toStdString()});
+        if (parts.size() == 5 || parts.size() == 6) {
+            views.push_back({parts[0].toStdString(), parts[1].toStdString(), parts[2].toStdString(), parts[3].toStdString(), parts[4].toStdString(), parts.value(5).toStdString()});
         }
     }
     rebuildViewsMenu();
+}
+
+void ModelViewer::storeViews() {
+    QStringList lines;
+    for (const auto& v : views) {
+        lines << QString::fromStdString(v[0] + "|" + v[1] + "|" + v[2] + "|" + v[3] + "|" + v[4] + "|" + v[5]);
+    }
+    Utility::writePref(viewsPref, lines.join('\n').toStdString());
+    rebuildViewsMenu();
+}
+
+string ModelViewer::tilesText() const {
+    const int count = std::clamp(static_cast<int>(comboTiles.getIndex()), 0, 3), show = comboTilesShow.getIndex();
+    if (count == 0) {
+        return "0";
+    }
+    auto text = std::to_string(count) + ";" + std::to_string(show);
+    for (int k = 0; k < count && (show == 0 || show == 1 || show == 4); k++) {   // (charts and models are picked one by one; runs, members and the rest follow from the first chart)
+        const auto& spec = tileSpecs[static_cast<size_t>(k)];
+        text += ";" + spec.model + ":" + spec.param;
+    }
+    return text;
+}
+
+void ModelViewer::setTiles(const string& text) {
+    const auto parts = QString::fromStdString(text).split(';', Qt::SkipEmptyParts);
+    if (parts.isEmpty()) {
+        return;
+    }
+    givenPanes.clear();
+    if (parts.size() > 2) {
+        givenPanes.emplace_back(objectModel.model, objectModel.param);
+        for (const auto& part : parts.mid(2)) {
+            givenPanes.emplace_back(part.section(':', 0, 0).toStdString(), part.section(':', 1).toStdString());
+        }
+    }
+    comboTiles.block();
+    comboTiles.setIndex(static_cast<size_t>(std::clamp(parts[0].toInt(), 0, 3)));
+    comboTiles.unblock();
+    if (parts.size() > 1) {
+        comboTilesShow.block();
+        comboTilesShow.setIndex(static_cast<size_t>(std::clamp(parts[1].toInt(), 0, 8)));
+        comboTilesShow.unblock();
+    }
+    applyTileLayout();
+    resetTileSpecs();
 }
 
 void ModelViewer::rebuildViewsMenu() {
@@ -937,6 +983,7 @@ void ModelViewer::rebuildViewsMenu() {
             StarterViewer::keep(this, part);
         }
     });
+    StarterViewer::addMenu(menuViews, this);
     if (!views.empty()) {
         menuViews->addSeparator();
     }
@@ -946,12 +993,7 @@ void ModelViewer::rebuildViewsMenu() {
         QObject::connect(sub->addAction("Show"), &QAction::triggered, this, [this, copy] { applyView(copy); });
         QObject::connect(sub->addAction("Delete"), &QAction::triggered, this, [this, copy] {
             views.erase(std::remove_if(views.begin(), views.end(), [&copy] (const auto& v) { return v[0] == copy[0]; }), views.end());
-            QStringList lines;
-            for (const auto& v : views) {
-                lines << QString::fromStdString(v[0] + "|" + v[1] + "|" + v[2] + "|" + v[3] + "|" + v[4]);
-            }
-            Utility::writePref(viewsPref, lines.join('\n').toStdString());
-            rebuildViewsMenu();
+            storeViews();
         });
     }
 }
@@ -984,32 +1026,40 @@ StarterViews::View ModelViewer::starterPart() const {
 
 void ModelViewer::saveView() {
     bool ok = false;
-    auto name = QInputDialog::getText(this, "Save view", "Name for this view (model, chart, area and extras):", QLineEdit::Normal,
+    auto name = QInputDialog::getText(this, "Save view", "Name for this view (model, chart, area, extras and the charts beside it):", QLineEdit::Normal,
                                       QString::fromStdString(objectModel.model + " " + objectModel.param), &ok).trimmed();
     name.remove('|').remove('\n');
-    if (!ok || name.isEmpty()) {
-        return;
+    if (ok && !name.isEmpty()) {
+        saveViewAs(name.toStdString());
     }
+}
+
+bool ModelViewer::showView(const string& name) {
+    const auto found = std::find_if(views.begin(), views.end(), [&name] (const auto& v) { return v[0] == name; });
+    if (found != views.end()) {
+        const auto copy = *found;
+        applyView(copy);
+        return true;
+    }
+    return false;
+}
+
+void ModelViewer::saveViewAs(const string& name) {
     string extras;
     for (const auto& id : picked.overlays) {
         extras += (extras.empty() ? "" : ",") + id;
     }
-    const std::array<string, 5> view{name.toStdString(), objectModel.model, objectModel.param, objectModel.sector, extras};
+    const std::array<string, 6> view{name, objectModel.model, objectModel.param, objectModel.sector, extras, tilesText()};
     const auto existing = std::find_if(views.begin(), views.end(), [&view] (const auto& v) { return v[0] == view[0]; });
     if (existing != views.end()) {
         *existing = view;
     } else {
         views.push_back(view);
     }
-    QStringList lines;
-    for (const auto& v : views) {
-        lines << QString::fromStdString(v[0] + "|" + v[1] + "|" + v[2] + "|" + v[3] + "|" + v[4]);
-    }
-    Utility::writePref(viewsPref, lines.join('\n').toStdString());
-    rebuildViewsMenu();
+    storeViews();
 }
 
-void ModelViewer::applyView(const std::array<string, 5>& view) {
+void ModelViewer::applyView(const std::array<string, 6>& view) {
     const auto items = comboboxModel.getItems();
     const auto found = std::find(items.begin(), items.end(), view[1]);
     if (found == items.end()) {
@@ -1036,6 +1086,7 @@ void ModelViewer::applyView(const std::array<string, 5>& view) {
     comboboxSector.block();
     comboboxSector.setIndexByValue(objectModel.sector);
     comboboxSector.unblock();
+    setTiles(view[5]);
     refreshProductButton();
     reload();
 }

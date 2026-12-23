@@ -89,6 +89,7 @@ public:
     std::function<std::pair<double, double>(const QPointF&)> pixelToLatLon;   // (the owner's: latitude, longitude under a pixel, the longitude unwrapped)
     // when set, a plain click goes to it first (the point in widget pixels); true means it was used, and the click does not zoom
     function<bool(const QPointF&)> clickHandler;
+    std::function<void(const QPointF&)> rightClickHandler;   // a menu for the place: the right button then neither moves nor zooms the map
 
 protected:
     void paintEvent(QPaintEvent *) override;

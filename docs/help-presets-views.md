@@ -25,16 +25,17 @@ same checks where it has one.
 
 ## Saved views (the Model Viewer's "Saved views")
 
-A saved view is the model, the chart, the area, and the lines and barbs ticked on it. **Save this view...** asks for a name (a
+A saved view is the model, the chart, the area, the lines and barbs ticked on it, and the charts side by side with it. **Save this view...** asks for a name (a
 name already used is replaced); each saved view has **Show** and **Delete** under its name. Showing a view on another model
-switches to that model first. A view does not keep the time on show or a variant such as a change or a maximum.
+switches to that model first. A view saved before it could keep the charts beside it leaves those as they are. A view does not keep the time on show or a variant such as a change or a maximum.
 
 ## Starter views (the star on the toolbar, "Start from...")
 
 Start from what you want to look at instead of from a model. Each card (Now, Quick look, Winter storm, Severe storms, Heavy
 rain, Tropical, Fire weather, Air quality) has a **Map** button for the master map with the layers that suit it, and a button
 for each set of up to four charts, opened side by side at a time that suits it. **Area** opens them round your location
-instead. The map of a starter view does not change the layers your own master map remembers.
+instead. The map of a starter view does not change the layers your own master map remembers. The same views are in a **Starter
+views** menu under **Views...** on the master map and **Saved views** in the Model Viewer; each opens in a window of its own.
 
 To keep a screen as a card of your own: **Views... > Keep as a starter view...** on the master map keeps its layers and the
 part of the world, and **Saved views > Keep as a starter view...** in the Model Viewer keeps its charts (up to four), the area
@@ -46,4 +47,4 @@ A view there with the id of one of the program's takes its place. **Open this wi
 ## Which to use
 
 Favorites for a chart you open often; a preset for a chart with the extras you always want on it; a saved view for the whole
-screen as you left it (model, area and extras).
+screen as you left it (model, area, extras and the charts beside it).

@@ -72,6 +72,7 @@ public:
     // the radar: the master map at the current location with the MRMS mosaic, the warning polygons and the mesoscale discussions (the MRMS screen's place: it has no window of its own)
     static MasterMapViewer * openRadar(Window * parent);
     // a live map with these layers on an area (a sector id or a local one), for a starter view: what the person had on their own map stays as it was kept
+    void pointMenu(double lat, double lon);          // a right click: the forecast and the plume of that place
     static MasterMapViewer * openLayers(Window * parent, const vector<string>& layerIds, const string& area);
     void openAt(const QDateTime& utc, double lat, double lon, double radiusKm, const vector<string>& layerIds, bool liveView = false);
     void showSystem(const string& atcfId);   // the ensemble tracks of that one system only (as the track map of a storm)
@@ -223,6 +224,7 @@ private:
     void applySaved(const SavedView&);
     void openCompare();                              // a second map beside this one: same place and time, to set to another chart, model or run
     void chooseArea();                               // the map to a named area (a region of the world, or round a saved location)
+    void openPlume(double lat, double lon);
     bool pointFor(double& lat, double& lon) const;   // the pointer's last place on the map, or the middle
     ModelChartLayer * modelLayer() const;            // the model chart layer when it is on
     double pointerLat{0.0}, pointerLon{0.0};   // where the pointer last was on the map: the plume button opens at it

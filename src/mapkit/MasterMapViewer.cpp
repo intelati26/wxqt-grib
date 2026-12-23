@@ -89,6 +89,7 @@
 #include "util/Utility.h"
 #include "util/UtilityUI.h"
 #include "ui/UiStandards.h"
+#include "misc/ForecastPointViewer.h"
 #include "views/StarterViewer.h"
 
 namespace {
@@ -300,6 +301,10 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
         }
         return false;
     };
+    map->rightClickHandler = [this] (const QPointF& at) {
+        const auto [lat, lon] = mapView->toLatLon(at);
+        pointMenu(lat, lon > 180.0 ? lon - 360.0 : lon);
+    };
     mapView->showRegion(20.0, 55.0, -127.0, -65.0);
     hoverLabel = new QLabel{map};
     hoverLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -424,7 +429,7 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
         }
     });
     buttonSave.connect([this] { exportView(); });
-    buttonPlume.getView()->setToolTip("The forecast plume (every member or run, at the same valid times) at the place the pointer was last on the map: the model of the chart on the map (CFS: the nine month runs, GEFS: the members, any other: the GFS runs), or the GEFS");
+    buttonPlume.getView()->setToolTip("The forecast plume (every member or run, at the same valid times) at the place the pointer was last on the map: the model of the chart on the map (CFS: the nine month runs, GEFS: the members, any other: the GFS runs), or the GEFS. A right click on the map gives the plume, and the NWS forecast, of exactly that place");
     buttonOthers.getView()->setToolTip("The model pages that are not charts of the map: SPC Post (calibrated chances), NSSL CAMs and the picture models kept until they are retired (SPC HRRR, NSSL WRF, WPC GEFS, SPC HREF)");
     buttonOthers.connect([this] {
         QMenu menu{this};
@@ -508,21 +513,9 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
         }
     });
     buttonPlume.connect([this] {
-        double lat = pointerLat, lon = pointerLon;
-        if (!havePointer) {   // no pointer yet: the middle of the map
-            const auto * widget = mapView->map();
-            const auto middle = mapView->toLatLon(QPointF{widget->width() / 2.0, widget->height() / 2.0});
-            lat = middle.first;
-            lon = middle.second;
-        }
-        QString modelId = "gefs";
-        for (const auto& layer : layers) {
-            if (layer->id() == "model/chart" && layer->enabled()) {
-                const auto& name = static_cast<ModelChartLayer *>(layer.get())->modelName();
-                modelId = name == "CFS" ? "cfs" : name.compare(0, 4, "GEFS") == 0 ? "gefs" : "gfs";
-            }
-        }
-        new CfsPlumeViewer{this, lat, lon > 180.0 ? lon - 360.0 : lon, modelId};
+        double lat = 0.0, lon = 0.0;
+        pointFor(lat, lon);
+        openPlume(lat, lon);
     });
     rowTop.addWidget(comboView);
     rowTop.addWidget(buttonRefresh);
@@ -3894,11 +3887,36 @@ StarterViews::View MasterMapViewer::starterPart() const {
     return part;
 }
 
+// the plume of a place: of the model of the chart on the map
+void MasterMapViewer::openPlume(double lat, double lon) {
+    QString modelId = "gefs";
+    for (const auto& layer : layers) {
+        if (layer->id() == "model/chart" && layer->enabled()) {
+            const auto& name = static_cast<ModelChartLayer *>(layer.get())->modelName();
+            modelId = name == "CFS" ? "cfs" : name.compare(0, 4, "GEFS") == 0 ? "gefs" : "gfs";
+        }
+    }
+    new CfsPlumeViewer{this, lat, lon > 180.0 ? lon - 360.0 : lon, modelId};
+}
+
+// a right click on the map: what there is for that place
+void MasterMapViewer::pointMenu(double lat, double lon) {
+    auto * menu = new QMenu{this};
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->addSection(QString::number(lat, 'f', 2) + ", " + QString::number(lon, 'f', 2));
+    QObject::connect(menu->addAction("Forecast for this point"), &QAction::triggered, this, [this, lat, lon] {
+        ForecastPointViewer::openAt(this, lat, lon, [this] (const QString& words) { status(words.toStdString()); });
+    });
+    QObject::connect(menu->addAction("Plume for this point"), &QAction::triggered, this, [this, lat, lon] { openPlume(lat, lon); });
+    menu->popup(QCursor::pos());
+}
+
 void MasterMapViewer::viewsMenu() {
     QMenu menu{this};
     auto * save = menu.addAction("Keep this view...");
     auto * starter = menu.addAction("Keep as a starter view...");
     starter->setToolTip("The layers and the part of the world, as a card of the Start from... window");
+    StarterViewer::addMenu(&menu, this);
     const auto kept = savedViews();
     QMenu * remove = menu.addMenu("Forget a view");
     remove->setEnabled(!kept.empty());
@@ -3907,7 +3925,7 @@ void MasterMapViewer::viewsMenu() {
     }
     const auto * chosen = menu.exec(QCursor::pos());
     if (chosen == nullptr) {
-        return;
+        return;   // (one of the starter views opens by itself)
     }
     if (chosen == starter) {
         StarterViewer::keep(this, starterPart());

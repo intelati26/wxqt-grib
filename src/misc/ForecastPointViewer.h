@@ -86,6 +86,7 @@ class ForecastPointExtended;
 class ForecastPointViewer : public Window {
 public:
     ForecastPointViewer(Window * parent, const std::shared_ptr<UtilityForecastPoint::Data>& data);
+    static void openAt(Window * parent, double lat, double lon, const std::function<void(const QString&)>& say);   // reads the point, then opens the window; `say`: what is going on, "" when done
     void openSynoptic(const QDateTime& validUtc);   // the extended page's button: the heights and winds of that time (REFS when its newest run has it, else GFS)
     void showExtended();   // the Extended page to the front (a development aid and the page's own entry)
 

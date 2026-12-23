@@ -16,6 +16,29 @@
 #include "settings/UIPreferences.h"
 #include "ui/ChartPainter.h"
 
+namespace {
+    // the fields of the window, in the order of its list
+    enum Field { Dewpoint, Temperature, Wind, Pressure, Rain, Cloud };
+    const int rainHours = 12;   // (the period the NBM bulletins have at every range)
+    struct FieldInfo {
+        const char * label;
+        const char * words;   // in the title
+        const char * code;    // of the NBM bulletins; "": they do not carry it
+    };
+    const std::vector<FieldInfo>& fields() {
+        static const std::vector<FieldInfo> all{{"Surface dewpoint", "surface dewpoint", "DPT"}, {"Surface temperature", "surface temperature", "TMP"}, {"Surface wind speed", "surface wind speed", "WSP"},
+                                                {"Sea level pressure", "sea level pressure", ""}, {"Precipitation, 12 hours", "precipitation of the 12 hours", "Q12"}, {"Cloud cover", "cloud cover", "SKY"}};
+        return all;
+    }
+    std::vector<std::string> fieldLabels() {
+        std::vector<std::string> out;
+        for (const auto& f : fields()) {
+            out.emplace_back(f.label);
+        }
+        return out;
+    }
+}
+
 class RunsCanvas : public QWidget {
 public:
     explicit RunsCanvas(QWidget * parent) : QWidget{parent} { setMinimumSize(560, 340); }
@@ -26,10 +49,22 @@ public:
         double spread{std::nan("")};   // one standard deviation of the run's own blend (the NBM bulletins), drawn as a band; NaN none
     };
 
-    void set(const QString& newTitle, const QString& newUnit, const std::vector<Dot>& newDots) {
+    // `least`: the least room over and under the dots; `floor` and `ceiling`: what the field cannot go past (NaN: none); `newDecimals`: of the numbers at the dots
+    void set(const QString& newTitle, const QString& newUnit, const std::vector<Dot>& newDots, double least, double newFloor, double newCeiling, int newDecimals) {
+        leastPad = least;
+        floor = newFloor;
+        ceiling = newCeiling;
+        decimals = newDecimals;
+        note.clear();
         title = newTitle;
         unit = newUnit;
         dots = newDots;
+        update();
+    }
+
+    void say(const QString& words) {   // nothing to draw, and why
+        dots.clear();
+        note = words;
         update();
     }
 
@@ -38,7 +73,7 @@ protected:
         ChartPainter painter{this};
         painter.setRenderHint(QPainter::Antialiasing);
         painter.fillRect(rect(), QColor{250, 250, 250});
-        const QRect plot{64, 30, width() - 64 - 24, height() - 30 - 58};
+        const QRect plot{74, 30, width() - 74 - 24, height() - 30 - 58};
         painter.setPen(QColor{60, 60, 60});
         painter.drawRect(plot);
         painter.drawText(QRect{plot.left(), 6, plot.width(), 20}, Qt::AlignLeft | Qt::AlignVCenter, title);
@@ -51,12 +86,18 @@ protected:
             }
         }
         if (!std::isfinite(lo)) {
-            painter.drawText(plot, Qt::AlignCenter, dots.empty() ? "loading..." : "no run has this valid time");
+            painter.drawText(plot, Qt::AlignCenter, !note.isEmpty() ? note : dots.empty() ? "loading..." : "no run has this valid time");
             return;
         }
-        const double pad = std::max(1.5, (hi - lo) * 0.2);
+        const double pad = std::max(leastPad, (hi - lo) * 0.2);
         lo -= pad;
         hi += pad;
+        if (!std::isnan(floor)) {
+            lo = std::max(lo, floor);
+        }
+        if (!std::isnan(ceiling)) {   // (a little over it, for the numbers at the dots)
+            hi = std::min(hi, ceiling + (ceiling - lo) * 0.08);
+        }
         const auto xAt = [&] (size_t i) { return plot.left() + plot.width() * (static_cast<double>(i) + 0.5) / static_cast<double>(dots.size()); };
         const auto yAt = [&] (double v) { return plot.bottom() - plot.height() * (v - lo) / (hi - lo); };
         const double rawStep = (hi - lo) / 5.0, magnitude = std::pow(10.0, std::floor(std::log10(rawStep))), fraction = rawStep / magnitude;
@@ -65,7 +106,7 @@ protected:
         for (double tick = std::ceil(lo / step) * step; tick <= hi; tick += step) {
             painter.drawLine(QPointF{static_cast<double>(plot.left()), yAt(tick)}, QPointF{static_cast<double>(plot.right()), yAt(tick)});
             painter.setPen(QColor{60, 60, 60});
-            painter.drawText(QRectF{0.0, yAt(tick) - 9.0, 58.0, 18.0}, Qt::AlignRight | Qt::AlignVCenter, QString::number(tick, 'f', step < 1.0 ? 1 : 0));
+            painter.drawText(QRectF{10.0, yAt(tick) - 9.0, 58.0, 18.0}, Qt::AlignRight | Qt::AlignVCenter, QString::number(tick, 'f', step < 0.1 ? 2 : step < 1.0 ? 1 : 0));
             painter.setPen(QPen{QColor{215, 215, 215}, 1.0});
         }
         painter.setPen(QColor{60, 60, 60});
@@ -132,13 +173,15 @@ protected:
             painter.drawEllipse(QPointF{xAt(i), yAt(dots[i].value)}, radius, radius);
             if (numbers || isNewest) {
                 painter.setPen(QColor{40, 40, 40});
-                painter.drawText(QRectF{xAt(i) - 30.0, yAt(dots[i].value) - 26.0, 60.0, 16.0}, Qt::AlignCenter, QString::number(dots[i].value, 'f', 1));
+                painter.drawText(QRectF{xAt(i) - 30.0, yAt(dots[i].value) - 26.0, 60.0, 16.0}, Qt::AlignCenter, QString::number(dots[i].value, 'f', decimals));
             }
         }
     }
 
 private:
-    QString title, unit;
+    QString title, unit, note;
+    double leastPad{1.5}, floor{std::nan("")}, ceiling{std::nan("")};
+    int decimals{1};
     std::vector<Dot> dots;
 };
 
@@ -148,7 +191,7 @@ BufkitRunsViewer::BufkitRunsViewer(Window * parent, const string& model, const s
     , station{station}
     , valid{validUtc}
     , textInfo{this}
-    , comboField{this, {"Surface dewpoint", "Surface temperature", "Surface wind speed"}}
+    , comboField{this, fieldLabels()}
     , comboSource{this, {model + " BUFKIT (the last 4 cycles)", "NBM text bulletins (every 6 h, to 11 days)"}}
     , canvas{new RunsCanvas{this}}
 {
@@ -170,6 +213,10 @@ void BufkitRunsViewer::useBlend() {
     comboSource.setIndex(1);
     comboSource.unblock();
     startBlend();
+}
+
+void BufkitRunsViewer::showNumber(int field) {
+    comboField.setIndex(static_cast<size_t>(std::clamp(field, 0, static_cast<int>(fields().size()) - 1)));
 }
 
 void BufkitRunsViewer::closeEventCustom() {
@@ -203,8 +250,12 @@ void BufkitRunsViewer::start() {
 void BufkitRunsViewer::startBlend() {
     generation += 1;
     const int thisGeneration = generation;
-    const int field = std::max(0, comboField.getIndex());
-    blendCode = field == 0 ? "DPT" : field == 1 ? "TMP" : "WSP";
+    blendCode = fields()[static_cast<size_t>(std::max(0, comboField.getIndex()))].code;
+    if (blendCode.empty()) {
+        blendRuns.clear();
+        showField();
+        return;
+    }
     textInfo.setText(QString::fromStdString(station + " - reading the NBM bulletins of every run (a few range reads each)..."));
     auto result = std::make_shared<std::vector<NbmText::RunValue>>();
     auto error = std::make_shared<string>();
@@ -229,68 +280,88 @@ void BufkitRunsViewer::startBlend() {
 
 void BufkitRunsViewer::showField() {
     const int field = std::max(0, comboField.getIndex());
+    const auto& info = fields()[static_cast<size_t>(field)];
+    const bool fahrenheit = UIPreferences::unitsF;
+    const bool degrees = field == Dewpoint || field == Temperature;
+    const QString unit = degrees ? (fahrenheit ? "degrees F" : "degrees C") : field == Wind ? "knots" : field == Pressure ? "mb" : field == Rain ? "inches" : "percent";
+    const double none = std::nan("");
+    const auto put = [&] (const QString& title, const std::vector<RunsCanvas::Dot>& dots) {
+        canvas->set(title, unit, dots, field == Rain ? 0.05 : field == Cloud ? 10.0 : 1.5, field == Rain || field == Cloud || field == Wind ? 0.0 : none, field == Cloud ? 100.0 : none,
+                    field == Rain ? 2 : field == Cloud ? 0 : 1);
+    };
+    const auto when = [this, field] {   // a period ends at the valid time, the rest are at it
+        return QString{field == Rain ? " to " : " valid "} + valid.toLocalTime().toString("ddd d MMM h:mm AP");
+    };
     if (comboSource.getIndex() == 1) {   // the blend's bulletins: the code the runs were read for must be the field on view
-        const string code = field == 0 ? "DPT" : field == 1 ? "TMP" : "WSP";
+        const string code = info.code;
+        if (code.empty()) {
+            generation += 1;   // (a read still on its way is of another field)
+            canvas->say("The NBM bulletins have no sea level pressure.\nChoose the BUFKIT runs, or another field.");
+            textInfo.setText(QString::fromStdString("NBM " + station));
+            return;
+        }
         if (code != blendCode) {
             startBlend();
             return;
         }
-        const bool celsius = !UIPreferences::unitsF;
         std::vector<RunsCanvas::Dot> dots;
         for (const auto& run : blendRuns) {
             double value = run.value;
-            if (field < 2 && celsius) {
+            if (degrees && !fahrenheit) {
                 value = (value - 32.0) / 1.8;
+            } else if (field == Rain) {   // (hundredths of an inch)
+                value /= 100.0;
             }
             const auto cycle = QDateTime::fromSecsSinceEpoch(run.cycle, QTimeZone::utc());
             QString label = cycle.toString("d HH") + "Z";
             if (run.columnTime != valid.toSecsSinceEpoch()) {   // (the nearest column, not the hour asked for)
                 label += QString{"\n%1Z"}.arg(QDateTime::fromSecsSinceEpoch(run.columnTime, QTimeZone::utc()).toString("d HH"));
             }
-            double spread = std::nan("");
-            if (run.spread != NbmText::missing && field != 99) {
+            double spread = none;
+            if (run.spread != NbmText::missing) {
                 spread = run.spread;   // (a spread is a difference: no offset when the degrees change)
-                if (field < 2 && celsius) {
+                if (degrees && !fahrenheit) {
                     spread /= 1.8;
                 }
             }
             dots.push_back({label, value, spread});
         }
-        const QString unit = field == 2 ? "knots" : celsius ? "degrees C" : "degrees F";
-        canvas->set(QString::fromStdString("NBM " + station + ": " + std::string{field == 0 ? "dewpoint" : field == 1 ? "temperature" : "wind speed"} + " valid ") + valid.toLocalTime().toString("ddd d MMM h:mm AP")
-                        + " (band: 1 standard deviation)",
-                    unit, dots);
+        put(QString::fromStdString("NBM " + station + ": " + info.words) + when() + (field == Rain ? "" : " (band: 1 standard deviation)"), dots);
         textInfo.setText(QString{"NBM %1, valid %2: %3 runs"}.arg(QString::fromStdString(station), valid.toLocalTime().toString("ddd h:mm AP")).arg(blendRuns.size()));
         return;
     }
-    const bool fahrenheit = UIPreferences::unitsF;
-    const QString wanted = valid.toUTC().toString("yyMMdd/HHmm");
+    const string wanted = valid.toUTC().toString("yyMMdd/HHmm").toStdString();
+    bool computed = false, carried = false;   // the pressure worked out here; the field in some run at some hour
     std::vector<RunsCanvas::Dot> dots;
     for (const auto& run : runs) {
-        RunsCanvas::Dot dot{QString::fromStdString(run.runTime), std::nan("")};
-        const auto at = std::find(run.validTimes.begin(), run.validTimes.end(), wanted.toStdString());
+        RunsCanvas::Dot dot{QString::fromStdString(run.runTime), none};
         const QDateTime runAt{QDate{2000 + std::atoi(run.runTime.substr(0, 2).c_str()), std::atoi(run.runTime.substr(2, 2).c_str()), std::atoi(run.runTime.substr(4, 2).c_str())},
                               QTime{std::atoi(run.runTime.substr(7, 2).c_str()), 0}, QTimeZone::utc()};
-        dot.label = runAt.toUTC().toString("ddd d MMM") + "\n" + runAt.toUTC().toString("HH") + "Z";
         dot.label = runAt.toUTC().toString("ddd HH") + "Z";
-        if (at != run.validTimes.end()) {
+        if (field >= Pressure) {
+            carried = carried || std::any_of(run.surface.begin(), run.surface.end(), [field] (const auto& row) {
+                return !std::isnan(field == Pressure ? row.second.seaLevelPressure : field == Rain ? row.second.precipitation : row.second.cloud);
+            });
+            if (const auto row = run.surface.find(wanted); row != run.surface.end()) {
+                dot.value = field == Pressure ? row->second.seaLevelPressure : field == Rain ? run.precipitationTo(wanted, rainHours) / 25.4 : row->second.cloud;
+                computed = computed || (field == Pressure && row->second.seaLevelComputed);
+            }
+        } else if (const auto at = std::find(run.validTimes.begin(), run.validTimes.end(), wanted); at != run.validTimes.end()) {
             const auto& profile = run.profiles[static_cast<size_t>(at - run.validTimes.begin())];
             const auto i = static_cast<size_t>(profile.sfc);
             if (i < profile.size()) {
-                double value = field == 0 ? profile.dwpc[i] : field == 1 ? profile.tmpc[i] : profile.wspd[i];
+                const double value = field == Dewpoint ? profile.dwpc[i] : field == Temperature ? profile.tmpc[i] : profile.wspd[i];
                 if (value > -9000.0) {
-                    if (field < 2 && fahrenheit) {
-                        value = value * 1.8 + 32.0;
-                    }
-                    dot.value = value;
+                    dot.value = degrees && fahrenheit ? value * 1.8 + 32.0 : value;
                 }
             }
         }
         dots.push_back(dot);
     }
-    const QString unit = field == 2 ? "knots" : fahrenheit ? "degrees F" : "degrees C";
-    canvas->set(QString::fromStdString(model + " " + station + ": " + std::string{field == 0 ? "surface dewpoint" : field == 1 ? "surface temperature" : "surface wind speed"} + " valid ")
-                    + valid.toLocalTime().toString("ddd d MMM h:mm AP") + ", by run (UTC, oldest first)",
-                unit, dots);
+    if (field >= Pressure && !carried && !runs.empty()) {
+        canvas->say(QString::fromStdString("The " + model + " BUFKIT files have no " + (field == Cloud ? "cloud cover" : field == Rain ? "precipitation" : "sea level pressure") + "."));
+    } else {
+        put(QString::fromStdString(model + " " + station + ": " + info.words) + when() + (computed ? ", by run (UTC), from station pressure" : ", by run (UTC, oldest first)"), dots);
+    }
     textInfo.setText(QString{"%1 %2, valid %3: %4 runs"}.arg(QString::fromStdString(model), QString::fromStdString(station), valid.toLocalTime().toString("ddd h:mm AP")).arg(runs.size()));
 }
