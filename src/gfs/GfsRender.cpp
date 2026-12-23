@@ -1508,6 +1508,35 @@ GfsRender::OptionPrefs GfsRender::OptionPrefs::read() {
     return prefs;
 }
 
+bool GfsRender::newestForValidTime(const std::string& model, GfsData::Run& run, const std::string& validTime, int& hour, std::string& error) {
+    const auto * def = GfsModels::find(model);
+    const int step = def != nullptr ? def->source("").cycleHours : 0;
+    const auto newest = run;
+    std::string first;
+    for (int back = 0; back == 0 || (step > 0 && step <= 3 && back < 12); back += std::max(1, step)) {
+        auto t = QDateTime::fromString(QString::fromStdString(newest.id()), "yyyyMMddHH");
+        t.setTimeZone(QTimeZone::utc());
+        t = t.addSecs(-3600LL * back);
+        GfsData::Run tried = back == 0 ? newest : GfsData::Run{t.toString("yyyyMMdd").toStdString(), t.toString("HH").toStdString()};
+        int at = 0;
+        std::string why;
+        if (hourForValidTime(model, tried, validTime, at, why)) {
+            const int last = def != nullptr && def->runLength ? def->runLength(std::atoi(tried.cycle.c_str())) : -1;
+            if (last < 0 || at <= last) {
+                run = tried;
+                hour = at;
+                return true;
+            }
+            why = model + "'s " + tried.id() + " run ends at F" + std::to_string(last) + ".";
+        }
+        if (back == 0) {
+            first = why;
+        }
+    }
+    error = first;
+    return false;
+}
+
 GfsChart::Options GfsRender::chartOptions(const OptionPrefs& prefs, const std::string& sectorId, double localLat, double localLon, const std::string& localName, const Variant& variant, GfsChart::Probe * probe, GfsChart::Probe * bareProbe) {
     GfsChart::Options options;
     options.markMax = prefs.maxMark;
@@ -1813,7 +1842,7 @@ QByteArray GfsRender::png(Session& session, const std::string& model, const std:
         run = runForCycle(run, wanted, gfs.model().cycleHours);
     }
     GfsChart::Grids grids;
-    if (!variant.validTime.empty() && !hourForValidTime(model, run, variant.validTime, hour, error)) {   // by the clock: the hour of the run used that is this valid time
+    if (!variant.validTime.empty() && !(cycle.empty() ? newestForValidTime(model, run, variant.validTime, hour, error) : hourForValidTime(model, run, variant.validTime, hour, error))) {   // by the clock: the hour of the run used that is this valid time
         return {};
     }
     if (base && !variant.member.empty()) {

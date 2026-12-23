@@ -77,6 +77,19 @@ int main(int argc, char ** argv) {
         }
         CHECK(found);
     }
+    {   // the newest run when its hours do not hold the time: an earlier one that does
+        using GfsRender::newestForValidTime;
+        GfsData::Run run{"20261223", "17"};
+        int hour = 0;
+        std::string error;
+        CHECK(newestForValidTime("NBM", run, "2026122512", hour, error) && run.id() == "2026122315" && hour == 45);   // 3 hourly after 36
+        run = {"20261223", "17"};
+        CHECK(newestForValidTime("NBM", run, "2026122400", hour, error) && run.id() == "2026122317" && hour == 7);
+        run = {"20261223", "17"};
+        CHECK(newestForValidTime("RRFS", run, "2026122512", hour, error) && run.id() == "2026122312" && hour == 48);   // the short run ends at 18
+        run = {"20261223", "12"};
+        CHECK(!newestForValidTime("GFS", run, "2026122213", hour, error) && run.id() == "2026122312" && !error.empty());
+    }
     std::printf(failures == 0 ? "OK\n" : "FAILED: %d\n", failures);
     return failures == 0 ? 0 : 1;
 }

@@ -143,6 +143,7 @@ clone_skip = anom, precip_p01
 # means. A file is one product of one run (all its hours in it, messages of 1 MB each) and has NO index: its index is made from the heads of its messages (index_suffix = .gribscan: see
 # GribScanIndex). Each product also has a bias-corrected version (_bc) that the service adjusts with AirNow's observations: its charts have "stat" bc. Published about six hours after the run.
 id = AQM
+list = true
 group = Air quality
 label = NOAA/NWS air quality model AQMv7 (CMAQ), 5 km
 source_label = NOAA/NWS air quality forecast model AQMv7

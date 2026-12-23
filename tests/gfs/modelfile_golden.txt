@@ -154,7 +154,7 @@ subset=https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?dir=%2Fgfs.202610
 2026101118 f120 cref||.zgroup file= url=https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261011/18/atmos/gfs.t18z.pgrb2.0p25.f120 candidates=https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261011/18/atmos/gfs.t18z.pgrb2.0p25.f120 https://noaa-gfs-bdp-pds.s3.us-east-1.amazonaws.com/gfs.20261011/18/atmos/gfs.t18z.pgrb2.0p25.f120 
 == NBM
 label=NOAA/NWS National Blend of Models v4, 2.5 km source.id=NBM source.label=NOAA/NWS National Blend of Models v4, 2.5 km
-sectors=1 hourlyRuns=1 cycleStep=6 overlays=0 recipeList=0 onMissing=1 preloadHours=24 storm=0
+sectors=1 hourlyRuns=1 cycleStep=6 overlays=0 recipeList=1 onMissing=1 preloadHours=24 storm=0
 hours=1-36/1,39-192/3,198-264/6,
 clone enabled=0 specificHumidity=0 pieces=1 prefix=
 ids=

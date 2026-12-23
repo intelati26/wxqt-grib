@@ -170,6 +170,9 @@ namespace GfsRender {
 
     // The forecast hour of a run that is a valid time ("yyyyMMddHH", UTC): `hour`. An analysis (one hour, hour 0) is its own run, so `run` becomes the run of that time. False, with `error`, when the
     // run starts after the valid time or the model makes no forecast for that hour.
+    // the same when the newest run is as good as any: a model run every hour or few has no such hour in its newest run now and then (the NBM's are 3 hourly after 36, the short RRFS runs end at 18),
+    // so the runs of the 11 hours before it are tried too; `run` and the error are those of the newest when none has it
+    bool newestForValidTime(const std::string& model, GfsData::Run& run, const std::string& validTime, int& hour, std::string& error);
     bool hourForValidTime(const std::string& model, GfsData::Run& run, const std::string& validTime, int& hour, std::string& error);
 }
 
