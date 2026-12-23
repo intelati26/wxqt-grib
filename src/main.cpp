@@ -592,6 +592,21 @@ int main(int argc, char * argv[]) {
                         }
                     }
                 }
+                if (const auto name = qEnvironmentVariable("WXQT_STARTER_KEEP"); !name.isEmpty()) {   // WXQT_STARTER_KEEP=<name>: what it opened kept as a view of that name after 12 seconds
+                    QTimer::singleShot(12000, &w, [name] {
+                        for (auto * widget : QApplication::allWidgets()) {
+                            QString error;
+                            if (const auto * map = dynamic_cast<MasterMapViewer *>(widget)) {
+                                StarterViewer::keepAs(name.toStdString(), map->starterPart(), error);
+                            } else if (const auto * viewer = dynamic_cast<ModelViewer *>(widget)) {
+                                StarterViewer::keepAs(name.toStdString(), viewer->starterPart(), error);
+                            }
+                            if (!error.isEmpty()) {
+                                std::fprintf(stderr, "STARTER %s\n", qPrintable(error));
+                            }
+                        }
+                    });
+                }
             } else if (route == "notices") {   // WXQT_OPEN=notices [WXQT_NOTICES_PNG=<file>]: the NWS notices window (its picture after 8 seconds)
                 auto * notices = new NwsNoticesViewer{&w};
                 if (const auto file = qEnvironmentVariable("WXQT_NOTICES_PNG"); !file.isEmpty()) {

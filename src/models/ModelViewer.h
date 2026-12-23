@@ -41,6 +41,7 @@
 #include <functional>
 #include "ui/VBox.h"
 #include "ui/Window.h"
+#include "views/StarterViews.h"
 
 using std::string;
 
@@ -55,6 +56,7 @@ class QSplitter;
 class QPushButton;
 class ModelViewer : public Window {
 public:
+    StarterViews::View starterPart() const;   // what is on the screen, to keep as a starter view (views/StarterViewer.h)
     ModelViewer(Window *, const string&);
     // set when this viewer is a page of the model screen: another source is shown there (its id, ModelScreen::sources) instead of in a window of its own
     std::function<void(const string&)> openSource;

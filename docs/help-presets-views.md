@@ -36,6 +36,10 @@ rain, Tropical, Fire weather, Air quality) has a **Map** button for the master m
 for each set of up to four charts, opened side by side at a time that suits it. **Area** opens them round your location
 instead. The map of a starter view does not change the layers your own master map remembers.
 
+To keep a screen as a card of your own: **Views... > Keep as a starter view...** on the master map keeps its layers and the
+part of the world, and **Saved views > Keep as a starter view...** in the Model Viewer keeps its charts (up to four), the area
+and how far ahead they are. Give both the same name and they share one card.
+
 **My views...** opens a text file for views of your own, made with an example the first time; press **Reload** after a change.
 A view there with the id of one of the program's takes its place. **Open this window when the program starts** is at the bottom.
 

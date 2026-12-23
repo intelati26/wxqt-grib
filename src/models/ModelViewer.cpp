@@ -76,6 +76,7 @@
 #include "util/UtilityList.h"
 #include "util/UtilityString.h"
 #include "ui/UiStandards.h"
+#include "views/StarterViewer.h"
 
 namespace {
 // a chart drawn for the screen's frames: the picture packed (PackedPicture), no PNG made (the renderer stops at the picture). An early hand-off of the picture, if the variant has one, still comes.
@@ -927,6 +928,15 @@ void ModelViewer::loadViews() {
 void ModelViewer::rebuildViewsMenu() {
     menuViews->clear();
     QObject::connect(menuViews->addAction("Save this view..."), &QAction::triggered, this, [this] { saveView(); });
+    auto * starter = menuViews->addAction("Keep as a starter view...");
+    QObject::connect(starter, &QAction::triggered, this, [this] {
+        const auto part = starterPart();
+        if (part.charts.empty()) {
+            QMessageBox::information(this, "Keep as a starter view", "This chart is a picture of another site; a starter view holds charts drawn here.");
+        } else {
+            StarterViewer::keep(this, part);
+        }
+    });
     if (!views.empty()) {
         menuViews->addSeparator();
     }
@@ -944,6 +954,32 @@ void ModelViewer::rebuildViewsMenu() {
             rebuildViewsMenu();
         });
     }
+}
+
+StarterViews::View ModelViewer::starterPart() const {
+    StarterViews::View part;
+    part.area = objectModel.sector;
+    if (const auto valid = shownValid(); valid.isValid()) {   // (the last hour counted whole: the same hour comes back when it is opened at once)
+        const auto seconds = QDateTime::currentDateTimeUtc().secsTo(valid);
+        part.hours = static_cast<int>(std::clamp<qint64>((seconds + 3599) / 3600, 0, 384));
+    }
+    StarterViews::ChartSet set;
+    set.panes.emplace_back(objectModel.model, objectModel.param);
+    const auto show = comboTilesShow.getIndex();
+    for (int k = 0; k < std::clamp(static_cast<int>(comboTiles.getIndex()), 0, 3) && (show == 0 || show == 1 || show == 4); k++) {   // (other charts or other models: runs and members are not kept)
+        const auto& spec = tileSpecs[static_cast<size_t>(k)];
+        const std::pair<string, string> pane{spec.model.empty() ? objectModel.model : spec.model, spec.param};
+        if (std::find(set.panes.begin(), set.panes.end(), pane) == set.panes.end()) {
+            set.panes.push_back(pane);
+        }
+    }
+    std::erase_if(set.panes, [] (const auto& pane) { return GfsChart::product(pane.second, pane.first) == nullptr; });
+    if (!set.panes.empty()) {
+        const bool oneModel = std::all_of(set.panes.begin(), set.panes.end(), [&set] (const auto& pane) { return pane.first == set.panes[0].first; });
+        set.name = set.panes.size() == 1 ? GfsChart::product(set.panes[0].second, set.panes[0].first)->label + " (" + set.panes[0].first + ")" : oneModel ? "Charts (" + set.panes[0].first + ")" : "By model";
+        part.charts.push_back(set);
+    }
+    return part;
 }
 
 void ModelViewer::saveView() {

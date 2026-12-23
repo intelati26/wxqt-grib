@@ -18,6 +18,7 @@
 //   label = Winter storm
 //   note = one line shown with it
 //   area = CONUS                      (an area of the Model Viewer, or "place 600": that many kilometers round the current location)
+//   map area = place 600             (where the map opens, when it is not the area above)
 //   hours = 48                        (the charts open at the valid time this far ahead; 0 or left out: now)
 //   layers = radar/mrms, obs/airports (the layers of the master map)
 //   charts = Snow by model | WPC-PPP:ppp_48h_median, NBM:snow_ptot     (a line for each set: its name, then model:chart, four at the most; the first is the main one)
@@ -31,6 +32,7 @@ struct ChartSet {
 struct View {
     std::string id, label, note;
     std::string area{"CONUS"};
+    std::string mapArea;   // "": the same as the area
     int hours{0};
     std::vector<std::string> layers;
     std::vector<ChartSet> charts;
@@ -46,6 +48,12 @@ std::vector<View> all(std::vector<std::string>& problems);
 std::vector<View> merged(std::vector<View> builtIn, const std::vector<View>& own);
 // takes out the panes of models and charts there are not, and the sets with none left
 void dropMissing(View& view, std::vector<std::string>& problems);
+// the lines of a view, as parse() reads them
+std::string format(const View& view);
+// the text with this view in it: in the place of the one with its id (whose comments stay), else at the end. The rest of the text is left as it is.
+std::string put(const std::string& text, const View& view);
+// what was on a screen (its map: layers and mapArea; or its charts: one set, area and hours) made a part of the person's view of that name, a new one or one there is
+View withPart(const std::vector<View>& own, const std::string& name, const View& part);
 // the kilometers of "place 600", 0 when the area is an area's id
 double placeKm(const std::string& area);
 

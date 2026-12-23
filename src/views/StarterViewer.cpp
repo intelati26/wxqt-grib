@@ -12,7 +12,10 @@
 #include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QInputDialog>
+#include <QMessageBox>
 #include <QPushButton>
+#include <QSaveFile>
 #include <QScrollArea>
 #include <QTimeZone>
 #include <QUrl>
@@ -135,8 +138,56 @@ void StarterViewer::fill() {
     problemsLabel->setVisible(!lines.isEmpty());
 }
 
+bool StarterViewer::keepAs(const std::string& name, const StarterViews::View& part, QString& error) {
+    const auto path = QString::fromStdString(StarterViews::userFile());
+    std::string text;
+    if (QFile file{path}; file.exists()) {
+        if (!file.open(QIODevice::ReadOnly)) {   // (never written over unread)
+            error = "Your views could not be read: " + file.errorString();
+            return false;
+        }
+        text = file.readAll().toStdString();
+    }
+    std::vector<std::string> problems;
+    const auto view = StarterViews::withPart(StarterViews::parse(text, problems), name, part);
+    const auto bytes = QByteArray::fromStdString(StarterViews::put(text, view));
+    QDir{}.mkpath(QFileInfo{path}.path());
+    QSaveFile file{path};
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+        error = "Your views could not be written: " + file.errorString();
+        return false;
+    }
+    return true;
+}
+
+bool StarterViewer::keep(QWidget * parent, const StarterViews::View& part) {
+    QStringList names{""};
+    if (QFile file{QString::fromStdString(StarterViews::userFile())}; file.open(QIODevice::ReadOnly)) {
+        std::vector<std::string> problems;
+        for (const auto& view : StarterViews::parse(file.readAll().toStdString(), problems)) {
+            names << QString::fromStdString(view.label);
+        }
+    }
+    bool ok = false;
+    const auto name = QInputDialog::getItem(parent, "Keep as a starter view", "A name for the view. With the name of one of yours, this is added to it (a map takes the place of its map):",
+                                            names, 0, true, &ok).simplified();
+    if (!ok || name.isEmpty()) {
+        return false;
+    }
+    QString error;
+    if (!keepAs(name.toStdString(), part, error)) {
+        QMessageBox::warning(parent, "Keep as a starter view", error);
+        return false;
+    }
+    return true;
+}
+
 void StarterViewer::openMap(Window * parent, const StarterViews::View& view, bool atPlace) {
-    MasterMapViewer::openLayers(parent, view.layers, areaOf(view, atPlace));
+    auto map = view;
+    if (!map.mapArea.empty()) {
+        map.area = map.mapArea;
+    }
+    MasterMapViewer::openLayers(parent, view.layers, areaOf(map, atPlace));
 }
 
 void StarterViewer::openCharts(Window * parent, const StarterViews::View& view, size_t set, bool atPlace) {

@@ -18,6 +18,9 @@ class StarterViewer : public Window {
 public:
     explicit StarterViewer(Window * parent);
     static bool atStart();   // the person asked for this window when the program starts
+    // keeps what is on a screen (StarterViews::withPart) as a view of the person's own, under a name it asks for; false: not kept
+    static bool keep(QWidget * parent, const StarterViews::View& part);
+    static bool keepAs(const std::string& name, const StarterViews::View& part, QString& error);   // the same without asking
     static void openMap(Window * parent, const StarterViews::View&, bool atPlace);
     static void openCharts(Window * parent, const StarterViews::View&, size_t set, bool atPlace);
 

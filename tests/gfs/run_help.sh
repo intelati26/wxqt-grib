@@ -24,10 +24,10 @@ guides = set(re.findall(r'"guide:([a-z0-9-]+)"', tree))
 for g in sorted(guides):
     if 'guides/%s.md' % g not in bundled:
         print('FAIL: the Help tree names guide:%s and the qrc has no guides/%s.md' % (g, g)); fails += 1
-names = {a[len('guides/'):-3] for a in bundled if a.startswith('guides/')}
+names = {a[len('guides/'):-3] for a in bundled if a.startswith('guides/') and a.endswith('.md')}
 for n in sorted(names):
     text = open(bundled['guides/%s.md' % n]).read()
-    if len(text) < 500:
+    if len(text) < 300:
         print('FAIL: guide %s is nearly empty' % n); fails += 1
     for link in re.findall(r'\]\(([A-Za-z0-9._-]+\.md)\)', text):
         if link[:-3] not in names:

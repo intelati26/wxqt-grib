@@ -89,6 +89,7 @@
 #include "util/Utility.h"
 #include "util/UtilityUI.h"
 #include "ui/UiStandards.h"
+#include "views/StarterViewer.h"
 
 namespace {
     // The labels over the time slider (F000 F006 ... as many as fit) with a bar under them: blue where the frame is drawn and ready, grey where it is not yet
@@ -3879,9 +3880,25 @@ void MasterMapViewer::refreshViewList() {
     comboView.unblock();
 }
 
+StarterViews::View MasterMapViewer::starterPart() const {
+    StarterViews::View part;
+    for (const auto& layer : layers) {
+        if (layer->enabled()) {
+            part.layers.push_back(layer->id());
+        }
+    }
+    const auto * widget = mapView->map();
+    const auto topLeft = mapView->toLatLon(QPointF{0.0, 0.0});
+    const auto bottomRight = mapView->toLatLon(QPointF{static_cast<double>(widget->width()), static_cast<double>(widget->height())});
+    part.mapArea = GfsChart::boxId(std::max(-180.0, topLeft.second), std::max(-85.0, bottomRight.first), std::min(180.0, bottomRight.second), std::min(85.0, topLeft.first));
+    return part;
+}
+
 void MasterMapViewer::viewsMenu() {
     QMenu menu{this};
     auto * save = menu.addAction("Keep this view...");
+    auto * starter = menu.addAction("Keep as a starter view...");
+    starter->setToolTip("The layers and the part of the world, as a card of the Start from... window");
     const auto kept = savedViews();
     QMenu * remove = menu.addMenu("Forget a view");
     remove->setEnabled(!kept.empty());
@@ -3890,6 +3907,10 @@ void MasterMapViewer::viewsMenu() {
     }
     const auto * chosen = menu.exec(QCursor::pos());
     if (chosen == nullptr) {
+        return;
+    }
+    if (chosen == starter) {
+        StarterViewer::keep(this, starterPart());
         return;
     }
     if (chosen == save) {
@@ -4319,7 +4340,8 @@ MasterMapViewer * MasterMapViewer::openLayers(Window * parent, const vector<stri
     string name;
     const bool local = GfsChart::parseLocalId(area, lat, lon, km, name);
     map->openAt(QDateTime::currentDateTimeUtc(), local ? lat : 38.0, local ? lon : -97.0, local ? km / 2.0 : 1500.0, layerIds, true);
-    if (const auto * found = local ? nullptr : GfsChart::sector(area)) {
+    GfsChart::Sector box;
+    if (const auto * found = local ? nullptr : GfsChart::parseBoxId(area, box) ? &box : GfsChart::sector(area)) {
         map->mapView->showRegion(found->south, found->north, found->west, found->east);
     }
     return map;

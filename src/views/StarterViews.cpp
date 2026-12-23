@@ -116,6 +116,8 @@ std::vector<View> parse(const std::string& text, std::vector<std::string>& probl
             view.note = value.toStdString();
         } else if (key == "area") {
             view.area = value.toStdString();
+        } else if (key == "map area") {
+            view.mapArea = value.toStdString();
         } else if (key == "hours") {
             bool ok = false;
             const int hours = value.toInt(&ok);
@@ -177,8 +179,136 @@ std::vector<View> merged(std::vector<View> views, const std::vector<View>& own) 
     return views;
 }
 
+namespace {
+    bool areaThere(const std::string& area) {
+        double lat = 0, lon = 0, km = 0;
+        std::string name;
+        GfsChart::Sector box;
+        return placeKm(area) > 0.0 || GfsChart::sector(area) != nullptr || GfsChart::parseLocalId(area, lat, lon, km, name) || GfsChart::parseBoxId(area, box);
+    }
+
+    // one line, with nothing in it that the format reads as something else
+    QString plain(const std::string& text, bool inList) {
+        auto t = QString::fromStdString(text);
+        for (auto& c : t) {
+            if (c.isSpace() || (inList && (c == ',' || c == '|'))) {
+                c = ' ';
+            }
+        }
+        return t.simplified();
+    }
+}
+
+std::string format(const View& view) {
+    QStringList lines{"[" + QString::fromStdString(view.id) + "]", "label = " + plain(view.label, false)};
+    if (!view.note.empty()) {
+        lines << "note = " + plain(view.note, false);
+    }
+    lines << "area = " + QString::fromStdString(view.area);
+    if (!view.mapArea.empty() && view.mapArea != view.area) {
+        lines << "map area = " + QString::fromStdString(view.mapArea);
+    }
+    if (view.hours > 0) {
+        lines << "hours = " + QString::number(view.hours);
+    }
+    if (!view.layers.empty()) {
+        QStringList ids;
+        for (const auto& id : view.layers) {
+            ids << QString::fromStdString(id);
+        }
+        lines << "layers = " + ids.join(", ");
+    }
+    for (const auto& set : view.charts) {
+        QStringList panes;
+        for (const auto& [model, chart] : set.panes) {
+            panes << QString::fromStdString(model + ":" + chart);
+        }
+        lines << "charts = " + plain(set.name, true) + " | " + panes.join(", ");
+    }
+    return (lines.join('\n') + "\n").toStdString();
+}
+
+std::string put(const std::string& text, const View& view) {
+    const auto wanted = QString::fromStdString(view.id);
+    QStringList before, comments, after;
+    int part = 0;   // 0 before the view, 1 in it, 2 after it
+    auto lines = QString::fromStdString(text).split('\n');
+    while (!lines.isEmpty() && lines.back().trimmed().isEmpty()) {
+        lines.removeLast();
+    }
+    for (const auto& line : lines) {
+        const auto t = line.trimmed();
+        if (t.startsWith('[')) {
+            const bool same = t.endsWith(']') && t.mid(1, t.size() - 2).trimmed() == wanted;
+            part = part == 0 && same ? 1 : part == 1 ? 2 : part;
+        }
+        if (part == 1) {
+            if (t.startsWith('#')) {
+                comments << line;
+            }
+        } else {
+            (part == 0 ? before : after) << line;
+        }
+    }
+    while (!before.isEmpty() && before.back().trimmed().isEmpty()) {
+        before.removeLast();
+    }
+    QString out = before.isEmpty() ? QString{} : before.join('\n') + "\n\n";
+    out += QString::fromStdString(format(view));
+    if (!comments.isEmpty()) {
+        out += comments.join('\n') + "\n";
+    }
+    if (!after.isEmpty()) {
+        out += "\n" + after.join('\n') + "\n";
+    }
+    return out.toStdString();
+}
+
+View withPart(const std::vector<View>& own, const std::string& name, const View& part) {
+    const auto label = plain(name, false);
+    View view;
+    if (const auto found = std::find_if(own.begin(), own.end(), [&] (const View& v) { return QString::fromStdString(v.label).compare(label, Qt::CaseInsensitive) == 0; }); found != own.end()) {
+        view = *found;
+    } else {
+        QString id = "my-";   // (never the id of one of the program's, whose place it would take)
+        for (const auto c : label.toLower()) {
+            id += c.isLetterOrNumber() ? c : QChar{'-'};
+        }
+        view.id = id.toStdString();
+        for (int n = 2; std::any_of(own.begin(), own.end(), [&view] (const View& v) { return v.id == view.id; }); n++) {
+            view.id = (id + "-" + QString::number(n)).toStdString();
+        }
+        view.label = label.toStdString();
+        view.area = part.layers.empty() ? part.area : part.mapArea;
+    }
+    if (!part.layers.empty()) {
+        view.layers = part.layers;
+        view.mapArea = part.mapArea;
+    }
+    for (const auto& set : part.charts) {
+        if (!view.layers.empty() && view.mapArea.empty()) {   // (the map stays where it was)
+            view.mapArea = view.area;
+        }
+        view.area = part.area;
+        view.hours = part.hours;
+        if (std::any_of(view.charts.begin(), view.charts.end(), [&set] (const ChartSet& s) { return s.panes == set.panes; })) {
+            continue;   // kept already
+        }
+        auto added = set;
+        for (int n = 2; std::any_of(view.charts.begin(), view.charts.end(), [&added] (const ChartSet& s) { return s.name == added.name; }); n++) {
+            added.name = set.name + " " + std::to_string(n);
+        }
+        view.charts.push_back(added);
+    }
+    return view;
+}
+
 void dropMissing(View& view, std::vector<std::string>& problems) {
-    if (placeKm(view.area) == 0.0 && GfsChart::sector(view.area) == nullptr) {
+    if (!view.mapArea.empty() && !areaThere(view.mapArea)) {
+        problems.push_back(view.label + ": there is no area " + view.mapArea + " for its map");
+        view.mapArea.clear();
+    }
+    if (!areaThere(view.area)) {
         problems.push_back(view.label + ": there is no area " + view.area + "; CONUS is shown");
         view.area = "CONUS";
     }

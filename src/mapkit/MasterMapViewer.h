@@ -39,6 +39,7 @@
 #include "ui/Text.h"
 #include "ui/VBox.h"
 #include "ui/Window.h"
+#include "views/StarterViews.h"
 
 using std::string;
 using std::vector;
@@ -49,6 +50,7 @@ using std::vector;
 class ModelChartLayer;
 class MasterMapViewer : public Window, private MapHost {
 public:
+    StarterViews::View starterPart() const;   // what is on the screen, to keep as a starter view (views/StarterViewer.h)
     void setGlobe(bool on);
     void ensurePoleCaps();   // the globe's polar caps from the model's own grid (when a model chart is on the map)
     string poleCapKey;
