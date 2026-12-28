@@ -3,6 +3,9 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <cstdint>
+#include <limits>
+#include "gfs/WinterIce.h"
 #include "obs/UtilityMadis.h"
 #include "obs/UtilityMetarCache.h"
 #include "obs/UtilityMetarHistory.h"
@@ -94,6 +97,33 @@ int main(int argc, char ** argv) {
     UtilityMadis::MesonetReader bad;
     CHECK(!bad.push("not netcdf at all, at all", 24) && bad.failed());
     CHECK(UtilityMadis::listFiles("<a href=\"20261008_1000.gz\">x</a><a href=\"20261008_0900.gz\">y</a><a href=\"foo\">z</a>") == (std::vector<std::string>{"20261008_0900.gz", "20261008_1000.gz"}));
+
+    // ice in the present weather: freezing rain or drizzle first, then ice pellets; not freezing fog, not what has ended
+    std::string group;
+    CHECK(WinterIce::reported("-SN -FZRA BR", &group) == WinterIce::FreezingRain && group == "-FZRA");
+    CHECK(WinterIce::reported("PL FZDZ", &group) == WinterIce::FreezingRain && group == "FZDZ");
+    CHECK(WinterIce::reported("-RAPL BR", &group) == WinterIce::Sleet && group == "-RAPL");
+    CHECK(WinterIce::reported("FZFG") == 0 && WinterIce::reported("REFZRA -SN") == 0 && WinterIce::reported("") == 0);
+    // the forecast's marks need the type's chance and a chance of precipitation: 3 x 2 cells of half a degree
+    {
+        const float none = std::numeric_limits<float>::quiet_NaN();
+        const auto grid = [] (std::vector<float> values) {
+            GfsGrid::Grid g;
+            g.columns = 3;
+            g.rows = 2;
+            g.lon0 = -100.0;
+            g.lat0 = 40.0;
+            g.step = 0.5;
+            g.values = std::move(values);
+            return g;
+        };
+        WinterIce::Field f;
+        CHECK(WinterIce::make(grid({30, 29, 90, 40, none, 0}), grid({0, 60, 0, 35, 50, 0}), grid({20, 80, 19, 100, 100, none}), f));
+        CHECK(f.marks == (std::vector<std::uint8_t>{WinterIce::FreezingRain, WinterIce::Sleet, 0, WinterIce::FreezingRain | WinterIce::Sleet, WinterIce::Sleet, 0}));
+        CHECK(f.freezingRain[4] == 255 && f.precip[5] == 255 && f.any(WinterIce::Sleet));
+        CHECK(f.cellOf(40.0, -100.0) == 0 && f.cellOf(39.6, -99.1) == 5 && f.cellOf(40.3, -100.0) == -1 && f.cellOf(40.0, -98.7) == -1);
+        CHECK(!WinterIce::make(grid({1, 2}), grid({0, 60, 0, 35, 50, 0}), grid({1, 2}), f));
+    }
 
     if (failures == 0) {
         std::cout << "all surface observation parser tests passed\n";
