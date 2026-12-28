@@ -999,7 +999,7 @@ void MasterMapViewer::refreshActiveList() {
         std::vector<std::pair<string, QString>> children;
     };
     static const std::vector<Group> groups{
-        {"radar/mrms", {{"radar/mrms-lightning", "Lightning"}, {"radar/mrms-chance", "Ltg %"}, {"satellite/lightningcast", "LightningCast"}, {"radar/mrms-rotation", "Rotation"},
+        {"radar/mrms", {{"winter/ice", "Ice"}, {"radar/mrms-lightning", "Lightning"}, {"radar/mrms-chance", "Ltg %"}, {"satellite/lightningcast", "LightningCast"}, {"radar/mrms-rotation", "Rotation"},
                         {"radar/mrms-hail", "Hail"}, {"radar/mrms-flash", "FLASH"}}},
         {"satellite/goes-history", {{"satellite/lightningcast", "LightningCast"}}},
         {"satellite/goes", {{"satellite/lightningcast", "LightningCast"}}},

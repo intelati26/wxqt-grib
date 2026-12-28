@@ -32,7 +32,7 @@ label = Winter storm
 note = Totals run from each model's own start, so they do not all cover the same hours
 area = CONUS
 hours = 48
-layers = radar/mrms, severe/warnings, obs/airports
+layers = radar/mrms, winter/ice, severe/warnings, obs/airports
 charts = Snow by model | WPC-PPP:ppp_48h_median, NBM:snow_ptot, RRFS:snow_total, GFS1:snowdepth_pos_ptot
 charts = The storm (GFS) | GFS1:precip_type, GFS1:850_temp_ht, GFS1:snow_depth, GFS1:10m_wnd_2m_temp
 

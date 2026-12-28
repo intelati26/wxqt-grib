@@ -1087,9 +1087,10 @@ p.push_back(nbmAccum("snow_ptot", "Accumulated Snowfall", "ASNOW", 0, snowfall()
     p.push_back(chance("6hour_precip_chance", "6-hour Chance of Precipitation", "APCP", "surface", accWindow(6), "prob >0.254", "Chance of 0.01 in or more of precipitation in 6 hours (%)"));
     p.push_back(chance("12hour_precip_chance", "12-hour Chance of Precipitation", "APCP", "surface", accWindow(12), "prob >0.254", "Chance of 0.01 in or more of precipitation in 12 hours (%)"));
     const auto now = [atHour] (int hour) { return atHour(hour); };
+    // (the types are GRIB2's table 4.201: 1 rain, 3 freezing rain, 5 snow, 6 wet snow, 8 ice pellets)
     p.push_back(chance("prob_rain", "Probability of Rain", "PTYPE", "surface", now, "prob >=1 <2", "Chance of rain (%)"));
-    p.push_back(chance("prob_snow", "Probability of Snow", "PTYPE", "surface", now, "prob >=8 <9", "Chance of snow (%)"));
-    p.push_back(chance("prob_sleet", "Probability of Sleet", "PTYPE", "surface", now, "prob >=5 <7", "Chance of sleet (%)"));
+    p.push_back(chance("prob_snow", "Probability of Snow", "PTYPE", "surface", now, "prob >=5 <7", "Chance of snow (%)"));
+    p.push_back(chance("prob_sleet", "Probability of Sleet", "PTYPE", "surface", now, "prob >=8 <9", "Chance of sleet (%)"));
     p.push_back(chance("prob_freezing_rain", "Probability of Freezing Rain", "PTYPE", "surface", now, "prob >=3 <4", "Chance of freezing rain (%)"));
     for (const auto& [id, label, inches, meters] : {std::tuple{"prob_1h_snow_0.1in", "Probability of 1-hour 0.1 inch of snow", "0.1 in", "0.00254"}, {"prob_1h_snow_0.5in", "Probability of 1-hour 0.5 inch of snow", "0.5 in", "0.0127"},
                                                     {"prob_1h_snow_1in", "Probability of 1-hour 1 inch of snow", "1 in", "0.0254"}, {"prob_1h_snow_1.5in", "Probability of 1-hour 1.5 inch of snow", "1.5 in", "0.0381"},

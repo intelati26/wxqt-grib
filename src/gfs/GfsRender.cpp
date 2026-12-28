@@ -909,6 +909,50 @@ bool GfsRender::columnProfile(Session& session, const std::string& model, const 
     return true;
 }
 
+bool GfsRender::winterIce(long valid, WinterIce::Field& out, std::string& error) {
+    Session session;
+    const auto gfs = data(session.folder(), "NBM");
+    GfsData::Run newest;
+    if (!newestRun(gfs, newest)) {
+        error = "could not find a run of the National Blend of Models";
+        return false;
+    }
+    auto start = QDateTime::fromString(QString::fromStdString(newest.id()), "yyyyMMddHH");
+    start.setTimeZone(QTimeZone::utc());
+    const auto first = std::min(start, QDateTime::fromSecsSinceEpoch(valid - 3600, QTimeZone::utc()));
+    for (int back = 0; back < 3; back++) {
+        const auto at = first.addSecs(-3600LL * back);
+        const auto hour = static_cast<int>((valid - at.toSecsSinceEpoch()) / 3600);
+        if (hour > 36) {
+            break;
+        }
+        const GfsData::Run run{at.toString("yyyyMMdd").toStdString(), at.toString("HH").toStdString()};
+        const auto lead = std::to_string(hour);
+        const auto want = [] (const char * key, const char * variable, const std::string& forecast, const char * detail) {
+            GfsData::Want w;
+            w.key = key;
+            w.variable = variable;
+            w.level = "surface";
+            w.forecast = forecast;
+            w.detail = detail;
+            return w;
+        };
+        GfsChart::Grids grids;
+        error.clear();
+        if (gfs.load(run, hour, {want("zr", "PTYPE", lead + " hour fcst", "prob >=3 <4"), want("ip", "PTYPE", lead + " hour fcst", "prob >=8 <9"),
+                                 want("pop", "APCP", std::to_string(hour - 1) + "-" + lead + " hour acc fcst", "prob >0.254")}, grids, error) &&
+            WinterIce::make(grids["zr"], grids["ip"], grids["pop"], out)) {
+            out.valid = valid;
+            out.run = run.id();
+            return true;
+        }
+    }
+    if (error.empty()) {
+        error = "the National Blend of Models has no chances of ice for that hour";
+    }
+    return false;
+}
+
 bool GfsRender::latestCycle(const std::string& model, std::string& cycle, const std::string& storm, std::string * date) {
     const auto gfs = data({}, model, storm);
     GfsData::Run run;

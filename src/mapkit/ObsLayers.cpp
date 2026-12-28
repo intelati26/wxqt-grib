@@ -13,6 +13,8 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QVBoxLayout>
+#include <QPainterPath>
+#include "gfs/WinterIce.h"
 #include "misc/TextViewerStatic.h"
 #include "obs/SurfaceData.h"
 #include "obs/SurfaceHistoryViewer.h"
@@ -27,12 +29,14 @@ namespace {
     struct Style {
         bool barbs{true};
         bool values{true};
+        bool ice{true};    // ring the stations that report freezing rain or sleet
         int color{0};      // 0 flight category / network, 1 temperature
         int units{0};      // 0 F, 1 C
         int network{0};
         Style() {
             barbs = Utility::readPref("MM_OBS_BARBS", "true") == "true";
             values = Utility::readPref("MM_OBS_VALUES", "true") == "true";
+            ice = Utility::readPref("MM_OBS_ICE", "true") == "true";
             color = Utility::readPrefInt("MM_OBS_COLOR", 0);
             units = Utility::readPrefInt("MM_OBS_UNITS", UIPreferences::unitsF ? 0 : 1);
             network = Utility::readPrefInt("MM_OBS_NETWORK", 0);
@@ -49,6 +53,11 @@ namespace {
         if (s.network == "APRSWXNET") return 3;
         if (s.network == "MesoWest" || s.network == "NonFedAWOS") return 2;
         return 1;
+    }
+
+    // freezing rain or sleet in the station's present weather (WinterIce::Mark; 0: none)
+    int iceOf(const SurfaceStation& s, string * group = nullptr) {
+        return s.weather.empty() ? 0 : WinterIce::reported(s.weather, group);
     }
 
     QString number(double v) {
@@ -120,6 +129,8 @@ void StationLayer::refresh(MapHost& host) {
                 *ok = SurfaceData::loadMesonet(*fresh, *message, metars);
             }
             std::stable_sort(fresh->begin(), fresh->end(), [] (const SurfaceStation& a, const SurfaceStation& b) {
+                const bool ia = iceOf(a) != 0, ib = iceOf(b) != 0;   // (a station that reports ice keeps its place on a crowded map)
+                if (ia != ib) return ia;
                 if (rankOf(a) != rankOf(b)) return rankOf(a) < rankOf(b);
                 const bool ta = SurfaceStation::has(a.temperature);
                 const bool tb = SurfaceStation::has(b.temperature);
@@ -206,10 +217,12 @@ void StationLayer::paint(QPainter& painter, MapHost& host) {
         drawn.push_back({i, pixels});
         const bool old = now - s.seconds > (s.airport ? 7200 : 10800);
         const QColor color = old ? QColor{110, 110, 118} : dotColor(s);
+        string group;
+        const int ice = style().ice && !old ? iceOf(s, &group) : 0;
         const auto st = style();   // (the mark may be painted later, when the options have changed)
         const SurfaceStation station = s;
         // the mark, painted at the origin with `unit` the size of a pixel of it: here at once, or later on a world picture where a polar projection would turn it
-        const auto mark = [st, station, old, color, font] (QPainter& p, double unit, double north) {
+        const auto mark = [st, station, old, color, font, ice, group] (QPainter& p, double unit, double north) {
             QFont f{font};
             f.setPixelSize(std::max(6, static_cast<int>(std::lround(11.0 * unit))));
             p.setFont(f);
@@ -230,6 +243,20 @@ void StationLayer::paint(QPainter& painter, MapHost& host) {
                 p.drawEllipse(QPointF{0.0, 0.0}, r, r);
             } else {
                 p.drawRect(QRectF{-r * 0.85, -r * 0.85, r * 1.7, r * 1.7});
+            }
+            if (ice != 0) {   // a ring in the color of the kind of ice, and the report's own letters beside it
+                const QColor ink = QColor::fromRgb(WinterIce::color(ice));
+                p.setBrush(Qt::NoBrush);
+                for (const auto& pen : {QPen{QColor{0, 0, 0, 200}, 4.4 * unit}, QPen{ink, 2.6 * unit}}) {
+                    p.setPen(pen);
+                    p.drawEllipse(QPointF{0.0, 0.0}, 7.5 * unit, 7.5 * unit);
+                }
+                QFont bold{f};
+                bold.setBold(true);
+                QPainterPath letters;
+                letters.addText(QPointF{11.0 * unit, 4.0 * unit}, bold, QString::fromStdString(group));
+                p.strokePath(letters, QPen{QColor{0, 0, 0, 220}, 3.0 * unit, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin});
+                p.fillPath(letters, ink.lighter(125));
             }
             if (st.values && !old) {
                 const QFontMetricsF metrics{f};
@@ -292,6 +319,15 @@ vector<MapLegendRow> StationLayer::legend() const {
             row.entries = {{MapLegendEntry::Circle, QColor{60, 200, 80}, "VFR"}, {MapLegendEntry::Circle, QColor{70, 140, 255}, "MVFR"}, {MapLegendEntry::Circle, QColor{240, 60, 60}, "IFR"},
                            {MapLegendEntry::Circle, QColor{235, 70, 220}, "LIFR"}, {MapLegendEntry::Circle, QColor{110, 110, 118}, "old"}};
         }
+        if (stations && style().ice) {
+            const long now = static_cast<long>(std::time(nullptr));
+            for (const auto& [kind, name] : {std::pair<int, const char *>{WinterIce::FreezingRain, "freezing rain"}, {WinterIce::Sleet, "sleet"}}) {
+                const auto count = std::count_if(stations->begin(), stations->end(), [now, kind = kind] (const SurfaceStation& s) { return now - s.seconds <= 7200 && iceOf(s) == kind; });
+                if (count > 0) {
+                    row.entries.push_back({MapLegendEntry::Circle, QColor::fromRgb(WinterIce::color(kind)), QString{"reports "} + name + " (" + QString::number(count) + ")"});
+                }
+            }
+        }
     } else {
         row.title = "Mesonets:";
         row.entries = {{MapLegendEntry::Square, QColor{110, 150, 215}, style().color == 1 ? "coloured by temperature" : "network station"}};
@@ -311,6 +347,9 @@ QWidget * StationLayer::options(QWidget * parent, const std::function<void()>& c
         layout->addWidget(c);
     };
     check("Wind barbs (knots)", style().barbs, "MM_OBS_BARBS", &Style::barbs);
+    if (airports) {
+        check("Ring stations reporting freezing rain (pink) or sleet (purple)", style().ice, "MM_OBS_ICE", &Style::ice);
+    }
     check("Temperature (red) and dew point (green)", style().values, "MM_OBS_VALUES", &Style::values);
     const auto combo = [&] (const char * title, std::vector<const char *> entries, int current, const char * pref, int Style::* member) {
         layout->addWidget(new QLabel{title, widget});
