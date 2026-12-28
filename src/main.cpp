@@ -2072,6 +2072,17 @@ int main(int argc, char * argv[]) {
                 tabs->setCurrentIndex(tab.toInt());   // WXQT_TAB=<n>: show that tab of a tabbed tool (Settings)
             }
         }
+        if (const auto press = qEnvironmentVariable("WXQT_PRESS").split(','); press.size() == 2 && opened != nullptr) {   // WXQT_PRESS=<button text>,<seconds>: that button of the opened window is pressed after a while
+            QTimer::singleShot(press[1].toInt() * 1000, opened, [opened, text = press[0]] {
+                for (auto * button : opened->findChildren<QPushButton *>()) {
+                    if (button->isVisible() && button->text() == text) {
+                        button->click();
+                        return;
+                    }
+                }
+                std::fprintf(stderr, "no button %s\n", qPrintable(text));
+            });
+        }
         const auto grab = qEnvironmentVariable("WXQT_GRAB").split(',');
         if (!grab[0].isEmpty()) {
             const auto delay = grab.size() > 1 ? grab[1].toInt() : 8000;

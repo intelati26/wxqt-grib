@@ -22,6 +22,7 @@
 #include "misc/Hourly.h"
 #include "misc/ObservationSites.h"
 #include "misc/Observations.h"
+#include "climate/RainDatesViewer.h"
 #include "climate/TempHistoryViewer.h"
 #include "settings/Location.h"
 #include "mapkit/MasterMapViewer.h"
@@ -162,6 +163,7 @@ Toolbar::Toolbar(Window * parent, const function<void()>& reloadFn)
     // routeItems.emplace_back("spchref.png", "SPC HREF", [this] { launchModelViewerGeneric("SPCHREF"); });
     routeItems.emplace_back("goesfulldisk.png", "Global GOES", [parent] { new GoesGlobal{parent}; });
     // (after the entries that share their icons, so that those keep their ids)
+    routeItems.emplace_back("rain_showers.png", "Rain between two dates (radar estimates, 2001 on)", [parent] { new RainDatesViewer{parent}; });
     routeItems.emplace_back("rtma.png", "NWS analysis (RTMA / URMA loop)", [parent] { AnalysisLoop::openLatest(parent, "2m_temp_10m_wnd"); });
     routeItems.emplace_back("ncep.png", "RRFS / HRRR subhourly (15 minute surface fields)", [parent] { SubhourlyViewer::openNewest(parent, "RRFS"); });
     routeItems.emplace_back("mcd_tile.png", "MRMS verification (a model's radar against MRMS)", [parent] { new MrmsVerifyViewer{parent, "RRFS", "sim_radar_comp", "CONUS", QDateTime{}}; });
