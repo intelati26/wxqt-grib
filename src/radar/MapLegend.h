@@ -18,6 +18,7 @@ struct MapLegendEntry {
     enum Shape { Circle, Square, Diamond, Line } shape{Circle};
     QColor color;
     QString label;
+    bool ring{false};   // a ring around the mark: the one that holds (the highest value on screen)
 };
 
 struct MapLegendRow {

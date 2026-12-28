@@ -147,14 +147,15 @@ namespace {
         }
         std::thread{[gfs] {
             const auto& source = gfs.model();
-            auto mark = QDateTime::currentDateTimeUtc().addSecs(-static_cast<qint64>(source.cycleHours) * 3600);   // (the newest run may not be up: from the one before)
-            mark.setTime(QTime{mark.time().hour() / source.cycleHours * source.cycleHours, 0});
+            const auto mark = gfs.dueCycle(QDateTime::currentDateTimeUtc());
             const int wanted = source.cycleHours >= 6 ? 16 : 36;   // (four days of a 6 hourly model, a day and a half of an hourly one)
-            for (int back = 0, seen = 0; back < wanted * 2 && seen < wanted; back++) {
+            const int gap = source.cycleHours >= 3 ? 2 : 6;      // (a run not up yet, or hours without a run between those that have one: the end of what the server keeps is more missing in a row)
+            for (int back = 0, seen = 0, missing = 0; back < wanted * 2 && seen < wanted; back++) {
                 const auto t = mark.addSecs(-static_cast<qint64>(back) * source.cycleHours * 3600);
                 const GfsData::Run run{t.toString("yyyyMMdd").toStdString(), (t.time().hour() < 10 ? "0" : "") + std::to_string(t.time().hour())};
                 if (RunSchedule::known(source.id, run.id())) {
                     seen++;
+                    missing = 0;
                     continue;
                 }
                 const auto url = source.wholeFile ? gfs.fileUrl(run, source.probeHour, source.probeFile) : gfs.indexUrl(run, source.probeHour, source.probeFile);
@@ -162,9 +163,13 @@ namespace {
                     return;
                 }
                 const auto head = URL::head(url);
-                if (head.status == 404 || head.status == 403) {   // (older than the server keeps)
-                    break;
+                if (head.status == 404 || head.status == 403) {
+                    if (++missing > gap) {
+                        break;
+                    }
+                    continue;
                 }
+                missing = 0;
                 if (head.status < 200 || head.status >= 300 || !head.lastModified.isValid()) {
                     return;   // no time from this server
                 }
@@ -205,7 +210,10 @@ namespace {
                     const auto dueAt = gfs.dueCycle(QDateTime::currentDateTimeUtc());   // the newest cycle whose run is expected by now
                     const auto dueId = dueAt.toString("yyyyMMdd").toStdString() + (dueAt.time().hour() < 10 ? "0" : "") + std::to_string(dueAt.time().hour());
                     if (found.id() == dueId) {   // up to date: look again shortly before the next one is expected
-                        const auto next = dueAt.addSecs(static_cast<qint64>(source.cycleHours) * 3600);
+                        auto next = dueAt.addSecs(static_cast<qint64>(source.cycleHours) * 3600);
+                        for (int more = 0; more < 24 && !RunSchedule::runsAt(source.id, next.time().hour()); more++) {
+                            next = next.addSecs(static_cast<qint64>(source.cycleHours) * 3600);
+                        }
                         entry.until = std::max(now + 60, next.toSecsSinceEpoch() + wait(next).typical * 60 - 120);
                     } else if (auto at = QDateTime::fromString(QString::fromStdString(found.id()), "yyyyMMddHH"); at.setTimeZone(QTimeZone::utc()), at.isValid() && dueAt.toSecsSinceEpoch() - at.toSecsSinceEpoch() <= 2 * static_cast<qint64>(source.cycleHours) * 3600 + 3600) {
                         const bool late = now > dueAt.toSecsSinceEpoch() + wait(dueAt).late * 60;

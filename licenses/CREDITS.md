@@ -29,6 +29,8 @@ called as a separate program, or only used to check our own code, that is said.
 - **CIRA / RAMMB** (Colorado State), **JTWC**, **JMA**, **NOAA PSL** (the NCEP / NCAR reanalysis: the daily means and the daily standard deviations, worked out from its daily averages, for the anomaly, extreme forecast index and standardized anomaly charts), **Natural Earth** (coastlines,
   public domain, see `naturalearth-notice.md`).
 - The colour scales of the "model guidance site" look were read from the legends of NCEP's Model Analyses and Guidance pages (https://mag.ncep.noaa.gov).
+- **Highways** (`resourceCreation/res/hwv4.bin`, the lines of the maps without a downloaded base map): U.S. Census Bureau, 2026 TIGER/Line primary and secondary roads; Bureau of
+  Transportation Statistics and Federal Highway Administration, North American Roads (National Transportation Atlas Database). Both public domain; joined, thinned and simplified.
 
 ## Ideas
 - The time bar, the grouped model menu and the compare modes follow the layout of Pivotal Weather's model pages; the code is our own.

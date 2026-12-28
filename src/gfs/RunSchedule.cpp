@@ -5,13 +5,17 @@
 
 #include "gfs/RunSchedule.h"
 #include <algorithm>
+#include <iterator>
 #include <mutex>
+#include <set>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QTimeZone>
 
 namespace {
     std::mutex lock;
@@ -108,4 +112,77 @@ RunSchedule::Expected RunSchedule::expected(const std::string& model, int cycleH
         return of(same);
     }
     return all.size() >= 3 ? of(all) : Expected{};
+}
+
+bool RunSchedule::runsAt(const std::string& model, int cycleHour) {
+    const std::lock_guard guard{lock};
+    load();
+    const auto found = samples.find(model);
+    if (found == samples.end()) {
+        return true;
+    }
+    std::set<long long> hours;   // the runs on record, hours since 1970
+    for (const auto& entry : found->second) {
+        auto t = QDateTime::fromString(QString::fromStdString(entry.first), "yyyyMMddHH");
+        t.setTimeZone(QTimeZone::utc());
+        if (t.isValid()) {
+            hours.insert(t.toSecsSinceEpoch() / 3600);
+        }
+    }
+    if (hours.empty()) {
+        return true;
+    }
+    int without = 0;
+    for (long long day = *hours.begin() / 24; day <= *hours.rbegin() / 24; day++) {
+        const long long at = day * 24 + cycleHour;
+        if (hours.count(at) != 0) {
+            return true;
+        }
+        const auto after = hours.upper_bound(at);
+        if (after != hours.end() && *after - at <= 3 && after != hours.begin() && at - *std::prev(after) <= 3) {
+            without++;
+        }
+    }
+    return without < 2;
+}
+
+RunSchedule::Next RunSchedule::next(const std::string& model, int cycleHours, long long newest, long long now) {
+    Next out;
+    if (cycleHours <= 0 || cycleHours > 24 || newest <= 0) {
+        return out;
+    }
+    auto run = newest;
+    const auto hourOf = [] (long long t) { return static_cast<int>(t / 3600 % 24); };
+    do {
+        run += cycleHours * 3600LL;
+    } while (!runsAt(model, hourOf(run)) && run - newest < 24 * 3600LL);
+    const auto wait = expected(model, hourOf(run));
+    if (wait.typical < 0) {
+        return out;
+    }
+    const auto late = run + (wait.late + 15) * 60LL;
+    if (now - late > 48 * 3600LL) {
+        return out;
+    }
+    out.run = run;
+    out.expected = run + wait.typical * 60LL;
+    out.late = late;
+    return out;
+}
+
+std::string RunSchedule::text(const Next& next, long long now, const std::function<std::string(long long)>& clock) {
+    if (next.run == 0) {
+        return {};
+    }
+    const int hour = static_cast<int>(next.run / 3600 % 24);
+    const auto name = (hour < 10 ? "0" : "") + std::to_string(hour) + "Z run";
+    if (next.isLate(now)) {
+        return name + " late: nothing yet (due by " + clock(next.late) + ")";
+    }
+    const auto usual = " (usually " + clock(next.expected) + ")";
+    const auto minutes = (next.expected - now + 59) / 60;
+    if (minutes <= 0) {
+        return name + " due any minute" + usual;
+    }
+    return name + " in ~" + (minutes < 60 ? std::to_string(minutes) + " min" : std::to_string(minutes / 60) + " h " + std::to_string(minutes % 60) + " min") + usual;
 }

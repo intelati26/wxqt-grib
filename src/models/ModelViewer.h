@@ -329,6 +329,9 @@ private:
     void applyPinnedRun();
     void recheckRuns();                   // every 15 minutes: has a newer run been published?
     QTimer recheckTimer;
+    void updateNextRun();                 // the line at the foot: when the next run is usually there, or that it is late
+    QLabel * nextRunLabel{nullptr};
+    QTimer nextRunTimer;
     bool pinnedRunStart{false};           // openAt was asked for a run: its first hour is shown
     QComboBox * pickKind{nullptr};        // the picker's "valid time" or "run time"
     QDateTime pinnedValid;                // set: the screen is on a run of the past (openAt)

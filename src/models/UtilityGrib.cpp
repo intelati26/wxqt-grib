@@ -793,7 +793,7 @@ string UtilityGrib::countyLinesGeoJson() {
 }
 
 string UtilityGrib::highwayLinesGeoJson() {
-    return cachedLinesGeoJson("hwy.geojson", "hwv4.bin");
+    return cachedLinesGeoJson("hwy2026.geojson", "hwv4.bin");   // (the 2026 lines; hwy.geojson in the cache was made from the old ones)
 }
 
 string UtilityGrib::lakeLinesGeoJson() {

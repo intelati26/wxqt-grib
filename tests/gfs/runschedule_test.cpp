@@ -30,6 +30,24 @@ int main() {
         RunSchedule::record("T", "2026120400", -5);            // (a time before the run: not kept)
         RunSchedule::record("T", "2026120400", 99999);
         CHECK(!RunSchedule::known("T", "2026120400"));
+        // a model whose fields come every third hour: the hours between have no run, and the next run is three hours on
+        for (const char * day : {"20261201", "20261202", "20261203"}) {
+            for (const char * hour : {"00", "03", "06", "09", "12", "15", "18", "21"}) {
+                RunSchedule::record("U", std::string{day} + hour, 75);
+            }
+        }
+        CHECK(RunSchedule::runsAt("U", 9) && !RunSchedule::runsAt("U", 10) && !RunSchedule::runsAt("U", 11));
+        CHECK(RunSchedule::runsAt("T", 6) && RunSchedule::runsAt("none", 5));
+        const long long nine = 1796288400LL / 86400 * 86400 + 9 * 3600;
+        const auto clock = [] (long long t) { return std::to_string(t % 86400 / 60); };
+        const auto next = RunSchedule::next("U", 1, nine, nine + 4 * 3600);
+        CHECK(next.run == nine + 3 * 3600 && next.expected == next.run + 75 * 60 && next.late == next.run + 90 * 60);
+        CHECK(RunSchedule::text(next, next.run + 50 * 60, clock) == "12Z run in ~25 min (usually 795)");
+        CHECK(RunSchedule::text(next, next.run - 60 * 60, clock) == "12Z run in ~2 h 15 min (usually 795)");
+        CHECK(RunSchedule::text(next, next.run + 80 * 60, clock) == "12Z run due any minute (usually 795)");
+        CHECK(RunSchedule::text(next, next.run + 90 * 60, clock) == "12Z run late: nothing yet (due by 810)");
+        CHECK(RunSchedule::next("U", 1, nine, nine + 4 * 86400).run == 0);     // the model has stopped
+        CHECK(RunSchedule::next("none", 6, nine, nine).run == 0 && RunSchedule::text({}, nine, clock).empty());
         std::remove(RunSchedule::file().c_str());
     }
     std::printf(failed == 0 ? "all run schedule tests passed\n" : "%d FAILED\n", failed);

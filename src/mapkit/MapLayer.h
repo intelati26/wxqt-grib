@@ -56,6 +56,8 @@ public:
     virtual bool deferMarks() const { return false; }
     // false while the flat map is hidden behind the globe (and the view it keeps is not the one being drawn): a layer then does not draw for that view, or it and the globe's own picture would redraw each other for ever
     virtual bool viewIsShown() const { return true; }
+    // false while a larger picture than what is on screen is painted (the globe's skin): what a layer finds in it (the highest value) is not of the screen
+    virtual bool viewIsScreen() const { return true; }
     virtual void deferMark(double /*lat*/, double /*lon*/, std::function<void(QPainter&, double unit, double north)> /*paint*/) {}
     // work on another thread, then `done` on this one (dropped when the screen has been closed)
     virtual void background(std::function<void()> work, std::function<void()> done) = 0;

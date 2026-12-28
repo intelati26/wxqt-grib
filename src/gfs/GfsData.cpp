@@ -355,6 +355,9 @@ QDateTime GfsData::dueCycle(const QDateTime& now) const {
     mark.setTime(QTime{mark.time().hour() / std::max(1, source.cycleHours) * std::max(1, source.cycleHours), 0});
     for (int back = 0; back < 8; back++) {
         const auto cycle = mark.addSecs(-static_cast<qint64>(back) * step);
+        if (!RunSchedule::runsAt(source.id, cycle.time().hour())) {   // (an hour the model makes no run at)
+            continue;
+        }
         const auto learned = RunSchedule::expected(source.id, cycle.time().hour());
         const qint64 wait = learned.typical >= 0 ? std::max(0, learned.typical - 2) * 60 : static_cast<qint64>(source.lagHours) * 3600;   // (two minutes early: the first look is made a little before the usual time)
         if (cycle.toSecsSinceEpoch() + wait <= now.toSecsSinceEpoch()) {

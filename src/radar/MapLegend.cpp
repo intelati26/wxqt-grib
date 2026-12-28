@@ -105,6 +105,11 @@ double MapLegend::draw(QPainter& painter, const std::vector<MapLegendRow>& rows,
             case MapLegendEntry::Line: painter.setPen(QPen{e.color, 3.0 * perPixel}); painter.drawLine(QPointF{mx, y}, QPointF{mx + 12.0 * p, y}); break;
             default: painter.drawEllipse(QPointF{mx + 5.0 * p, y}, 5.0 * p, 5.0 * p); break;
         }
+        if (e.ring) {
+            painter.setPen(QPen{light ? QColor{150, 0, 0} : QColor{255, 255, 255}, 1.8 * perPixel});
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRect(QRectF{mx - 1.8 * p, y - 6.8 * p, 13.6 * p, 13.6 * p});
+        }
         painter.setPen(ink);
         painter.drawText(QPointF{mx + 15.0 * p, y + 4.0 * p}, e.label);
     }

@@ -290,6 +290,7 @@ void MrmsLayer::prepareTimes(MapHost& host) {
 
 // every device pixel looks its cell up in the scan's grid: the picture is as sharp at any zoom as the data
 void MrmsLayer::paint(QPainter& painter, MapHost& host) {
+    peak = 0;
     if (!have || indices.isEmpty()) {
         return;
     }
@@ -322,6 +323,30 @@ void MrmsLayer::paint(QPainter& painter, MapHost& host) {
         for (int i = 0; i < pixelWidth; i++) {
             const int column = columnOf[static_cast<size_t>(i)];
             out[i] = column < 0 ? qRgba(0, 0, 0, 0) : colors[source[column]];
+        }
+    }
+    if (host.viewIsScreen()) {   // every cell between the edges of the screen, not only those a pixel fell on: from far out most cells have no pixel of their own
+        const auto rowAt = [&] (int j) {
+            const double v = (j + 0.5) / ratio * 1000.0 / view.pixelWidth() - 250.0;
+            const double mercator = ((v - t.yPos) / t.zoom - t.by) / t.ay;
+            return static_cast<int>(std::floor((grid.north - std::atan(std::sinh(mercator * std::numbers::pi / 180.0)) * 180.0 / std::numbers::pi) / grid.cell));
+        };
+        const auto columnAt = [&] (int i) {
+            const double u = (i + 0.5) / ratio * 1000.0 / view.pixelWidth() - 500.0;
+            return static_cast<int>(std::floor((((u - t.xPos) / t.zoom - t.bx) / t.ax - grid.west) / grid.cell));
+        };
+        const int left = std::max(0, columnAt(0)), right = std::min(grid.columns - 1, columnAt(pixelWidth - 1));
+        const int top = std::max(0, rowAt(0)), bottom = std::min(grid.rows - 1, rowAt(pixelHeight - 1));
+        for (int row = top; row <= bottom && left <= right; row++) {
+            const auto * from = cells + static_cast<qsizetype>(row) * grid.columns;
+            uchar highest = 0;
+            for (int column = left; column <= right; column++) {
+                highest = std::max(highest, from[column]);
+            }
+            peak = std::max(peak, static_cast<int>(highest));
+        }
+        if (peak != 0 && frame.valueAt(peak) < floorValue - 1e-6) {
+            peak = 0;   // (all of it is hidden)
         }
     }
     painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
@@ -360,9 +385,19 @@ vector<MapLegendRow> MrmsLayer::legend() const {
     const auto& stops = product().stops;
     const double lo = frame.validMin;
     const double span = frame.step * 254.0;
+    size_t under = stops.size();
     for (size_t i = 0; i < stops.size(); i++) {
         const double value = product().autoRange ? lo + stops[i].value * span : stops[i].value;
         row.entries.push_back({MapLegendEntry::Square, QColor{stops[i].r, stops[i].g, stops[i].b}, numberText(UtilityMrms::shown(product(), value, us))});
+        if (peak != 0 && value <= frame.valueAt(peak) + 1e-6) {
+            under = i;
+        }
+    }
+    if (peak != 0) {   // the highest value on screen: a ring around its color, and the number after the scale (there, so that the scale stays still while a loop plays)
+        if (under < row.entries.size()) {
+            row.entries[under].ring = true;
+        }
+        row.entries.push_back({MapLegendEntry::Square, QColor::fromRgb(qUnpremultiply(colors[peak])), "max on screen " + numberText(UtilityMrms::shown(product(), frame.valueAt(peak), us)), true});
     }
     return {row};
 }

@@ -58,6 +58,7 @@ private:
     UtilityMrms::Frame frame;
     QByteArray indices;      // one 8-bit index per cell of the frame's grid, 0 transparent
     QVector<QRgb> colors;
+    int peak{0};             // the highest index in the part of the grid on screen, found as it is painted (0: nothing drawn there, or not a picture of the screen)
     bool have{false};
     bool reloadNeeded{false};
     bool preparing{false};

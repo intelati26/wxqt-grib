@@ -46,6 +46,7 @@
 #include "gfs/ChartHours.h"
 #include "hurricane/HafsIntensity.h"
 #include "gfs/GfsRender.h"
+#include "gfs/RunSchedule.h"
 #include "settings/Location.h"
 #include "models/ObjectModelGet.h"
 #include <QCheckBox>
@@ -620,7 +621,16 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
         }
         playTimer.setInterval(strip->intervalMs());
     });
-    box.addWidgetReal(new ActivityLabel{this});
+    {
+        auto * foot = new QWidget{this};
+        auto * row = new QHBoxLayout{foot};
+        row->setContentsMargins(0, 0, 6, 0);
+        row->addWidget(new ActivityLabel{foot}, 1);
+        nextRunLabel = new QLabel{foot};
+        nextRunLabel->setToolTip("When the model's next run is usually there, learned from when its past runs were posted (your computer's clock). A run is called late when it has not begun 15 minutes after the time by which nine runs in ten have.");
+        row->addWidget(nextRunLabel);
+        box.addWidgetReal(foot);
+    }
     box.getAndShow(this);
     syncMenus();
     refreshProductButton();
@@ -630,6 +640,28 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
     recheckTimer.setInterval(qEnvironmentVariableIntValue("WXQT_RECHECK_SECONDS") > 0 ? qEnvironmentVariableIntValue("WXQT_RECHECK_SECONDS") * 1000 : 15 * 60 * 1000);   // (the variable is for testing)
     QObject::connect(&recheckTimer, &QTimer::timeout, this, [this] { recheckRuns(); });
     recheckTimer.start();
+    nextRunTimer.setInterval(20 * 1000);
+    QObject::connect(&nextRunTimer, &QTimer::timeout, this, [this] { updateNextRun(); });
+    nextRunTimer.start();
+}
+
+void ModelViewer::updateNextRun() {
+    const auto * def = GfsModels::find(objectModel.model);
+    const auto newest = runTime(objectModel.runTimeData.mostRecentRun);
+    if (def == nullptr || pinnedValid.isValid() || !newest.isValid() || !GfsRender::drawsModel(objectModel.model) || GfsModels::isStormModel(objectModel.model)) {
+        nextRunLabel->clear();
+        return;
+    }
+    const auto now = QDateTime::currentSecsSinceEpoch();
+    const auto next = RunSchedule::next(objectModel.model, def->source("").cycleHours, newest.toSecsSinceEpoch(), now);
+    const auto text = RunSchedule::text(next, now, [] (long long t) { return QLocale{}.toString(QDateTime::fromSecsSinceEpoch(t).time(), QLocale::ShortFormat).toStdString(); });
+    nextRunLabel->setText(QString::fromStdString(text));
+    const bool late = next.isLate(now);
+    nextRunLabel->setForegroundRole(late ? QPalette::WindowText : QPalette::PlaceholderText);
+    nextRunLabel->setStyleSheet(late ? "font-weight: bold;" : "");
+    if (next.run != 0 && now >= next.expected - 120) {   // it is due: looked for now, not at the next quarter of an hour (the lookup itself asks the server once a minute at most)
+        recheckRuns();
+    }
 }
 
 void ModelViewer::recheckRuns() {
@@ -2677,6 +2709,7 @@ void ModelViewer::updateRunStatus() {
     comboboxProduct.unblock();
     comboboxModel.unblock();
 
+    updateNextRun();
     refreshProductButton();
     refreshTimeStrip();
     resetTileSpecs();

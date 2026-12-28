@@ -85,6 +85,7 @@ private:
     void status(const string& text) override { extra = text; updateStatus(); }
     bool claimCell(const QPointF& pixels, double spacing) override;
     bool viewIsShown() const override { return !globeOn || makingSkin; }
+    bool viewIsScreen() const override { return !makingSkin; }
     double markScale() const override { return thinning; }
     bool deferMarks() const override { return deferNow; }
     void deferMark(double lat, double lon, std::function<void(QPainter&, double, double)> paint) override { marks.push_back({lat, lon, std::move(paint)}); }
