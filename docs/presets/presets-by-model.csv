@@ -297,6 +297,7 @@ GEFS,Mean #mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,
 GEFS,Mean #mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 GEFS,"Mean MSLP, #-#mb thickness and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,850/1000 | 700/850,2,1000_850_thick_type 850_700_thick_type
 GEFS,Mean #-hour Precipitation and Spread,Precipitation and moisture,Value,"Mean precipitation, # hours",Ensemble mean / spread,,,,06/24,2,precip_p06 precip_p24
+GEFS,"Precipitation range (median, #th / #th percentile): # hours",Surface,Amount: expected / percentile,"Median of the # members: precipitation in the # hours ending at hour #. Numbers: #th percentile (blue), #th percentile",,,,,6/24,2,ens_range_p24 ens_range_p6
 GEFS,"Mean 2m Temperature Anomaly, MSLP and 10m Wind",Anomalies,Anomaly,# m temperature against the # daily mean near the surface,Pressure,yes,,,,1,2m_temp_anom
 GEFS,Mean 500mb Height and Anomaly,Anomalies,Anomaly,Height anomaly from the # mean,Heights,yes,,,,1,500_hgt_anom
 GEFS,Mean MSLP and Anomaly,Anomalies,Anomaly,Pressure anomaly from the # mean,Pressure,yes,,,,1,mslp_anom
@@ -320,6 +321,7 @@ GEFS,"Mean MSLP, 10m wind and precipitation type",Precipitation and moisture,Val
 GEFS,"Mean MSLP, 850mb temperature and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Temperature",,,,,1,850_temp_mslp_precip
 GEFS,"Mean MSLP, 850mb temperature and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Temperature",,,yes,,1,850_temp_mslp_precip_type
 GEFS,Dominant Precipitation Type,Precipitation and moisture,Value,"Dominant precipitation type: # rain (green), # snow (blue), # freezing rain (red), # ice pellets",,,,,,1,dom_precip_type
+GEFS,"Snowfall range at 10:1 (median, 10th / 90th percentile): 24 hours",Precipitation and moisture,Amount: expected / percentile,"Median of the # members: new snow at #:# (the precipitation times the share of the time it snowed) in the # hours ending at hour #. Numbers: #th percentile (blue), #th percentile",,,,,,1,ens_range_snow_p24
 GEFS,Mean MSLP and Precipitable Water,Precipitation and moisture,Value,Precipitable water,Pressure,,,,,1,mslp_pwat
 GEFS,Mean Total Accumulated Precipitation of Period,Precipitation and moisture,Value,"Precipitation, hours #",,,,,,1,precip_ptot
 GEFS,Mean MSLP and Precipitation (Rain / Snow / Mixed),Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,,1,precip_type
@@ -335,6 +337,7 @@ GEFS,Mean 10m Winds and Spread,Surface,Value,Spread of the # m wind speed,,yes,,
 GEFS,"Mean MSLP, 10m wind, 2m dewpoint",Surface,Value,# m dewpoint,Pressure,yes,,,,1,2m_dewpoint
 GEFS,"Mean 2 m Relative Humidity (from temperature and dewpoint), MSLP and 10m Wind",Surface,Value,# m relative humidity,Pressure,yes,,,,1,2m_rh_10m_wnd_derived
 GEFS,Mean 2m Temperature and Spread,Surface,Value,Spread of the # m temperature,Temperature,,,,,1,2m_temp
+GEFS,10m Wind Gust with 10th / 90th percentiles,Surface,Amount: expected / percentile,"Median of the # GEFS members: # m wind gust (kt). Numbers: #th percentile (blue), #th percentile",,,,,,1,gust_range
 GEFS,Mean MSLP and 10m Wind,Surface,Value,# m wind speed,Pressure,yes,,,,1,mslp_10m_wind
 GEFS,Mean Sea Level Pressure and Spread,Surface,Value,Spread of the sea level pressure,Pressure,,,,,1,mslp
 GEFS,"Mean 200mb Divergence, Wind and Height",Tropical and dynamics,Value,Divergence,Heights,yes,,,,1,200_div_wnd
@@ -2400,7 +2403,7 @@ WOOF-NAM-HOSTED,"850mb Height, Precipitable Water and Wind",Upper air,Value,Prec
 WOOF-NAM-HOSTED,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
 WPC-PPP,"# hr Rain, chance of # in or more",Rain: chance of an amount,Chance of a limit,WPC # hour liquid: chance of # in or more,,,,,24/36/48/72 | 0/1/2/3/4/6/8/12 | 00/0/01/10/25/50,44,ppp_24h_qpf_prob_0p01 ppp_24h_qpf_prob_0p10 ppp_24h_qpf_prob_0p25 ppp_24h_qpf_prob_0p50 ppp_24h_qpf_prob_12p0 ...
 WPC-PPP,"# hr Ice, chance of # in or more",Ice: chance of an amount,Chance of a limit,WPC # hour freezing rain: chance of # in or more,,,,,24/36/48/72 | 0/1/2 | 00/01/10/25/50/75,36,ppp_24h_zr_prob_0p01 ppp_24h_zr_prob_0p10 ppp_24h_zr_prob_0p25 ppp_24h_zr_prob_0p50 ppp_24h_zr_prob_0p75 ...
-WPC-PPP,"# hr Snow, chance of # in or more",Snow: chance of an amount,Chance of a limit,WPC # hour snow: chance of # in or more,,,,,24/36/48/72 | 0/1/2/4/6/8/12/18 | 0/00/10,32,ppp_24h_sn_prob_0p10 ppp_24h_sn_prob_12p0 ppp_24h_sn_prob_18p0 ppp_24h_sn_prob_1p00 ppp_24h_sn_prob_2p00 ...
+WPC-PPP,"# hr Snow, chance of # in or more",Snow: chance of an amount,Chance of a limit,WPC # hour snow: chance of # in or more,,,,,24/36/48/72 | 0/1/2/4/6/8/12/18 | 00/0/10,32,ppp_24h_sn_prob_0p10 ppp_24h_sn_prob_12p0 ppp_24h_sn_prob_18p0 ppp_24h_sn_prob_1p00 ppp_24h_sn_prob_2p00 ...
 WPC-PPP,"# hr Ice, #th percentile","Ice: amount in the period (expected, percentiles)",Amount: expected / percentile,"WPC # hour freezing rain, #th percentile of the members",,,,,24/36/48/72 | 05/10/25/50/75/90/95,28,ppp_24h_zr_p05 ppp_24h_zr_p10 ppp_24h_zr_p25 ppp_24h_zr_p50 ppp_24h_zr_p75 ...
 WPC-PPP,"# hr Rain, #th percentile","Rain: amount in the period (expected, percentiles)",Amount: expected / percentile,"WPC # hour liquid, #th percentile of the members",,,,,24/36/48/72 | 05/10/25/50/75/90/95,28,ppp_24h_qpf_p05 ppp_24h_qpf_p10 ppp_24h_qpf_p25 ppp_24h_qpf_p50 ppp_24h_qpf_p75 ...
 WPC-PPP,"# hr Snow, #th percentile","Snow: amount in the period (expected, percentiles)",Amount: expected / percentile,"WPC # hour snow, #th percentile of the members",,,,,24/36/48/72 | 05/10/25/50/75/90/95,28,ppp_24h_sn_p05 ppp_24h_sn_p10 ppp_24h_sn_p25 ppp_24h_sn_p50 ppp_24h_sn_p75 ...

@@ -85,7 +85,7 @@ fill field,#-h Max # km Updraft Helicity (ensemble maximum),3,1,uh25_01h_max_max
 fill field,# mb Temperature (ensemble mean),3,1,t500_mean t700_mean t850_mean
 fill field,# mb Height (ensemble mean),3,1,z500_mean z700_mean z850_mean
 fill field,Height anomaly from the # mean,2,6,500_hgt_anom 700_hgt_anom
-fill field,"Median of the # members: precipitation in the # hours ending at hour #. Numbers: #th percentile (blue), #th percentile",2,3,ens_range_p24 ens_range_p6
+fill field,"Median of the # members: precipitation in the # hours ending at hour #. Numbers: #th percentile (blue), #th percentile",2,4,ens_range_p24 ens_range_p6
 fill field,Divergence,2,38,200_div_wnd 200_stream_div
 fill field,Spread of the # m temperature,2,3,2m_temp spread_2m_temp
 fill field,"Mean precipitation, # hours",2,1,precip_p06 precip_p24
@@ -222,9 +222,11 @@ fill field,Spread of the # m wind,1,1,spread_10m_wnd
 fill field,Spread of the CAPE,1,1,spread_cape
 fill field,Spread of the precipitable water,1,1,spread_pwat
 fill field,"Dominant precipitation type: # rain (green), # snow (blue), # freezing rain (red), # ice pellets",1,1,dom_precip_type
+fill field,"Median of the # members: new snow at #:# (the precipitation times the share of the time it snowed) in the # hours ending at hour #. Numbers: #th percentile (blue), #th percentile",1,1,ens_range_snow_p24
 fill field,Chance of # in or more of precipitation falling as ice pellets in # hours,1,1,prob_ice_0.25in
 fill field,Mean CAPE,1,1,cape
 fill field,Spread of the # m wind speed,1,1,10m_wnd
+fill field,"Median of the # GEFS members: # m wind gust (kt). Numbers: #th percentile (blue), #th percentile",1,1,gust_range
 fill field,Significant Wave Height period (s); lines: direction the waves travel,1,3,peak_dir_per
 fill field,Significant Wave Height,1,3,sig_wv_ht
 fill field,Primary Swell period (s); lines: direction the waves travel,1,3,swell1_dir_per

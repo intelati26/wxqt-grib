@@ -532,6 +532,92 @@ void gefsProducts(std::vector<Product>& p) {
                                  {"p90", QColor{200, 40, 30}, "90th percentile 2 m temperature"}};
                 p.push_back(x);
             }
+            // the same range of the 10 m gust, of the precipitation of 6 and 24 hours and of the new snow of 24 hours. The files hold amounts of 6 hours, not totals since the start, so a day is
+            // its four pieces added up in each member; a member without all of them is left out.
+            p.push_back(gustRangeProduct("GEFS", memberNames, "gust_range", "10m Wind Gust with 10th / 90th percentiles", "GEFS"));
+            const auto amountRange = [&] (const std::string& id, const std::string& label, int period, bool snow) {
+                const auto pieces = [period] (int hour) { return std::min(period, hour) / 6; };
+                Product x;
+                x.source = "GEFS";
+                x.id = id;
+                x.label = label;
+                x.needs = [memberNeeds, sixHourAmount, sixHourAverage, pieces, snow] (int hour) {
+                    std::vector<GfsData::Need> out;
+                    for (int k = 0; k < pieces(hour); k++) {
+                        const int end = hour - 6 * k;
+                        for (auto& need : memberNeeds(("a" + std::to_string(k)).c_str(), "APCP", "surface", end, sixHourAmount(end))) {
+                            out.push_back(std::move(need));
+                        }
+                        if (snow) {   // the share of the 6 hours it snowed
+                            for (auto& need : memberNeeds(("s" + std::to_string(k)).c_str(), "CSNOW", "surface", end, sixHourAverage(end))) {
+                                out.push_back(std::move(need));
+                            }
+                        }
+                    }
+                    return out;
+                };
+                x.derive = [pieces, snow] (Grids& g, const Context& context) {
+                    const int count = pieces(context.hour);
+                    std::vector<std::string> prefixes;
+                    for (int k = 0; k < count; k++) {
+                        prefixes.push_back("a" + std::to_string(k));
+                        if (snow) {
+                            prefixes.push_back("s" + std::to_string(k));
+                        }
+                    }
+                    const auto layers = GfsMembers::layers(g, prefixes, memberNames);
+                    std::vector<std::vector<float>> amounts;
+                    for (const auto& member : layers.of) {
+                        if (member.empty() || std::find(member.begin(), member.end(), nullptr) != member.end()) {
+                            continue;
+                        }
+                        std::vector<float> amount(layers.cells(), 0.0f);
+                        for (size_t k = 0; k < member.size(); k += snow ? 2 : 1) {
+                            for (size_t i = 0; i < amount.size(); i++) {
+                                amount[i] += snow ? member[k][i] * member[k + 1][i] : member[k][i];   // (mm of water at 10:1 are cm of snow)
+                            }
+                        }
+                        amounts.push_back(std::move(amount));
+                    }
+                    if (amounts.empty()) {
+                        throw std::runtime_error{"no member could be read"};
+                    }
+                    std::vector<const float *> members;
+                    for (const auto& amount : amounts) {
+                        members.push_back(amount.data());
+                    }
+                    auto p10 = layers.shape, p50 = p10, p90 = p10;
+                    for (auto * grid : {&p10, &p50, &p90}) {
+                        std::fill(grid->values.begin(), grid->values.end(), std::nanf(""));
+                    }
+                    GfsMembers::sorted(members, p50.values.size(), [&] (const std::vector<float>& values, size_t i) {
+                        p10.values[i] = GfsMembers::percentile(values, 10);
+                        p50.values[i] = GfsMembers::percentile(values, 50);
+                        p90.values[i] = GfsMembers::percentile(values, 90);
+                    });
+                    GfsMembers::drop(g, prefixes, memberNames);
+                    g["p10"] = std::move(p10);
+                    g["p50"] = std::move(p50);
+                    g["p90"] = std::move(p90);
+                };
+                x.fill = [] (const Grids& g) { return pick(g, "p50"); };
+                x.ramp = snow ? snowfall() : precipitation();
+                if (!snow) {
+                    x.palette = "precip";
+                }
+                x.quantity = snow ? Quantity::Centimeters : Quantity::Millimeters;
+                x.pointDecimals = snow ? 1 : 2;
+                x.legendStep = 0;
+                x.fillTitleFor = [period, snow] (int hour) {
+                    return std::string{"Median of the 31 members: "} + (snow ? "new snow at 10:1 (the precipitation times the share of the time it snowed) " : "precipitation ") + "in the " +
+                           std::to_string(std::min(period, hour)) + " hours ending at hour " + std::to_string(hour) + ". Numbers: 10th percentile (blue), 90th percentile (red)";
+                };
+                x.pointValues = {{"p10", QColor{30, 80, 200}, "10th percentile"}, {"p90", QColor{200, 40, 30}, "90th percentile"}};
+                p.push_back(x);
+            };
+            amountRange("ens_range_p6", "Precipitation range (median, 10th / 90th percentile): 6 hours", 6, false);
+            amountRange("ens_range_p24", "Precipitation range (median, 10th / 90th percentile): 24 hours", 24, false);
+            amountRange("ens_range_snow_p24", "Snowfall range at 10:1 (median, 10th / 90th percentile): 24 hours", 24, true);
             // the extreme forecast index: where the members' values stand in the climate of the day (the 1991-2020 daily mean and spread of the reanalysis, taken as a normal distribution): +1 when every
             // member is above everything the climate has, -1 below. (ECMWF's index, made with a model climate; this one is a stand-in made with the reanalysis')
             struct Efi {
