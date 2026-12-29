@@ -18,6 +18,7 @@
 #include <QUrl>
 #include "gfs/OmGrid.h"
 #include "gfs/WrfGrid.h"
+#include "gfs/WpcPppLoader.h"
 #include "util/NetPriority.h"
 #include <cctype>
 #include <algorithm>
@@ -440,7 +441,7 @@ bool GfsData::latestRunAt(Run& run) const {
                 }
             }
             if (there) {
-                run = candidate;
+                run = source.id == "WPC-PPP" ? WpcPppLoader::wholeRun(candidate, WpcPppLoader::whole) : candidate;
                 return true;
             }
             continue;

@@ -6,6 +6,7 @@
 #ifndef WPCPPPLOADER_H
 #define WPCPPPLOADER_H
 
+#include <functional>
 #include <string>
 #include <vector>
 #include "gfs/GfsData.h"
@@ -18,6 +19,10 @@ namespace WpcPppLoader {
     void registerLoader();
     // The hours (the periods' ends) the portal has for a run and a product, from the directory's listing (kept for a few minutes); empty when it could not be read
     std::vector<int> hours(const GfsData::Run& run, const std::string& variable);
+    // The run to use when `newest` has begun to be posted. The portal puts a run's products up one period after another, the 24 hour ones first and the 72 hour ones last some 8 minutes later: until
+    // those are there it is the run of the hour before, when that one is whole (else the newest all the same). `whole`: whether a run has its last products.
+    GfsData::Run wholeRun(const GfsData::Run& newest, const std::function<bool(const GfsData::Run&)>& whole);
+    bool whole(const GfsData::Run& run);
 }
 
 #endif  // WPCPPPLOADER_H

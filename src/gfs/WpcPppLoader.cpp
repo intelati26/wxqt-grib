@@ -10,12 +10,14 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <QDateTime>
 #include <QImage>
 #include <QPainter>
 #include <QPainterPath>
 #include <QRegularExpression>
 #include <QString>
 #include <QStringList>
+#include <QTimeZone>
 #include "gfs/GfsGrid.h"
 #include "hurricane/UtilityShapefile.h"
 #include "util/UtilityIO.h"
@@ -212,4 +214,19 @@ std::vector<int> WpcPppLoader::hours(const GfsData::Run& run, const std::string&
     }
     std::sort(out.begin(), out.end());
     return out;
+}
+
+GfsData::Run WpcPppLoader::wholeRun(const GfsData::Run& newest, const std::function<bool(const GfsData::Run&)>& whole) {
+    if (whole(newest)) {
+        return newest;
+    }
+    auto t = QDateTime::fromString(QString::fromStdString(newest.id()), "yyyyMMddHH");
+    t.setTimeZone(QTimeZone::utc());
+    t = t.addSecs(-3600);
+    const GfsData::Run before{t.toString("yyyyMMdd").toStdString(), t.toString("HH").toStdString()};
+    return whole(before) ? before : newest;
+}
+
+bool WpcPppLoader::whole(const GfsData::Run& run) {
+    return !hours(run, "72|zr|prob_2p00").empty();   // (the last of the files)
 }
