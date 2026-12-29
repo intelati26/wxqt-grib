@@ -16,6 +16,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 #include "sounding/SoundingAnalysis.h"
 #include "sounding/SoundingProfile.h"
@@ -150,6 +151,14 @@ int main(int argc, char** argv) {
             // give 5.5); a.lapse36 is the AGL one the table shows, so the line is compared with the sea level layer worked out here
             check("lapse 3-6 km MSL", SoundingIndices::lapseRateAgl(profile, profile.toAgl(3000.0), profile.toAgl(6000.0)), rate("3-6 km      "), 0.2);
             check("lapse 700-500", a.lapse700500, rate("700-500mb   "), 0.1);
+            // the 3-6 km rate above GROUND, the one the table shows: the text product does not have it, SPC's picture does ("3-6km Agl Lapse Rate"). Read off the pictures of 2026-12-29 00Z of two
+            // stations on high ground, where the layer above sea level gives 5.9 and 5.8
+            const std::pair<const char *, double> pictures[] = {{"high_ground_1.txt", 7.3}, {"high_ground_2.txt", 7.9}};
+            for (const auto& [file, spc] : pictures) {
+                if (current == file) {
+                    check("lapse 3-6 km AGL", a.lapse36, spc, 0.06);
+                }
+            }
         }
         // composites: SCP / STP follow SPC to a small absolute error (SHIP is known to differ, see the notice)
         check("eff SCP", a.supercell, after(text, "Effective-layer SCP"), 0.15);

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <set>
 #include "gfs/GfsChart.h"
 #include "gfs/GfsModels.h"
@@ -20,13 +21,15 @@ int main() {
         current = d.id;
         CHECK(!d.id.empty() && ids.insert(d.id).second);               // named, and named once
         CHECK(!d.label.empty());
-        {   // the words about a model are a Markdown page (help/models/<id>.md): with why it matters and where its data is read from. A model with no page yet is listed, not failed.
+        {   // the words about a model are a Markdown page (help/models/<id>.md): with why it matters (more than a few words) and where its data is read from. Every model has one.
             QFile page{QString::fromStdString(std::string{__FILE__}.substr(0, std::string{__FILE__}.rfind("tests/")) + "help/models/" + d.id + ".md")};
-            if (page.open(QIODevice::ReadOnly)) {
+            const bool there = page.open(QIODevice::ReadOnly);
+            CHECK(there);
+            if (there) {
                 const auto text = QString::fromUtf8(page.readAll());
                 CHECK(text.contains("## Why it matters") && text.contains("## Where the data is read from") && text.contains("](https://"));
-            } else {
-                std::printf("note: %s has no help page yet\n", d.id.c_str());
+                const auto why = text.section("## Why it matters", 1).section("\n## ", 0, 0).trimmed();
+                CHECK(why.size() > 80);
             }
         }
         CHECK(static_cast<bool>(d.source));
@@ -47,13 +50,14 @@ int main() {
         for (const auto& p : GfsChart::products()) {
             charts += p.source == d.id ? 1 : 0;
         }
-        if (d.id == "AROME-HD") {   // KNOWN GAP: surface fields with no PRMSL, so no GFS chart is cloned (the model is defined and draws nothing); see plan section 11's tests note
-            std::printf("note: AROME-HD has %d charts (the GFS charts need the sea level pressure it does not have)\n", charts);
-        } else {
-            CHECK(charts > 0);                                          // a model with no charts is not drawn
-        }
-        if (d.clone.enabled && d.id != "AROME-HD") {
-            CHECK(charts >= 1);                                         // a clone rule that matched nothing is a mistake in it (the surface-only regional models have 1 to 6)
+        CHECK(charts > 0);                                              // a model with no charts is not drawn
+        if (d.clone.enabled) {
+            // a clone rule that matched almost nothing is a mistake in it. The few models with a handful of fields are named, with the charts they have: AROME-HD has no sea level pressure, MRMS is
+            // the radar alone, the others have surface fields only
+            static const std::map<std::string, int> few{{"AROME-HD", 1}, {"MRMS", 1}, {"ARPEGE-EU", 4}, {"MSM", 4}, {"ARWEN", 4}, {"WOOF-NAM", 4}};
+            const auto small = few.find(d.id);
+            CHECK(charts >= (small != few.end() ? small->second : 10));
+            CHECK(small == few.end() || charts < 10);                   // (a model that has grown comes off the list)
         }
         CHECK(GfsModels::find(d.id) == &d);
         CHECK(GfsModels::draws(d.id));

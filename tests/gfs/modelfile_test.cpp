@@ -81,7 +81,7 @@ static std::string describe(const std::string& id) {
         }
     }
     const std::vector<GfsData::Run> runs{{"20261010", "00"}, {"20261011", "18"}};
-    const std::vector<int> hours{1, 120};
+    const std::vector<int> hours{1, 36, 120};
     const std::vector<GfsData::Want> wants{
         {"a", "HGT", "500 mb", "", "", ""}, {"a", "TMP", "2 m above ground", "", "", ""}, {"a", "UGRD", "10 m above ground", "", "", ""}, {"a", "PRMSL", "mean sea level", "", "", ""},
         {"a", "PWAT", "entire atmosphere (considered as a single layer)", "", "", ""}, {"a", "CAPE", "surface", "", "", ""}, {"a", "APCP", "surface", "0-6 hour acc fcst", "", ""},

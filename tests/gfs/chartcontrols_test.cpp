@@ -53,6 +53,15 @@ int main() {
                 std::printf("\n");
             }
             CHECK(f.ids.size() >= 2 && !f.dimensions.empty() && !f.title.empty());
+            {
+                std::set<std::string> names;
+                int choices = 0;   // the dropdowns with something to choose
+                for (const auto& d : f.dimensions) {
+                    CHECK(names.insert(d.name).second);   // no two dropdowns of one name
+                    choices += d.values.size() > 1 ? 1 : 0;
+                }
+                CHECK(f.ids.size() >= 3 || choices == 1);   // two charts are a fold only when one thing tells them apart
+            }
             for (const auto& d : f.dimensions) {
                 CHECK(!d.name.empty() && d.values.size() == d.raw.size() && !d.values.empty());
             }

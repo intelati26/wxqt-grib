@@ -41,8 +41,13 @@ int main(int argc, char ** argv) {
             std::set<std::string> values;
             for (size_t i = 0; i < k.charts.size(); i++) {
                 CHECK(seen.insert(k.charts[i].id).second);   // in one kind only
-                const auto * alias = ChartAlias::find(k.charts[i].id);
-                CHECK(k.charts[i].group == k.group || (alias != nullptr && *alias->product != '\0'));   // (a product's kind has the charts of all its categories)
+                {   // one category, or one product whatever its categories (WPC's amounts and its chances): never charts of two products from two categories
+                    const auto * alias = ChartAlias::find(k.charts[i].id);
+                    const auto * first = ChartAlias::find(k.charts.front().id);
+                    const bool sameProduct = alias != nullptr && first != nullptr && *alias->product != '\0' && std::string{alias->product} == first->product;
+                    CHECK(k.charts[i].group == k.group || sameProduct);
+                    CHECK(k.parts.empty() || sameProduct);
+                }
                 if (k.charts.size() > 1) {
                     const bool ok = !k.values[i].empty() && values.insert(k.values[i]).second;
                     if (!ok) {
