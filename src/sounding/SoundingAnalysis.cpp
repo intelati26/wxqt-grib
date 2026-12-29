@@ -40,8 +40,7 @@ SoundingAnalysis SoundingAnalysis::compute(const SoundingProfile& p) {
     a.meanMixingLow100 = meanMixingRatioMb(p, p.sfcPres(), p.sfcPres() - 100.0);
     a.meanMixing03 = meanMixingRatio(p, 0, 3000);
     a.lapse03 = lapseRateAgl(p, 0, 3000);
-    // SPC's printed 3-6 km lapse rate is between 3 and 6 km above sea level (its 0-3 km is above ground);
-    // follow SPC so the numbers agree, and label it MSL on screen
+    // above ground, as SPC's picture has it ("3-6km Agl Lapse Rate"); the "3-6 km" of its text product is above sea level
     a.lapse36 = lapseRateAgl(p, 3000.0, 6000.0);
     a.lapse700500 = lapseRateMb(p, 700, 500);
     a.lapse850500 = lapseRateMb(p, 850, 500);

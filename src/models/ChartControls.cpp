@@ -239,6 +239,7 @@ const std::vector<Recipe>& recipes() {
         {R"(^qpf_(\d+)h_acc_(?:overlap\d+h_)?prob_t>(\d+)$)", "spc_qpf_chance", {"Hours", "Amount"}},
         // SPC REFS: the statistics and chances by hours; the 1 / 4 hour ones and the 12 / 24 hour (overlapping) ones are written in two shapes of one family
         {R"(^qpf_(\d+)h_acc_(?:overlap\d+h_)?pmmean$)", "spc_qpf_pmmean", {"Hours"}},
+        {R"(^qpf_(\d+)h_acc_(?:overlap\d+h_)?mean$)", "spc_qpf_mean", {"Hours"}},
         {R"(^qpf_(\d+)h_acc_(?:overlap\d+h_)?max$)", "spc_qpf_max", {"Hours"}},
         {R"(^snow_(\d+)h_acc_(?:overlap\d+h_)?pmmean$)", "spc_snow_pmmean", {"Hours"}},
         {R"(^snow_(\d+)h_acc_(?:overlap\d+h_)?mean$)", "spc_snow_mean", {"Hours"}},

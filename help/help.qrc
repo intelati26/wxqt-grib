@@ -83,5 +83,22 @@
             <file>models/WPC-PPP.md</file>
             <file>models/ARWEN.md</file>
             <file>models/WOOF-NAM.md</file>
-    </qresource>
+        <file alias="models/GFS1.md">models/GFS1.md</file>
+    <file alias="models/GFS05.md">models/GFS05.md</file>
+    <file alias="models/IFS25.md">models/IFS25.md</file>
+    <file alias="models/AIFS-ENS.md">models/AIFS-ENS.md</file>
+    <file alias="models/MRMS.md">models/MRMS.md</file>
+    <file alias="models/WOOF-NAM-HOSTED.md">models/WOOF-NAM-HOSTED.md</file>
+    <file alias="models/RDPS.md">models/RDPS.md</file>
+    <file alias="models/AQM.md">models/AQM.md</file>
+    <file alias="models/RTMA-RU.md">models/RTMA-RU.md</file>
+    <file alias="models/RTMA-AK.md">models/RTMA-AK.md</file>
+    <file alias="models/URMA-AK.md">models/URMA-AK.md</file>
+    <file alias="models/RTMA-HI.md">models/RTMA-HI.md</file>
+    <file alias="models/URMA-HI.md">models/URMA-HI.md</file>
+    <file alias="models/RTMA-PR.md">models/RTMA-PR.md</file>
+    <file alias="models/URMA-PR.md">models/URMA-PR.md</file>
+    <file alias="models/RTMA-GU.md">models/RTMA-GU.md</file>
+    <file alias="models/RRFS-FIREWX.md">models/RRFS-FIREWX.md</file>
+</qresource>
 </RCC>
