@@ -1,4 +1,10 @@
 model,chart id,label,product,window,limit(s) read from the label,kind,fit
+AIFS-ENS,ens_prob_total_0.01in,Probability of total precipitation of 0.01 in or more (since the start of the run),Rain / total precipitation,since the start of the run,>= 0.01 in,ensemble,"fits (product, window, one limit, kind)"
+AIFS-ENS,ens_prob_total_0.1in,Probability of total precipitation of 0.10 in or more (since the start of the run),Rain / total precipitation,since the start of the run,>= 0.10 in,ensemble,"fits (product, window, one limit, kind)"
+AIFS-ENS,ens_prob_total_0.25in,Probability of total precipitation of 0.25 in or more (since the start of the run),Rain / total precipitation,since the start of the run,>= 0.25 in,ensemble,"fits (product, window, one limit, kind)"
+AIFS-ENS,ens_prob_total_0.5in,Probability of total precipitation of 0.50 in or more (since the start of the run),Rain / total precipitation,since the start of the run,>= 0.50 in,ensemble,"fits (product, window, one limit, kind)"
+AIFS-ENS,ens_prob_total_1in,Probability of total precipitation of 1.00 in or more (since the start of the run),Rain / total precipitation,since the start of the run,>= 1.00 in,ensemble,"fits (product, window, one limit, kind)"
+AIFS-ENS,ens_prob_total_2in,Probability of total precipitation of 2.00 in or more (since the start of the run),Rain / total precipitation,since the start of the run,>= 2.00 in,ensemble,"fits (product, window, one limit, kind)"
 ENS-ALL,all_prob_24h_0.01in,Probability of 0.01 in or more of precipitation in 24 hours: all ensembles,Rain / total precipitation,24 h,>= 0.01 in,ensemble,"fits (product, window, one limit, kind)"
 ENS-ALL,all_prob_24h_0.1in,Probability of 0.10 in or more of precipitation in 24 hours: all ensembles,Rain / total precipitation,24 h,>= 0.10 in,ensemble,"fits (product, window, one limit, kind)"
 ENS-ALL,all_prob_24h_0.25in,Probability of 0.25 in or more of precipitation in 24 hours: all ensembles,Rain / total precipitation,24 h,>= 0.25 in,ensemble,"fits (product, window, one limit, kind)"
@@ -120,8 +126,25 @@ REFS,prob_precip_1h_1in,Probability of 1 in or more of rain in an hour,Rain / to
 REFS,prob_precip_3h_0.5in,Probability of 0.5 in or more of rain in 3 hours,Rain / total precipitation,3 h,>= 0.5 in,ensemble,"fits (product, window, one limit, kind)"
 REFS,prob_precip_3h_1in,Probability of 1 in or more of rain in 3 hours,Rain / total precipitation,3 h,>= 1 in,ensemble,"fits (product, window, one limit, kind)"
 REFS,prob_precip_3h_2in,Probability of 2 in or more of rain in 3 hours,Rain / total precipitation,3 h,>= 2 in,ensemble,"fits (product, window, one limit, kind)"
-REFS,prob_snow_3h_1in,Probability of 1 in or more of snow in 3 hours,Snow,3 h,>= 1 in,ensemble,"fits (product, window, one limit, kind)"
-REFS,prob_snow_3h_3in,Probability of 3 in or more of snow in 3 hours,Snow,3 h,>= 3 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_12h_12in,Chance of 12 in or more of Snow in 12 hours,Snow,12 h,>= 12 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_12h_18in,Chance of 18 in or more of Snow in 12 hours,Snow,12 h,>= 18 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_12h_1in,Chance of 1 in or more of Snow in 12 hours,Snow,12 h,>= 1 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_12h_3in,Chance of 3 in or more of Snow in 12 hours,Snow,12 h,>= 3 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_12h_6in,Chance of 6 in or more of Snow in 12 hours,Snow,12 h,>= 6 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_1h_1in,Chance of 1 in or more of Snow in 1 hour,Snow,1 h,>= 1 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_1h_3in,Chance of 3 in or more of Snow in 1 hour,Snow,1 h,>= 3 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_24h_12in,Chance of 12 in or more of Snow in 24 hours,Snow,24 h,>= 12 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_24h_18in,Chance of 18 in or more of Snow in 24 hours,Snow,24 h,>= 18 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_24h_1in,Chance of 1 in or more of Snow in 24 hours,Snow,24 h,>= 1 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_24h_3in,Chance of 3 in or more of Snow in 24 hours,Snow,24 h,>= 3 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_24h_6in,Chance of 6 in or more of Snow in 24 hours,Snow,24 h,>= 6 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_3h_1in,Chance of 1 in or more of Snow in 3 hours,Snow,3 h,>= 1 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_3h_3in,Chance of 3 in or more of Snow in 3 hours,Snow,3 h,>= 3 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_3h_6in,Chance of 6 in or more of Snow in 3 hours,Snow,3 h,>= 6 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_6h_12in,Chance of 12 in or more of Snow in 6 hours,Snow,6 h,>= 12 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_6h_1in,Chance of 1 in or more of Snow in 6 hours,Snow,6 h,>= 1 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_6h_3in,Chance of 3 in or more of Snow in 6 hours,Snow,6 h,>= 3 in,ensemble,"fits (product, window, one limit, kind)"
+REFS,prob_snow_6h_6in,Chance of 6 in or more of Snow in 6 hours,Snow,6 h,>= 6 in,ensemble,"fits (product, window, one limit, kind)"
 REFS,ens_prob_cape_1000,Probability of CAPE over 1000,CAPE,,over 1000,ensemble,"fits (product, window, one limit, kind)"
 REFS,ens_prob_cape_2000,Probability of CAPE over 2000,CAPE,,over 2000,ensemble,"fits (product, window, one limit, kind)"
 REFS,ens_prob_cape_500,Probability of CAPE over 500,CAPE,,over 500,ensemble,"fits (product, window, one limit, kind)"
@@ -131,22 +154,36 @@ REFS,prob_uphl_75,Probability of 2-5 km Updraft Helicity of 75 or more (last hou
 REFS,ens_prob_10m_wind_25kt,Probability of 10m Wind Speeds over 25 kt,10 m wind speed,,over 25 kt,ensemble,"fits (product, window, one limit, kind)"
 REFS,ens_prob_2m_temp_0C,Probability of 2m Temperature under 0 C,2 m temperature,,under 0 c,ensemble,"fits (product, window, one limit, kind)"
 REFS,combo_uphl_chance,RRFS Updraft Helicity with the Members' Chance of 75 or more,Updraft helicity,,>= 75,members' chance,not a chance family (chance contour over a base chart)
+REFS,pmm_uphl,Probability-Matched Mean 2-5 km Updraft Helicity (last hour),Reflectivity,,,,not a chance (a probability-matched mean amount)
 REFS,combo_refc_chance,RRFS Radar with the Members' Chance of 40 dBZ or more,Reflectivity,,>= 40 dbz,members' chance,not a chance family (chance contour over a base chart)
+REFS,pmm_echo_top,Probability-Matched Mean Echo Top,Reflectivity,,,,not a chance (a probability-matched mean amount)
+REFS,pmm_refc,Probability-Matched Mean Composite Reflectivity,Reflectivity,,,,not a chance (a probability-matched mean amount)
 REFS,pool_refc_40_lag2,"Pooled REFS + MPAS: chance of 40 dBZ or more, last 2 runs of each",Reflectivity,,>= 40 dbz,pooled,"fits (product, window, one limit, kind)"
 REFS,pool_refc_40_lag3,"Pooled REFS + MPAS: chance of 40 dBZ or more, last 3 runs of each",Reflectivity,,>= 40 dbz,pooled,"fits (product, window, one limit, kind)"
 REFS,pool_refc_40,"Pooled REFS + MPAS: chance of 40 dBZ or more, most recent runs",Reflectivity,,>= 40 dbz,pooled,"fits (product, window, one limit, kind)"
 REFS,pool_refc_50_lag2,"Pooled REFS + MPAS: chance of 50 dBZ or more, last 2 runs of each",Reflectivity,,>= 50 dbz,pooled,"fits (product, window, one limit, kind)"
 REFS,pool_refc_50_lag3,"Pooled REFS + MPAS: chance of 50 dBZ or more, last 3 runs of each",Reflectivity,,>= 50 dbz,pooled,"fits (product, window, one limit, kind)"
 REFS,pool_refc_50,"Pooled REFS + MPAS: chance of 50 dBZ or more, most recent runs",Reflectivity,,>= 50 dbz,pooled,"fits (product, window, one limit, kind)"
-SPCGEFS,gefsmlp_hail_sig,GEFS-MLP Hail Probability (Significant),Severe: hail,,,calibrated,no limit (fixed definition)
-SPCGEFS,gefsmlp_hail_std,GEFS-MLP Hail Probability (Any Severe),Severe: hail,,,calibrated,no limit (fixed definition)
-SPCGEFS,gefsmlp_severe_sig,GEFS-MLP Any Severe Probability (Significant),Severe: any,,,calibrated,no limit (fixed definition)
-SPCGEFS,gefsmlp_severe_std,GEFS-MLP Any Severe Probability (Any Severe),Severe: any,,,calibrated,no limit (fixed definition)
-SPCGEFS,gefsmlp_tor_sig,GEFS-MLP Tornado Probability (Significant),Severe: tornado,,,calibrated,no limit (fixed definition)
-SPCGEFS,gefsmlp_tor_std,GEFS-MLP Tornado Probability (Any Severe),Severe: tornado,,,calibrated,no limit (fixed definition)
-SPCGEFS,gefsmlp_wind_sig,GEFS-MLP Wind Probability (Significant),Severe: wind,,,calibrated,no limit (fixed definition)
-SPCGEFS,gefsmlp_wind_std,GEFS-MLP Wind Probability (Any Severe),Severe: any,,,calibrated,no limit (fixed definition)
-SPCGEFS,thunder_24hr,"GEFSCT Thunderstorm Probability (24-hour, 12Z to 12Z)",Thunderstorm,24 h,,calibrated,no limit (fixed definition)
+REFS,ffg_chance_p01,Chance of Rain over the 1-hour Flash Flood Guidance,Rain / total precipitation,1 h,,ensemble,no limit (fixed definition)
+REFS,ffg_chance_p03,Chance of Rain over the 3-hour Flash Flood Guidance,Rain / total precipitation,3 h,,ensemble,no limit (fixed definition)
+REFS,ffg_chance_p06,Chance of Rain over the 6-hour Flash Flood Guidance,Rain / total precipitation,6 h,,ensemble,no limit (fixed definition)
+REFS,ffri_6h_100yr,Chance of 6-hour Rain over the 100-year Recurrence Amount,Rain / total precipitation,6 h,,ensemble,no limit (fixed definition)
+REFS,ffri_6h_10yr,Chance of 6-hour Rain over the 10-year Recurrence Amount,Rain / total precipitation,6 h,,ensemble,no limit (fixed definition)
+REFS,ffri_6h_1yr,Chance of 6-hour Rain over the 1-year Recurrence Amount,Rain / total precipitation,6 h,,ensemble,no limit (fixed definition)
+REFS,ffri_6h_25yr,Chance of 6-hour Rain over the 25-year Recurrence Amount,Rain / total precipitation,6 h,,ensemble,no limit (fixed definition)
+REFS,ffri_6h_2yr,Chance of 6-hour Rain over the 2-year Recurrence Amount,Rain / total precipitation,6 h,,ensemble,no limit (fixed definition)
+REFS,ffri_6h_50yr,Chance of 6-hour Rain over the 50-year Recurrence Amount,Rain / total precipitation,6 h,,ensemble,no limit (fixed definition)
+REFS,ffri_6h_5yr,Chance of 6-hour Rain over the 5-year Recurrence Amount,Rain / total precipitation,6 h,,ensemble,no limit (fixed definition)
+REFS,pmm_maxref,Probability-Matched Mean Hourly Maximum Reflectivity (1 km),Reflectivity,,,,not a chance (a probability-matched mean amount)
+SPCGEFS,gefsmlp_hail_sig,GEFS-MLP Hail Probability (Significant) (North America only),Severe: hail,,,calibrated,no limit (fixed definition)
+SPCGEFS,gefsmlp_hail_std,GEFS-MLP Hail Probability (Any Severe) (North America only),Severe: hail,,,calibrated,no limit (fixed definition)
+SPCGEFS,gefsmlp_severe_sig,GEFS-MLP Any Severe Probability (Significant) (North America only),Severe: any,,,calibrated,no limit (fixed definition)
+SPCGEFS,gefsmlp_severe_std,GEFS-MLP Any Severe Probability (Any Severe) (North America only),Severe: any,,,calibrated,no limit (fixed definition)
+SPCGEFS,gefsmlp_tor_sig,GEFS-MLP Tornado Probability (Significant) (North America only),Severe: tornado,,,calibrated,no limit (fixed definition)
+SPCGEFS,gefsmlp_tor_std,GEFS-MLP Tornado Probability (Any Severe) (North America only),Severe: tornado,,,calibrated,no limit (fixed definition)
+SPCGEFS,gefsmlp_wind_sig,GEFS-MLP Wind Probability (Significant) (North America only),Severe: wind,,,calibrated,no limit (fixed definition)
+SPCGEFS,gefsmlp_wind_std,GEFS-MLP Wind Probability (Any Severe) (North America only),Severe: any,,,calibrated,no limit (fixed definition)
+SPCGEFS,thunder_24hr,"GEFSCT Thunderstorm Probability (24-hour, 12Z to 12Z; North America only)",Thunderstorm,24 h,,calibrated,no limit (fixed definition)
 SPCPOST,severe_hail_4hr,GREFS Calibrated Hail Probability (4-hour),Severe: hail,4 h,,calibrated,no limit (fixed definition)
 SPCPOST,severe_hail_full,GREFS Calibrated Hail Probability (rest of the convective day),Severe: hail,rest of the convective day,,calibrated,no limit (fixed definition)
 SPCPOST,severe_tor_4hr,GREFS Calibrated Tornado Probability (4-hour),Severe: tornado,4 h,,calibrated,no limit (fixed definition)

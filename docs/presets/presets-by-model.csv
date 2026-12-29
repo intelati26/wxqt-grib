@@ -1,10 +1,10 @@
 model,preset,category,mode,fill_field,line_families,barbs,streamlines,bands,dropdown_values,charts_covered,ids
+AIFS,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/700/850/925/1000,7,1000_wnd_ht 100_wnd_ht 500_wnd_ht 50_wnd_ht 700_wnd_ht ...
 AIFS,Total Precipitation every # hours,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,06/12/24/36/48/60,6,precip_p06 precip_p12 precip_p24 precip_p36 precip_p48 ...
-AIFS,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925,4,100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
-AIFS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/850,4,100_wnd_ht 500_wnd_ht 50_wnd_ht 850_wnd_ht
+AIFS,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925/1000,5,1000_temp_ht 100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
 AIFS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+AIFS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 AIFS,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-AIFS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 AIFS,"2m Temperature Anomaly, MSLP and 10m Wind",Anomalies,Anomaly,# m temperature against the # daily mean near the surface,Pressure,yes,,,,1,2m_temp_anom
 AIFS,500mb Height and Anomaly,Anomalies,Anomaly,Height anomaly from the # mean,Heights,yes,,,,1,500_hgt_anom
 AIFS,MSLP and Anomaly,Anomalies,Anomaly,Pressure anomaly from the # mean,Pressure,yes,,,,1,mslp_anom
@@ -30,13 +30,28 @@ AIFS,"700mb Relative Humidity, Height and Omega",Upper air,Value,Relative humidi
 AIFS,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
 AIFS,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 AIFS,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
+AIFS-ENS,Probability of total precipitation of # in or more (since the start of the run),Probability: precipitation,Chance of a limit,Chance of # in or more of precipitation in total since the start of the run,,,,,0.01/0.1/0.25/0.5/1/2,6,ens_prob_total_0.01in ens_prob_total_0.1in ens_prob_total_0.25in ens_prob_total_0.5in ens_prob_total_1in ...
+AIFS-ENS,#mb #/# Height Contours (spaghetti),"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,(lines only),Members,,,,522/528/534/540 | 564/570/576/582,4,spag_500_522_564 spag_500_528_570 spag_500_534_576 spag_500_540_582
+AIFS-ENS,MSLP #/# Isobar Contours (spaghetti),"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,(lines only),Members,,,,996/1000/1004/1008 | 1036/1040/1044/1048,4,spag_mslp_1000_1040 spag_mslp_1004_1044 spag_mslp_1008_1048 spag_mslp_996_1036
+AIFS-ENS,"Precipitation range (median, #th / #th percentile): # hours",Surface,Amount: expected / percentile,"Median of the # members: precipitation in the # hours ending at hour #. Numbers: #th percentile (blue), #th percentile",,,,,6/24,2,ens_range_p24 ens_range_p6
+AIFS-ENS,Median 2m Temperature with 10th / 90th percentiles,Ensemble: percentiles and extremes,Amount: expected / percentile,"Median of the # AIFS members: # m temperature. Numbers: #th percentile (blue), #th percentile",,,,,,1,pct50_2m_temp_range
+AIFS-ENS,Member: 2 m Temperature and MSLP,Ensemble: single members,Ensemble: members / spread,# m temperature,Pressure,,,,,1,member_2m_temp_mslp
+AIFS-ENS,Member: 500mb Height,Ensemble: single members,Ensemble: members / spread,# mb height,Heights,,,,,1,member_500_ht
+AIFS-ENS,Member: 850mb Temperature and MSLP,Ensemble: single members,Ensemble: members / spread,# mb temperature,Pressure,,,,,1,member_850_temp_mslp
+AIFS-ENS,2 m Temperature: ensemble mean and spread,"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,Spread of the # m temperature among the # members,Temperature,,,,,1,spread_2m_temp
+AIFS-ENS,500mb Height: ensemble mean and spread,"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,Spread (standard deviation) of the # mb height among the # members,Heights,,,,,1,spread_500_ht
+AIFS-ENS,850mb Temperature: ensemble mean and spread,"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,Spread of the # mb temperature among the # members,Temperature,,,,,1,spread_850_temp
+AIFS-ENS,MSLP: ensemble mean and spread,"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,Spread of the sea level pressure among the # members,Ensemble mean / spread,,,,,1,spread_mslp
+AIFS-ENS,"Snowfall range at 10:1 (median, 10th / 90th percentile): 24 hours",Precipitation and moisture,Amount: expected / percentile,"Median of the # members: new snow at #:# in the # hours ending at hour #. Numbers: #th percentile (blue), #th percentile",,,,,,1,ens_range_snow_p24
+AIFS-ENS,"Snowfall range at 10:1 (median, 10th / 90th percentile): total",Precipitation and moisture,Amount: expected / percentile,"Median of the # members: new snow at #:# since the start of the run. Numbers: #th percentile (blue), #th percentile",,,,,,1,ens_range_snow_total
+AIFS-ENS,"Precipitation range (median, 10th / 90th percentile): total",Surface,Amount: expected / percentile,"Median of the # members: precipitation since the start of the run. Numbers: #th percentile (blue), #th percentile",,,,,,1,ens_range_total
+AIGFS,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/700/850/925/1000,7,1000_wnd_ht 100_wnd_ht 500_wnd_ht 50_wnd_ht 700_wnd_ht ...
 AIGFS,Total Precipitation every # hours,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,06/12/24/36/48/60,6,precip_p06 precip_p12 precip_p24 precip_p36 precip_p48 ...
-AIGFS,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925,4,100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
-AIGFS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/850,4,100_wnd_ht 500_wnd_ht 50_wnd_ht 850_wnd_ht
+AIGFS,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925/1000,5,1000_temp_ht 100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
 AIGFS,"MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
 AIGFS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+AIGFS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 AIGFS,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-AIGFS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 AIGFS,"2m Temperature Anomaly, MSLP and 10m Wind",Anomalies,Anomaly,# m temperature against the # daily mean near the surface,Pressure,yes,,,,1,2m_temp_anom
 AIGFS,500mb Height and Anomaly,Anomalies,Anomaly,Height anomaly from the # mean,Heights,yes,,,,1,500_hgt_anom
 AIGFS,MSLP and Anomaly,Anomalies,Anomaly,Pressure anomaly from the # mean,Pressure,yes,,,,1,mslp_anom
@@ -63,11 +78,15 @@ AIGFS,"700mb Relative Humidity, Height and Omega",Upper air,Value,Relative humid
 AIGFS,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
 AIGFS,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 AIGFS,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
-AROME,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,100/850/925,3,100_temp_ht 850_temp_ht 925_temp_ht
-AROME,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,100/500/850,3,100_wnd_ht 500_wnd_ht 850_wnd_ht
+AQM,"Ozone, hourly mean, bias-corrected with AirNow",Air quality and smoke,Value,"Ozone, hourly mean, bias-corrected with AirNow",,,,,,1,ozone_aqm_bc
+AQM,"Ozone, hourly mean",Air quality and smoke,Value,"Ozone, hourly mean",,,,,,1,ozone_aqm
+AQM,"PM2.5 fine particles, hourly mean, bias-corrected with AirNow",Air quality and smoke,Value,"PM# fine particles, hourly mean, bias-corrected with AirNow",,,,,,1,pm25_aqm_bc
+AQM,"PM2.5 fine particles, hourly mean",Air quality and smoke,Value,"PM# fine particles, hourly mean",,,,,,1,pm25_aqm
+AROME,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,100/500/700/850/925/1000,6,1000_wnd_ht 100_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht ...
+AROME,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,100/850/925/1000,4,1000_temp_ht 100_temp_ht 850_temp_ht 925_temp_ht
 AROME,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+AROME,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 AROME,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-AROME,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 AROME,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
 AROME,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
 AROME,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
@@ -88,11 +107,11 @@ AROME,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressur
 AROME,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 AROME,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
 AROME-HD,"Cloud Cover by Height (low, middle, high)",Surface,Value,Low cloud (%): each place in the color of its layer with the most cover,,,,yes,,1,cloud_layers
-ARPEGE,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925,4,100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
-ARPEGE,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/850,4,100_wnd_ht 500_wnd_ht 50_wnd_ht 850_wnd_ht
+ARPEGE,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/700/850/925/1000,7,1000_wnd_ht 100_wnd_ht 500_wnd_ht 50_wnd_ht 700_wnd_ht ...
+ARPEGE,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925/1000,5,1000_temp_ht 100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
 ARPEGE,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+ARPEGE,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 ARPEGE,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-ARPEGE,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 ARPEGE,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
 ARPEGE,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
 ARPEGE,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
@@ -120,8 +139,8 @@ ARWEN,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure chang
 ARWEN,Simulated Composite Radar Reflectivity,Severe: storm structure,Value,Composite reflectivity,,,,,,1,sim_radar_comp
 ARWEN,"MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
 ARWEN,MSLP and 10m Wind,Surface,Value,# m wind speed,Pressure,yes,,,,1,mslp_10m_wind
+CFS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/700/850,3,500_wnd_ht 700_wnd_ht 850_wnd_ht
 CFS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-CFS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
 CFS,"2m Temperature Anomaly, MSLP and 10m Wind",Anomalies,Anomaly,# m temperature against the # daily mean near the surface,Pressure,yes,,,,1,2m_temp_anom
 CFS,500mb Height and Anomaly,Anomalies,Anomaly,Height anomaly from the CFS normal (#),Heights,yes,,,,1,500_hgt_anom
 CFS,MSLP and Anomaly,Anomalies,Anomaly,Pressure anomaly from the CFS normal (#),Pressure,yes,,,,1,mslp_anom
@@ -137,8 +156,9 @@ CFS,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,
 CFS,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 CFS,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
 CFS,"850mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,,1,850_temp_ht
+CFS-ANL,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,10/30/50/100/500/700/850,7,100_wnd_ht 10_wnd_ht 30_wnd_ht 500_wnd_ht 50_wnd_ht ...
+CFS-ANL,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,10/30/50/100/850,5,100_temp_ht 10_temp_ht 30_temp_ht 50_temp_ht 850_temp_ht
 CFS-ANL,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-CFS-ANL,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
 CFS-ANL,"2m Temperature Anomaly, MSLP and 10m Wind",Anomalies,Anomaly,# m temperature against the # daily mean near the surface,Pressure,yes,,,,1,2m_temp_anom
 CFS-ANL,500mb Height and Anomaly,Anomalies,Anomaly,Height anomaly from the CFS normal (#),Heights,yes,,,,1,500_hgt_anom
 CFS-ANL,MSLP and Anomaly,Anomalies,Anomaly,Pressure anomaly from the CFS normal (#),Pressure,yes,,,,1,mslp_anom
@@ -153,7 +173,6 @@ CFS-ANL,"850mb Equivalent Potential Temperature, Wind and Height",Tropical and d
 CFS-ANL,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
 CFS-ANL,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 CFS-ANL,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
-CFS-ANL,"850mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,,1,850_temp_ht
 CFS30,Next days: precipitation against the normal,Precipitation and moisture,Value,"CFSv#, next # days vs its normal: precipitation a day",,,,,,1,cfs30_precip
 CFS30,Next days: total precipitation,Precipitation and moisture,Value,"CFSv#, the total of the next # days: precipitation",,,,,,1,cfs30_precip_value
 CFS30,Next days: temperature and precipitation against the normal,Precipitation and moisture,Value,"CFSv#, next # days vs its normal: temperature",Other lines,,,,,1,cfs30_t2m_precip
@@ -189,11 +208,11 @@ ENS-ALL,"2 m Temperature: all ensembles, mean and spread","Ensemble: spread, spa
 ENS-ALL,"500mb Height: all ensembles, mean and spread","Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,"Spread (standard deviation) of the # mb height among the ECMWF, GEFS and GEPS members together",Heights,,,,,1,all_spread_500_ht
 ENS-ALL,"850mb Temperature: all ensembles, mean and spread","Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,Spread of the # mb temperature among all the members,Temperature,,,,,1,all_spread_850_temp
 ENS-ALL,"MSLP: all ensembles, mean and spread","Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,Spread of the sea level pressure among all the members,Ensemble mean / spread,,,,,1,all_spread_mslp
-ERA5,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,10/30/50/100/850/925,6,100_temp_ht 10_temp_ht 30_temp_ht 50_temp_ht 850_temp_ht ...
-ERA5,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,10/30/50/100/500/850,6,100_wnd_ht 10_wnd_ht 30_wnd_ht 500_wnd_ht 50_wnd_ht ...
+ERA5,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,10/30/50/100/500/700/850/925/1000,9,1000_wnd_ht 100_wnd_ht 10_wnd_ht 30_wnd_ht 500_wnd_ht ...
+ERA5,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,10/30/50/100/850/925/1000,7,1000_temp_ht 100_temp_ht 10_temp_ht 30_temp_ht 50_temp_ht ...
 ERA5,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+ERA5,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 ERA5,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-ERA5,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 ERA5,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
 ERA5,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
 ERA5,MSLP and Precipitable Water,Precipitation and moisture,Value,Precipitable water,Pressure,,,,,1,mslp_pwat
@@ -218,16 +237,32 @@ ERA5,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure
 ERA5,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 ERA5,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
 ERA5,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
-GDPS,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925,4,100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
-GDPS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/850,4,100_wnd_ht 500_wnd_ht 50_wnd_ht 850_wnd_ht
+GDPS,Total Precipitation every # hours,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,03/06/12/24/36/48/60,7,precip_p03 precip_p06 precip_p12 precip_p24 precip_p36 ...
+GDPS,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/700/850/925/1000,7,1000_wnd_ht 100_wnd_ht 500_wnd_ht 50_wnd_ht 700_wnd_ht ...
+GDPS,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925/1000,5,1000_temp_ht 100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
+GDPS,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
+GDPS,"Snowfall at #:#, every # Hours",Precipitation and moisture,Value,"Snowfall at #:# (the model's snow water), hours #",,,,,06/12/24,3,snow_water_p06 snow_water_p12 snow_water_p24
+GDPS,"Freezing Rain, every # Hours",Surface,Value,"Freezing rain (water), hours #",,,,,06/12/24,3,frzr_p06 frzr_p12 frzr_p24
+GDPS,"Ice Pellets, every # Hours",Surface,Value,"Ice pellets (water), hours #",,,,,06/12/24,3,pellets_p06 pellets_p12 pellets_p24
 GDPS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+GDPS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 GDPS,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-GDPS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 GDPS,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
+GDPS,Snow Depth Change from F00,Changes and trends,Change,Snow depth change,,,,,,1,snodpth_chng
 GDPS,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
+GDPS,Total Accumulated Precipitation of Period,Precipitation and moisture,Value,"Precipitation, hours #",Pressure,,,,,1,precip_ptot
+GDPS,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+GDPS,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
+GDPS,"Snowfall at 10:1, Total since the Start",Precipitation and moisture,Value,"Snowfall at #:# (the model's snow water), hours #",,,,,,1,snow_water_ptot
+GDPS,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
+GDPS,"Surface-Based CAPE, MSLP and 10m Wind",Severe: instability,Value,Surface-based CAPE,Pressure,yes,,,,1,sbcape_wind
 GDPS,"MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
+GDPS,"MSLP, 10m wind, 2m dewpoint",Surface,Value,# m dewpoint,Pressure,yes,,,,1,2m_dewpoint
+GDPS,"2 m Relative Humidity (from temperature and dewpoint), MSLP and 10m Wind",Surface,Value,# m relative humidity,Pressure,yes,,,,1,2m_rh_10m_wnd_derived
 GDPS,"330 K Isentropic Potential Vorticity, Wind and Pressure",Surface,Value,Potential vorticity on the surface,Pressure,yes,,,,1,330K_pv
+GDPS,"Freezing Rain, Total since the Start",Surface,Value,"Freezing rain (water), hours #",,,,,,1,frzr_ptot
 GDPS,MSLP and 10m Wind,Surface,Value,# m wind speed,Pressure,yes,,,,1,mslp_10m_wind
+GDPS,"Ice Pellets, Total since the Start",Surface,Value,"Ice pellets (water), hours #",,,,,,1,pellets_ptot
 GDPS,"200mb Divergence, Wind and Height",Tropical and dynamics,Value,Divergence,Heights,yes,,,,1,200_div_wnd
 GDPS,200mb Divergence and Streamlines,Tropical and dynamics,Value,Divergence,,,yes,,,1,200_stream_div
 GDPS,300mb Q-Vector Divergence (QG forcing for vertical motion) and Height,Tropical and dynamics,Value,-# div Q,Heights,,,,,1,300_qvector_div
@@ -240,15 +275,16 @@ GDPS,200mb Velocity Potential and Irrotational Wind,Upper air,Value,Velocity pot
 GDPS,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
 GDPS,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 GDPS,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
+GEFS,Mean #mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,10/50/100/500/700/850/925/1000,8,1000_wnd_ht 100_wnd_ht 10_wnd_ht 500_wnd_ht 50_wnd_ht ...
 GEFS,#mb # Height Contours,"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,(lines only),Members,,,,1176/1188/1200/1212/1224/1230,6,200_1176_ht 200_1188_ht 200_1200_ht 200_1212_ht 200_1224_ht ...
 GEFS,#mb #/# Height Contours,"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,(lines only),Members,,,,510/516/522/528/534/540 | 552/558/564/570/576/582,6,500_510_552_ht 500_516_558_ht 500_522_564_ht 500_528_570_ht 500_534_576_ht ...
 GEFS,MSLP #/# Isobar Contours,"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,(lines only),Members,,,,984/996/1000/1004/1008/1012 | 1024/1036/1040/1044/1048/1052,6,mslp_1000_1040_iso mslp_1004_1044_iso mslp_1008_1048_iso mslp_1012_1052_iso mslp_984_1024_iso ...
 GEFS,Mean Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #",,,,,01/03/12/36/48/60,6,precip_p01 precip_p03 precip_p12 precip_p36 precip_p48 ...
-GEFS,"Mean #mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,10/50/100/850/925,5,100_temp_ht 10_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
-GEFS,Mean #mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,10/50/100/500/850,5,100_wnd_ht 10_wnd_ht 500_wnd_ht 50_wnd_ht 850_wnd_ht
+GEFS,"Mean #mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,10/50/100/850/925/1000,6,1000_temp_ht 100_temp_ht 10_temp_ht 50_temp_ht 850_temp_ht ...
 GEFS,Mean #mb Winds and Spread,Upper air,Value,Spread of the # mb wind speed,,yes,,,250/500/700/850/925,5,250_wnd 500_wnd 700_wnd 850_wnd 925_wnd
 GEFS,#mb Height Spread and Mean Height,"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,Spread of the # mb height,Heights,,,,250/500/700/850,4,spread_250_ht spread_500_ht spread_700_ht spread_850_ht
 GEFS,"#mb Wind Spread, Mean Wind and Height","Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,Spread of the # mb wind,Heights,yes,,,250/500/700/850,4,spread_250_wnd spread_500_wnd spread_700_wnd spread_850_wnd
+GEFS,"Mean Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #, hours #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
 GEFS,Probability of CAPE over #,Probability: severe and storms,Chance of a limit,Chance of surface-based CAPE over # J/kg,,,,,250/500/2000/4000,4,prob_cape_2000 prob_cape_250 prob_cape_4000 prob_cape_500
 GEFS,Mean #mb Temperature and Spread,Upper air,Value,Spread of the # mb temperature,Temperature,,,,250/500/700/850,4,250_temp 500_temp 700_temp 850_temp
 GEFS,#th percentile #m Winds,Ensemble: percentiles and extremes,Amount: expected / percentile,#th percentile of the # members: # m wind speed,,,,,10/50/90,3,pct10_10m_wnd pct50_10m_wnd pct90_10m_wnd
@@ -258,9 +294,9 @@ GEFS,"Mean MSLP, #-#mb thickness and precipitation",Precipitation and moisture,V
 GEFS,Probability of #-hour Precipitation over # in,Probability: precipitation,Chance of a limit,Chance of more than # in of precipitation in # hours,,,,,0.25/0.5/1,3,prob_precip_0.25in prob_precip_0.5in prob_precip_1in
 GEFS,"Mean #mb Height, Vorticity and Spread",Tropical and dynamics,Value,Spread of the # mb height,"Ensemble mean / spread,Heights",,,,500/700/850,3,500_vort_ht 700_vort_ht 850_vort_ht
 GEFS,Mean #mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+GEFS,Mean #mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 GEFS,"Mean MSLP, #-#mb thickness and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,850/1000 | 700/850,2,1000_850_thick_type 850_700_thick_type
 GEFS,Mean #-hour Precipitation and Spread,Precipitation and moisture,Value,"Mean precipitation, # hours",Ensemble mean / spread,,,,06/24,2,precip_p06 precip_p24
-GEFS,Mean #mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 GEFS,"Mean 2m Temperature Anomaly, MSLP and 10m Wind",Anomalies,Anomaly,# m temperature against the # daily mean near the surface,Pressure,yes,,,,1,2m_temp_anom
 GEFS,Mean 500mb Height and Anomaly,Anomalies,Anomaly,Height anomaly from the # mean,Heights,yes,,,,1,500_hgt_anom
 GEFS,Mean MSLP and Anomaly,Anomalies,Anomaly,Pressure anomaly from the # mean,Pressure,yes,,,,1,mslp_anom
@@ -287,6 +323,8 @@ GEFS,Dominant Precipitation Type,Precipitation and moisture,Value,"Dominant prec
 GEFS,Mean MSLP and Precipitable Water,Precipitation and moisture,Value,Precipitable water,Pressure,,,,,1,mslp_pwat
 GEFS,Mean Total Accumulated Precipitation of Period,Precipitation and moisture,Value,"Precipitation, hours #",,,,,,1,precip_ptot
 GEFS,Mean MSLP and Precipitation (Rain / Snow / Mixed),Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,,1,precip_type
+GEFS,Mean Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
+GEFS,"Mean Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
 GEFS,Probability of Ice Pellets over 0.25 in,Probability: precipitation,Chance of a limit,Chance of # in or more of precipitation falling as ice pellets in # hours,,,,,,1,prob_ice_0.25in
 GEFS,Mean CAPE and Spread,Severe: instability,Value,Mean CAPE,Ensemble mean / spread,,,,,1,cape
 GEFS,Mean Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
@@ -323,8 +361,8 @@ GEFS-WAVE,Tertiary Swell Direction and Period (sec),Ocean and waves,Value,Tertia
 GEFS-WAVE,Tertiary Swell Wave Height and Wind,Ocean and waves,Value,Tertiary Swell height,,yes,,,,1,swell3_wv_ht
 GEFS-WAVE,Wind Sea Direction and Period (sec),Ocean and waves,Value,Wind Sea period (s); lines: direction the waves travel,,,yes,,,1,wsea_dir_per
 GEFS-WAVE,Wind Sea Wave Height and Wind,Ocean and waves,Value,Wind Sea height,,yes,,,,1,wsea_wv_ht
+GEOS-FP,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,1/2/5/10/20/30/50/70/100/500/700/850/925,13,100_wnd_ht 10_wnd_ht 1_wnd_ht 20_wnd_ht 2_wnd_ht ...
 GEOS-FP,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,1/2/5/10/20/30/50/70/100/850/925,11,100_temp_ht 10_temp_ht 1_temp_ht 20_temp_ht 2_temp_ht ...
-GEOS-FP,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,1/2/5/10/20/30/50/70/100/500/850,11,100_wnd_ht 10_wnd_ht 1_wnd_ht 20_wnd_ht 2_wnd_ht ...
 GEOS-FP,"#mb Potential Vorticity (its own), Wind and Height",Upper air,Value,Potential vorticity,Heights,yes,,,10/20/30/50/70/100,6,100_pv_ht 10_pv_ht 20_pv_ht 30_pv_ht 50_pv_ht ...
 GEOS-FP,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
 GEOS-FP,"#mb Frontogenesis, Height and Wind",Surface,Value,Frontogenesis,Heights,yes,,,700/850,2,850_frontogenesis 700_frontogenesis
@@ -357,29 +395,35 @@ GEOS-FP,850-200mb Mean Wind (Steering Flow),Tropical and dynamics,Value,Mean win
 GEOS-FP,200mb Velocity Potential and Irrotational Wind,Upper air,Value,Velocity potential (#^# m^#/s: green the divergent outflow over rising air); barbs: the irrotational wind,,yes,,,,1,200_velocity_potential
 GEOS-FP,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
 GEOS-FP,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
+GEPS,Mean #mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,10/50/100/500/700/850/925/1000,8,1000_wnd_ht 100_wnd_ht 10_wnd_ht 500_wnd_ht 50_wnd_ht ...
 GEPS,Mean Total Precipitation every # hours,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,03/06/12/24/36/48/60,7,precip_p03 precip_p06 precip_p12 precip_p24 precip_p36 ...
 GEPS,Probability of total precipitation of # in or more (since the start of the run),Probability: precipitation,Chance of a limit,Chance of # in or more of precipitation in total since the start of the run,,,,,0.01/0.1/0.25/0.5/1/2,6,prob_total_0.01in prob_total_0.1in prob_total_0.25in prob_total_0.5in prob_total_1in ...
-GEPS,"Mean #mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,10/50/100/850/925,5,100_temp_ht 10_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
-GEPS,Mean #mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,10/50/100/500/850,5,100_wnd_ht 10_wnd_ht 500_wnd_ht 50_wnd_ht 850_wnd_ht
+GEPS,"Mean #mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,10/50/100/850/925/1000,6,1000_temp_ht 100_temp_ht 10_temp_ht 50_temp_ht 850_temp_ht ...
+GEPS,"Mean Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
 GEPS,"Mean MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
 GEPS,Mean #mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+GEPS,Mean #mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 GEPS,#mb Height Spread among the members,"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,Spread of the # mb height,,,,,500/850,2,spread_500_ht spread_850_ht
-GEPS,Mean #mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 GEPS,Mean MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
 GEPS,Mean Snow Depth Change from F00,Changes and trends,Change,Snow depth change,,,,,,1,snodpth_chng
 GEPS,Mean 500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
+GEPS,Median 2m Temperature with 10th / 90th percentiles,Ensemble: percentiles and extremes,Amount: expected / percentile,"Median of the # GEPS members: # m temperature. Numbers: #th percentile (blue), #th percentile",,,,,,1,pct50_2m_temp_range
 GEPS,2m Temperature Spread among the members,"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,Spread of the # m temperature,,,,,,1,spread_2m_temp
 GEPS,Sea Level Pressure Spread among the members,"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,Spread of the sea level pressure,,,,,,1,spread_mslp
 GEPS,"Mean MSLP, 10m wind and precipitation",Precipitation and moisture,Value,"Precipitation, hours #",Pressure,yes,,,,1,10m_wnd_precip
 GEPS,"Mean MSLP, 850mb temperature and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Temperature",,,,,1,850_temp_mslp_precip
 GEPS,Mean MSLP and Precipitable Water,Precipitation and moisture,Value,Precipitable water,Pressure,,,,,1,mslp_pwat
 GEPS,Mean Total Accumulated Precipitation of Period,Precipitation and moisture,Value,"Precipitation, hours #",Pressure,,,,,1,precip_ptot
+GEPS,Mean Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
+GEPS,"Mean Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
 GEPS,Probability of 2m Temperature at or over 90 F,Probability: temperature and wind,Chance of a limit,Chance of # F or hotter,,,,,,1,prob_2m_temp_90f
 GEPS,Probability of 2m Temperature at or under Freezing,Probability: temperature and wind,Chance of a limit,Chance of # C or colder,,,,,,1,prob_2m_temp_freezing
 GEPS,Mean Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
 GEPS,"Mean Surface-Based CAPE, MSLP and 10m Wind",Severe: instability,Value,Surface-based CAPE,Pressure,yes,,,,1,sbcape_wind
 GEPS,Mean Surface-Based CAPE and CIN,Severe: instability,Value,CAPE,Other lines,,,,,1,sfc_cape_cin
 GEPS,"Mean MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
+GEPS,"Precipitation range (median, 10th / 90th percentile): 24 hours",Surface,Amount: expected / percentile,"Median of the # members: precipitation in the # hours ending at hour #. Numbers: #th percentile (blue), #th percentile",,,,,,1,ens_range_p24
+GEPS,"Precipitation range (median, 10th / 90th percentile): total",Surface,Amount: expected / percentile,"Median of the # members: precipitation since the start of the run. Numbers: #th percentile (blue), #th percentile",,,,,,1,ens_range_total
 GEPS,Mean MSLP and 10m Wind,Surface,Value,# m wind speed,Pressure,yes,,,,1,mslp_10m_wind
 GEPS,"Mean 200mb Divergence, Wind and Height",Tropical and dynamics,Value,Divergence,Heights,yes,,,,1,200_div_wnd
 GEPS,Mean 200mb Divergence and Streamlines,Tropical and dynamics,Value,Divergence,,,yes,,,1,200_stream_div
@@ -390,19 +434,20 @@ GEPS,Mean 200mb Velocity Potential and Irrotational Wind,Upper air,Value,Velocit
 GEPS,"Mean 700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
 GEPS,Mean 850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 GEPS,"Mean 850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
-GFS,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,1/2/5/10/20/30/50/70/100/850/925,11,100_temp_ht 10_temp_ht 1_temp_ht 20_temp_ht 2_temp_ht ...
-GFS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,1/2/5/10/20/30/50/70/100/500/850,11,100_wnd_ht 10_wnd_ht 1_wnd_ht 20_wnd_ht 2_wnd_ht ...
+GFS,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,1/2/5/10/20/30/50/70/100/500/700/850/925/1000,14,1000_wnd_ht 100_wnd_ht 10_wnd_ht 1_wnd_ht 20_wnd_ht ...
+GFS,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,1/2/5/10/20/30/50/70/100/850/925/1000,12,1000_temp_ht 100_temp_ht 10_temp_ht 1_temp_ht 20_temp_ht ...
 GFS,Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,01/03/06/12/24/36/48/60,8,precip_p01 precip_p03 precip_p06 precip_p12 precip_p24 ...
 GFS,"# K Isentropic Potential Vorticity, Wind and Pressure",Surface,Value,Potential vorticity on the surface,Pressure,yes,,,330/500/530/600/650/850,6,330K_pv 530K_pv 650K_pv 850K_pv 500K_pv ...
 GFS,"#mb Potential Vorticity, Wind and Height",Upper air,Value,Potential vorticity,Heights,yes,,,10/20/30/50/70/100,6,100_pv_ht 10_pv_ht 20_pv_ht 30_pv_ht 50_pv_ht ...
+GFS,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
 GFS,"MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
 GFS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+GFS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 GFS,#mb Height and Anomaly,Anomalies,Anomaly,Height anomaly from the # mean,Heights,yes,,,500/700,2,500_hgt_anom 700_hgt_anom
 GFS,"MSLP, #-#mb thickness and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,850/1000 | 700/850,2,1000_850_thick_type 850_700_thick_type
 GFS,"# K Isentropic Relative Humidity, Wind and Pressure",Surface,Value,Relative humidity on the surface,Pressure,yes,,,290/300,2,290K_isen 300K_isen
 GFS,"#mb Frontogenesis, Height and Wind",Surface,Value,Frontogenesis,Heights,yes,,,700/850,2,850_frontogenesis 700_frontogenesis
 GFS,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-GFS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 GFS,"#mb Temperature Advection, Height and Wind",Upper air,Value,Temperature advection,Heights,yes,,,700/850,2,700_temp_adv 850_temp_adv
 GFS,"2m Temperature Anomaly, MSLP and 10m Wind",Anomalies,Anomaly,# m temperature against the # daily mean near the surface,Pressure,yes,,,,1,2m_temp_anom
 GFS,"850mb Temperature Anomaly, Height and Wind",Anomalies,Anomaly,# mb temperature anomaly from the # mean,Heights,yes,,,,1,850_temp_anom
@@ -420,6 +465,8 @@ GFS,Total Accumulated Precipitation of Period,Precipitation and moisture,Value,"
 GFS,"MSLP, 1000-500mb thickness and Precipitation Rate (Rain / Snow / Mixed)",Precipitation and moisture,Value,Precipitation rate per hour,"Pressure,Thickness",,,yes,,1,precip_rate_type
 GFS,MSLP and Precipitation (Rain / Snow / Mixed),Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,,1,precip_type
 GFS,Snowfall in 24 hours (10:1),Precipitation and moisture,Value,"Snowfall at #:#, hours #",,,,,,1,snow_24h
+GFS,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+GFS,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
 GFS,Total Snowfall (10:1),Precipitation and moisture,Value,"Snowfall at #:#, hours #",,,,,,1,snow_total
 GFS,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
 GFS,"Surface-Based CAPE, MSLP and 10m Wind",Severe: instability,Value,Surface-based CAPE,Pressure,yes,,,,1,sbcape_wind
@@ -448,11 +495,11 @@ GFS,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,
 GFS,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 GFS,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
 GFS,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
-GFS-ANL,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,100/850/925,3,100_temp_ht 850_temp_ht 925_temp_ht
-GFS-ANL,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,100/500/850,3,100_wnd_ht 500_wnd_ht 850_wnd_ht
+GFS-ANL,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,10/30/50/100/500/700/850/925/1000,9,1000_wnd_ht 100_wnd_ht 10_wnd_ht 30_wnd_ht 500_wnd_ht ...
+GFS-ANL,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,10/30/50/100/850/925/1000,7,1000_temp_ht 100_temp_ht 10_temp_ht 30_temp_ht 50_temp_ht ...
 GFS-ANL,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+GFS-ANL,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 GFS-ANL,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-GFS-ANL,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 GFS-ANL,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
 GFS-ANL,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
 GFS-ANL,MSLP and Precipitable Water,Precipitation and moisture,Value,Precipitable water,Pressure,,,,,1,mslp_pwat
@@ -487,11 +534,95 @@ GFS-WAVE,Tertiary Swell Direction and Period (sec),Ocean and waves,Value,Tertiar
 GFS-WAVE,Tertiary Swell Wave Height and Wind,Ocean and waves,Value,Tertiary Swell height,,yes,,,,1,swell3_wv_ht
 GFS-WAVE,Wind Sea Direction and Period (sec),Ocean and waves,Value,Wind Sea period (s); lines: direction the waves travel,,,yes,,,1,wsea_dir_per
 GFS-WAVE,Wind Sea Wave Height and Wind,Ocean and waves,Value,Wind Sea height,,yes,,,,1,wsea_wv_ht
-GFS1-ANL,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,100/850/925,3,100_temp_ht 850_temp_ht 925_temp_ht
-GFS1-ANL,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,100/500/850,3,100_wnd_ht 500_wnd_ht 850_wnd_ht
+GFS05,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,10/30/50/100/500/700/850/925/1000,9,1000_wnd_ht 100_wnd_ht 10_wnd_ht 30_wnd_ht 500_wnd_ht ...
+GFS05,Total Precipitation every # hours,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,03/06/12/24/36/48/60,7,precip_p03 precip_p06 precip_p12 precip_p24 precip_p36 ...
+GFS05,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,10/30/50/100/850/925/1000,7,1000_temp_ht 100_temp_ht 10_temp_ht 30_temp_ht 50_temp_ht ...
+GFS05,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #, hours #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
+GFS05,"MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
+GFS05,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+GFS05,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
+GFS05,"MSLP, #-#mb thickness and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,850/1000 | 700/850,2,1000_850_thick_type 850_700_thick_type
+GFS05,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
+GFS05,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
+GFS05,Snow Depth Change from F00,Changes and trends,Change,Snow depth change,,,,,,1,snodpth_chng
+GFS05,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
+GFS05,"MSLP, 10m wind and precipitation",Precipitation and moisture,Value,"Precipitation, hours #",Pressure,yes,,,,1,10m_wnd_precip
+GFS05,"MSLP, 10m wind and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #",Pressure,yes,,yes,,1,10m_wnd_precip_type
+GFS05,"MSLP, 850mb temperature and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Temperature",,,,,1,850_temp_mslp_precip
+GFS05,"MSLP, 850mb temperature and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Temperature",,,yes,,1,850_temp_mslp_precip_type
+GFS05,MSLP and Precipitable Water,Precipitation and moisture,Value,Precipitable water,Pressure,,,,,1,mslp_pwat
+GFS05,Total Accumulated Precipitation of Period,Precipitation and moisture,Value,"Precipitation, hours #",Pressure,,,,,1,precip_ptot
+GFS05,MSLP and Precipitation (Rain / Snow / Mixed),Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,,1,precip_type
+GFS05,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+GFS05,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
+GFS05,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
+GFS05,"Surface-Based CAPE, MSLP and 10m Wind",Severe: instability,Value,Surface-based CAPE,Pressure,yes,,,,1,sbcape_wind
+GFS05,Surface-Based CAPE and CIN,Severe: instability,Value,CAPE,Other lines,,,,,1,sfc_cape_cin
+GFS05,Simulated Composite Radar Reflectivity,Severe: storm structure,Value,Composite reflectivity,,,,,,1,sim_radar_comp
+GFS05,"MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
+GFS05,"MSLP, 10m wind, 2m dewpoint",Surface,Value,# m dewpoint,Pressure,yes,,,,1,2m_dewpoint
+GFS05,"2 m Relative Humidity (from temperature and dewpoint), MSLP and 10m Wind",Surface,Value,# m relative humidity,Pressure,yes,,,,1,2m_rh_10m_wnd_derived
+GFS05,MSLP and 10m Wind,Surface,Value,# m wind speed,Pressure,yes,,,,1,mslp_10m_wind
+GFS05,"200mb Divergence, Wind and Height",Tropical and dynamics,Value,Divergence,Heights,yes,,,,1,200_div_wnd
+GFS05,200mb Divergence and Streamlines,Tropical and dynamics,Value,Divergence,,,yes,,,1,200_stream_div
+GFS05,300mb Q-Vector Divergence (QG forcing for vertical motion) and Height,Tropical and dynamics,Value,-# div Q,Heights,,,,,1,300_qvector_div
+GFS05,850mb Vorticity and Streamlines,Tropical and dynamics,Value,Relative vorticity,,,yes,,,1,850_stream_vort
+GFS05,"850mb Equivalent Potential Temperature, Wind and Height",Tropical and dynamics,Value,Equivalent potential temperature,Heights,yes,,,,1,850_thetae_ht
+GFS05,"850mb Vorticity, 500mb Height, 200mb Wind",Tropical and dynamics,Value,#mb relative vorticity,Heights,yes,,,,1,850vor_500ht_200wd
+GFS05,850-200mb Deep-Layer Wind Shear,Tropical and dynamics,Value,Shear magnitude,Pressure,yes,,,,1,shear_850_200
+GFS05,850-200mb Mean Wind (Steering Flow),Tropical and dynamics,Value,Mean wind speed,Pressure,yes,,,,1,steering_850_200
+GFS05,"700mb Relative Humidity, Height and Omega",Upper air,Value,Relative humidity,"Heights,Omega",yes,,,,1,700_rh_ht
+GFS05,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
+GFS05,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
+GFS05,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
+GFS05,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
+GFS1,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,10/30/50/100/500/700/850/925/1000,9,1000_wnd_ht 100_wnd_ht 10_wnd_ht 30_wnd_ht 500_wnd_ht ...
+GFS1,Total Precipitation every # hours,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,03/06/12/24/36/48/60,7,precip_p03 precip_p06 precip_p12 precip_p24 precip_p36 ...
+GFS1,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,10/30/50/100/850/925/1000,7,1000_temp_ht 100_temp_ht 10_temp_ht 30_temp_ht 50_temp_ht ...
+GFS1,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #, hours #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
+GFS1,"MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
+GFS1,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+GFS1,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
+GFS1,"MSLP, #-#mb thickness and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,850/1000 | 700/850,2,1000_850_thick_type 850_700_thick_type
+GFS1,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
+GFS1,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
+GFS1,Snow Depth Change from F00,Changes and trends,Change,Snow depth change,,,,,,1,snodpth_chng
+GFS1,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
+GFS1,"MSLP, 10m wind and precipitation",Precipitation and moisture,Value,"Precipitation, hours #",Pressure,yes,,,,1,10m_wnd_precip
+GFS1,"MSLP, 10m wind and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #",Pressure,yes,,yes,,1,10m_wnd_precip_type
+GFS1,"MSLP, 850mb temperature and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Temperature",,,,,1,850_temp_mslp_precip
+GFS1,"MSLP, 850mb temperature and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Temperature",,,yes,,1,850_temp_mslp_precip_type
+GFS1,MSLP and Precipitable Water,Precipitation and moisture,Value,Precipitable water,Pressure,,,,,1,mslp_pwat
+GFS1,Total Accumulated Precipitation of Period,Precipitation and moisture,Value,"Precipitation, hours #",Pressure,,,,,1,precip_ptot
+GFS1,MSLP and Precipitation (Rain / Snow / Mixed),Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,,1,precip_type
+GFS1,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+GFS1,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
+GFS1,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
+GFS1,"Surface-Based CAPE, MSLP and 10m Wind",Severe: instability,Value,Surface-based CAPE,Pressure,yes,,,,1,sbcape_wind
+GFS1,Surface-Based CAPE and CIN,Severe: instability,Value,CAPE,Other lines,,,,,1,sfc_cape_cin
+GFS1,Simulated Composite Radar Reflectivity,Severe: storm structure,Value,Composite reflectivity,,,,,,1,sim_radar_comp
+GFS1,"MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
+GFS1,"MSLP, 10m wind, 2m dewpoint",Surface,Value,# m dewpoint,Pressure,yes,,,,1,2m_dewpoint
+GFS1,"2 m Relative Humidity (from temperature and dewpoint), MSLP and 10m Wind",Surface,Value,# m relative humidity,Pressure,yes,,,,1,2m_rh_10m_wnd_derived
+GFS1,MSLP and 10m Wind,Surface,Value,# m wind speed,Pressure,yes,,,,1,mslp_10m_wind
+GFS1,"200mb Divergence, Wind and Height",Tropical and dynamics,Value,Divergence,Heights,yes,,,,1,200_div_wnd
+GFS1,200mb Divergence and Streamlines,Tropical and dynamics,Value,Divergence,,,yes,,,1,200_stream_div
+GFS1,300mb Q-Vector Divergence (QG forcing for vertical motion) and Height,Tropical and dynamics,Value,-# div Q,Heights,,,,,1,300_qvector_div
+GFS1,850mb Vorticity and Streamlines,Tropical and dynamics,Value,Relative vorticity,,,yes,,,1,850_stream_vort
+GFS1,"850mb Equivalent Potential Temperature, Wind and Height",Tropical and dynamics,Value,Equivalent potential temperature,Heights,yes,,,,1,850_thetae_ht
+GFS1,"850mb Vorticity, 500mb Height, 200mb Wind",Tropical and dynamics,Value,#mb relative vorticity,Heights,yes,,,,1,850vor_500ht_200wd
+GFS1,850-200mb Deep-Layer Wind Shear,Tropical and dynamics,Value,Shear magnitude,Pressure,yes,,,,1,shear_850_200
+GFS1,850-200mb Mean Wind (Steering Flow),Tropical and dynamics,Value,Mean wind speed,Pressure,yes,,,,1,steering_850_200
+GFS1,"700mb Relative Humidity, Height and Omega",Upper air,Value,Relative humidity,"Heights,Omega",yes,,,,1,700_rh_ht
+GFS1,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
+GFS1,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
+GFS1,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
+GFS1,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
+GFS1-ANL,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,10/30/50/100/500/700/850/925/1000,9,1000_wnd_ht 100_wnd_ht 10_wnd_ht 30_wnd_ht 500_wnd_ht ...
+GFS1-ANL,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,10/30/50/100/850/925/1000,7,1000_temp_ht 100_temp_ht 10_temp_ht 30_temp_ht 50_temp_ht ...
 GFS1-ANL,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+GFS1-ANL,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 GFS1-ANL,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-GFS1-ANL,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 GFS1-ANL,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
 GFS1-ANL,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
 GFS1-ANL,MSLP and Precipitable Water,Precipitation and moisture,Value,Precipitable water,Pressure,,,,,1,mslp_pwat
@@ -516,11 +647,11 @@ GFS1-ANL,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pres
 GFS1-ANL,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 GFS1-ANL,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
 GFS1-ANL,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
-GRAPES,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925,4,100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
-GRAPES,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/850,4,100_wnd_ht 500_wnd_ht 50_wnd_ht 850_wnd_ht
+GRAPES,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/700/850/925/1000,7,1000_wnd_ht 100_wnd_ht 500_wnd_ht 50_wnd_ht 700_wnd_ht ...
+GRAPES,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925/1000,5,1000_temp_ht 100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
 GRAPES,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+GRAPES,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 GRAPES,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-GRAPES,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 GRAPES,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
 GRAPES,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
 GRAPES,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
@@ -540,11 +671,11 @@ GRAPES,200mb Velocity Potential and Irrotational Wind,Upper air,Value,Velocity p
 GRAPES,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
 GRAPES,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 GRAPES,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
-GSM,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,100/850/925,3,100_temp_ht 850_temp_ht 925_temp_ht
-GSM,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,100/500/850,3,100_wnd_ht 500_wnd_ht 850_wnd_ht
+GSM,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,100/500/700/850/925/1000,6,1000_wnd_ht 100_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht ...
+GSM,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,100/850/925/1000,4,1000_temp_ht 100_temp_ht 850_temp_ht 925_temp_ht
 GSM,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+GSM,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 GSM,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-GSM,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 GSM,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
 GSM,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
 GSM,"MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
@@ -589,11 +720,11 @@ HAFSB,Swath: Strongest 10m Gust so far,Swaths,Value,Strongest # m gust since the
 HAFSB,Swath: Strongest 10m Wind so far,Swaths,Value,Strongest # m wind since the start of the run,,,,,,1,swath_wind
 HAFSB,"850mb Vorticity, Wind and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,,1,850_vort_ht
 HAFSB,850-200mb Deep-Layer Wind Shear,Tropical and dynamics,Value,Shear magnitude,Pressure,yes,,,,1,shear_850_200
-HGEFS,"Mean #mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925,4,100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
-HGEFS,Mean #mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/850,4,100_wnd_ht 500_wnd_ht 50_wnd_ht 850_wnd_ht
+HGEFS,Mean #mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/700/850/925/1000,7,1000_wnd_ht 100_wnd_ht 500_wnd_ht 50_wnd_ht 700_wnd_ht ...
+HGEFS,"Mean #mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925/1000,5,1000_temp_ht 100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
 HGEFS,Mean #mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+HGEFS,Mean #mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 HGEFS,"Mean #mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-HGEFS,Mean #mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 HGEFS,Mean MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
 HGEFS,Mean 500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
 HGEFS,"Mean MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
@@ -612,19 +743,31 @@ HGEFS,Mean 200mb Velocity Potential and Irrotational Wind,Upper air,Value,Veloci
 HGEFS,"Mean 700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
 HGEFS,Mean 850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 HGEFS,"Mean 700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
+HRDPS,Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,01/03/06/12/24,5,precip_p01 precip_p03 precip_p06 precip_p12 precip_p24
+HRDPS,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+HRDPS,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
+HRDPS,"Snowfall at #:#, every # Hours",Precipitation and moisture,Value,"Snowfall at #:# (the model's snow water), hours #",,,,,06/12/24,3,snow_water_p06 snow_water_p12 snow_water_p24
+HRDPS,"Freezing Rain, every # Hours",Surface,Value,"Freezing rain (water), hours #",,,,,06/12/24,3,frzr_p06 frzr_p12 frzr_p24
+HRDPS,"Ice Pellets, every # Hours",Surface,Value,"Ice pellets (water), hours #",,,,,06/12/24,3,pellets_p06 pellets_p12 pellets_p24
+HRDPS,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
 HRDPS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+HRDPS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 HRDPS,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-HRDPS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-HRDPS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-HRDPS,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 HRDPS,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
+HRDPS,Snow Depth Change from F00,Changes and trends,Change,Snow depth change,,,,,,1,snodpth_chng
 HRDPS,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
+HRDPS,Total Accumulated Precipitation of Period,Precipitation and moisture,Value,"Precipitation, hours #",Pressure,,,,,1,precip_ptot
+HRDPS,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+HRDPS,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
+HRDPS,"Snowfall at 10:1, Total since the Start",Precipitation and moisture,Value,"Snowfall at #:# (the model's snow water), hours #",,,,,,1,snow_water_ptot
 HRDPS,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
 HRDPS,"Surface-Based CAPE, MSLP and 10m Wind",Severe: instability,Value,Surface-based CAPE,Pressure,yes,,,,1,sbcape_wind
 HRDPS,"MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
 HRDPS,"MSLP, 10m wind, 2m dewpoint",Surface,Value,# m dewpoint,Pressure,yes,,,,1,2m_dewpoint
 HRDPS,"2 m Relative Humidity (from temperature and dewpoint), MSLP and 10m Wind",Surface,Value,# m relative humidity,Pressure,yes,,,,1,2m_rh_10m_wnd_derived
+HRDPS,"Freezing Rain, Total since the Start",Surface,Value,"Freezing rain (water), hours #",,,,,,1,frzr_ptot
 HRDPS,MSLP and 10m Wind,Surface,Value,# m wind speed,Pressure,yes,,,,1,mslp_10m_wind
+HRDPS,"Ice Pellets, Total since the Start",Surface,Value,"Ice pellets (water), hours #",,,,,,1,pellets_ptot
 HRDPS,"200mb Divergence, Wind and Height",Tropical and dynamics,Value,Divergence,Heights,yes,,,,1,200_div_wnd
 HRDPS,200mb Divergence and Streamlines,Tropical and dynamics,Value,Divergence,,,yes,,,1,200_stream_div
 HRDPS,300mb Q-Vector Divergence (QG forcing for vertical motion) and Height,Tropical and dynamics,Value,-# div Q,Heights,,,,,1,300_qvector_div
@@ -688,16 +831,17 @@ HREF,Probability Matched Mean of Maximum Reflectivity,Severe: storm structure,Ch
 HREF,Mean 2 m Dew Point,Surface,Value,Mean # m dew point,,,,,,1,mean_2m_dewp
 HREF,Mean 2 m Temperature,Surface,Value,Mean # m temperature,,,,,,1,mean_2m_temp
 HRRR,Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,01/03/06/12/24/36/48/60,8,precip_p01 precip_p03 precip_p06 precip_p12 precip_p24 ...
+HRRR,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+HRRR,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
 HRRR,"MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
+HRRR,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
 HRRR,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+HRRR,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 HRRR,"MSLP, #-#mb thickness and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,850/1000 | 700/850,2,1000_850_thick_type 850_700_thick_type
 HRRR,#-# km Storm-Relative Helicity,Severe: rotation and shear,Value,Storm-relative helicity,,,,,1/3,2,helicity_1km helicity_3km
 HRRR,Maximum #-# km Relative Vorticity in the last hour,Severe: rotation and shear,Value,Relative vorticity,,,,,1/2,2,max_relv_0_1km max_relv_0_2km
 HRRR,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
 HRRR,#mb Wind,Upper air,Value,Wind speed,,yes,,,250/300,2,250_wnd 300_wnd
-HRRR,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-HRRR,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-HRRR,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 HRRR,Aerosol optical thickness,Air quality and smoke,Value,Aerosol optical thickness,,yes,,,,1,aod
 HRRR,Smoke aloft (column),Air quality and smoke,Value,"Smoke in the whole column (milligrams per square meter): the haze aloft, even where the ground air is clean",,yes,,,,1,smoke_column
 HRRR,Smoke near the surface,Air quality and smoke,Value,"Smoke (PM#) at # m, the HRRR-Smoke model's",,yes,,,,1,smoke_sfc
@@ -722,6 +866,8 @@ HRRR,Total Column Precipitable Water,Precipitation and moisture,Value,Precipitab
 HRRR,Precipitation Rate,Precipitation and moisture,Value,Precipitation rate,,,,,,1,precip_rate
 HRRR,"MSLP, 1000-500mb thickness and Precipitation Rate (Rain / Snow / Mixed)",Precipitation and moisture,Value,Precipitation rate per hour,"Pressure,Thickness",,,yes,,1,precip_rate_type
 HRRR,MSLP and Precipitation (Rain / Snow / Mixed),Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,,1,precip_type
+HRRR,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+HRRR,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
 HRRR,Total Snowfall since the start of the run,Precipitation and moisture,Value,Snowfall since the start of the run,,,,,,1,snow_total
 HRRR,SHIP (Significant Hail Parameter),Severe: composite indices,Value,"SHIP: under # not significant, # favorable for hail of # in or more, over # very high",Other lines,,,,,1,ship
 HRRR,"STP (Significant Tornado Parameter, fixed layer)",Severe: composite indices,Value,"STP: over #, most significant tornadoes with a supercell; under #, most non-tornadic ones",,,,,,1,stp
@@ -761,24 +907,28 @@ HRRR,"850mb Equivalent Potential Temperature, Wind and Height",Tropical and dyna
 HRRR,"850mb Vorticity, 500mb Height, 200mb Wind",Tropical and dynamics,Value,#mb relative vorticity,Heights,yes,,,,1,850vor_500ht_200wd
 HRRR,850-200mb Deep-Layer Wind Shear,Tropical and dynamics,Value,Shear magnitude,Pressure,yes,,,,1,shear_850_200
 HRRR,850-200mb Mean Wind (Steering Flow),Tropical and dynamics,Value,Mean wind speed,Pressure,yes,,,,1,steering_850_200
+HRRR,"300mb Height, Divergence and Wind (SPC style)",Upper air,Value,(lines only),"Heights,Other lines,Wind speed",yes,,,,1,300_ht_temp_wnd_spc
+HRRR,"500mb Height, Temperature and Wind (SPC style)",Upper air,Value,(lines only),"Heights,Temperature",yes,,,,1,500_ht_temp_wnd_spc
 HRRR,500mb Temperature and Height,Upper air,Value,# mb temperature,Heights,yes,,,,1,500_temp_ht
 HRRR,"700mb Relative Humidity, Height and Omega",Upper air,Value,# mb relative humidity,"Heights,Omega",yes,,,,1,700_rh_ht
 HRRR,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
 HRRR,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
+HRRR,"850mb Height, Temperature and Wind (SPC style)",Upper air,Value,(lines only),"Heights,Temperature,Wind speed",yes,,,,1,850_ht_temp_wnd_spc
 HRRR,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
 HRRR,925mb Temperature and Wind,Upper air,Value,# mb temperature,,yes,,,,1,925_temp_wnd
 HRRR,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
 HRRR-AK,Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,01/03/06/12/24/36/48/60,8,precip_p01 precip_p03 precip_p06 precip_p12 precip_p24 ...
+HRRR-AK,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+HRRR-AK,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
 HRRR-AK,"MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
+HRRR-AK,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
 HRRR-AK,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+HRRR-AK,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 HRRR-AK,"MSLP, #-#mb thickness and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,850/1000 | 700/850,2,1000_850_thick_type 850_700_thick_type
 HRRR-AK,#-# km Storm-Relative Helicity,Severe: rotation and shear,Value,Storm-relative helicity,,,,,1/3,2,helicity_1km helicity_3km
 HRRR-AK,Maximum #-# km Relative Vorticity in the last hour,Severe: rotation and shear,Value,Relative vorticity,,,,,1/2,2,max_relv_0_1km max_relv_0_2km
 HRRR-AK,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
 HRRR-AK,#mb Wind,Upper air,Value,Wind speed,,yes,,,250/300,2,250_wnd 300_wnd
-HRRR-AK,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-HRRR-AK,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-HRRR-AK,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 HRRR-AK,Aerosol optical thickness,Air quality and smoke,Value,Aerosol optical thickness,,yes,,,,1,aod
 HRRR-AK,Smoke aloft (column),Air quality and smoke,Value,"Smoke in the whole column (milligrams per square meter): the haze aloft, even where the ground air is clean",,yes,,,,1,smoke_column
 HRRR-AK,Smoke near the surface,Air quality and smoke,Value,"Smoke (PM#) at # m, the HRRR-Smoke model's",,yes,,,,1,smoke_sfc
@@ -803,6 +953,8 @@ HRRR-AK,Total Column Precipitable Water,Precipitation and moisture,Value,Precipi
 HRRR-AK,Precipitation Rate,Precipitation and moisture,Value,Precipitation rate,,,,,,1,precip_rate
 HRRR-AK,"MSLP, 1000-500mb thickness and Precipitation Rate (Rain / Snow / Mixed)",Precipitation and moisture,Value,Precipitation rate per hour,"Pressure,Thickness",,,yes,,1,precip_rate_type
 HRRR-AK,MSLP and Precipitation (Rain / Snow / Mixed),Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,,1,precip_type
+HRRR-AK,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+HRRR-AK,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
 HRRR-AK,Total Snowfall since the start of the run,Precipitation and moisture,Value,Snowfall since the start of the run,,,,,,1,snow_total
 HRRR-AK,SHIP (Significant Hail Parameter),Severe: composite indices,Value,"SHIP: under # not significant, # favorable for hail of # in or more, over # very high",Other lines,,,,,1,ship
 HRRR-AK,"STP (Significant Tornado Parameter, fixed layer)",Severe: composite indices,Value,"STP: over #, most significant tornadoes with a supercell; under #, most non-tornadic ones",,,,,,1,stp
@@ -849,16 +1001,25 @@ HRRR-AK,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity 
 HRRR-AK,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
 HRRR-AK,925mb Temperature and Wind,Upper air,Value,# mb temperature,,yes,,,,1,925_temp_wnd
 HRRR-AK,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
-ICON,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925,4,100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
-ICON,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/850,4,100_wnd_ht 500_wnd_ht 50_wnd_ht 850_wnd_ht
+ICON,Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,01/03/06/12/24/36/48/60,8,precip_p01 precip_p03 precip_p06 precip_p12 precip_p24 ...
+ICON,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/700/850/925/1000,7,1000_wnd_ht 100_wnd_ht 500_wnd_ht 50_wnd_ht 700_wnd_ht ...
+ICON,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925/1000,5,1000_temp_ht 100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
+ICON,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
 ICON,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+ICON,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 ICON,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-ICON,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 ICON,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
+ICON,Snow Depth Change from F00,Changes and trends,Change,Snow depth change,,,,,,1,snodpth_chng
 ICON,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
+ICON,Total Accumulated Precipitation of Period,Precipitation and moisture,Value,"Precipitation, hours #",Pressure,,,,,1,precip_ptot
+ICON,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+ICON,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
 ICON,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
 ICON,"Surface-Based CAPE, MSLP and 10m Wind",Severe: instability,Value,Surface-based CAPE,Pressure,yes,,,,1,sbcape_wind
 ICON,"MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
+ICON,"MSLP, 10m wind, 2m dewpoint",Surface,Value,# m dewpoint,Pressure,yes,,,,1,2m_dewpoint
+ICON,"2 m Relative Humidity (from temperature and dewpoint), MSLP and 10m Wind",Surface,Value,# m relative humidity,Pressure,yes,,,,1,2m_rh_10m_wnd_derived
+ICON,"330 K Isentropic Potential Vorticity, Wind and Pressure",Surface,Value,Potential vorticity on the surface,Pressure,yes,,,,1,330K_pv
 ICON,"Cloud Cover by Height (low, middle, high)",Surface,Value,Low cloud (%): each place in the color of its layer with the most cover,,,,yes,,1,cloud_layers
 ICON,MSLP and 10m Wind,Surface,Value,# m wind speed,Pressure,yes,,,,1,mslp_10m_wind
 ICON,"200mb Divergence, Wind and Height",Tropical and dynamics,Value,Divergence,Heights,yes,,,,1,200_div_wnd
@@ -873,10 +1034,10 @@ ICON,200mb Velocity Potential and Irrotational Wind,Upper air,Value,Velocity pot
 ICON,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
 ICON,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 ICON,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
+ICON-2I,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+ICON-2I,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
+ICON-2I,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 ICON-2I,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-ICON-2I,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-ICON-2I,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-ICON-2I,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 ICON-2I,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
 ICON-2I,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
 ICON-2I,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
@@ -889,25 +1050,56 @@ ICON-2I,"850mb Equivalent Potential Temperature, Wind and Height",Tropical and d
 ICON-2I,250mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,,1,250_wnd_ht
 ICON-2I,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
 ICON-2I,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
+ICON-D2,Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,01/03/06/12/24/36/48/60,8,precip_p01 precip_p03 precip_p06 precip_p12 precip_p24 ...
+ICON-D2,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
+ICON-D2,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/1000,4,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht
+ICON-D2,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+ICON-D2,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
+ICON-D2,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/1000,2,1000_temp_ht 850_temp_ht
+ICON-D2,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 ICON-D2,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
+ICON-D2,Snow Depth Change from F00,Changes and trends,Change,Snow depth change,,,,,,1,snodpth_chng
+ICON-D2,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
+ICON-D2,Total Accumulated Precipitation of Period,Precipitation and moisture,Value,"Precipitation, hours #",Pressure,,,,,1,precip_ptot
+ICON-D2,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+ICON-D2,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
+ICON-D2,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
 ICON-D2,"Surface-Based CAPE, MSLP and 10m Wind",Severe: instability,Value,Surface-based CAPE,Pressure,yes,,,,1,sbcape_wind
 ICON-D2,"MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
 ICON-D2,"MSLP, 10m wind, 2m dewpoint",Surface,Value,# m dewpoint,Pressure,yes,,,,1,2m_dewpoint
 ICON-D2,"2 m Relative Humidity (from temperature and dewpoint), MSLP and 10m Wind",Surface,Value,# m relative humidity,Pressure,yes,,,,1,2m_rh_10m_wnd_derived
 ICON-D2,"Cloud Cover by Height (low, middle, high)",Surface,Value,Low cloud (%): each place in the color of its layer with the most cover,,,,yes,,1,cloud_layers
 ICON-D2,MSLP and 10m Wind,Surface,Value,# m wind speed,Pressure,yes,,,,1,mslp_10m_wind
+ICON-D2,"200mb Divergence, Wind and Height",Tropical and dynamics,Value,Divergence,Heights,yes,,,,1,200_div_wnd
+ICON-D2,200mb Divergence and Streamlines,Tropical and dynamics,Value,Divergence,,,yes,,,1,200_stream_div
+ICON-D2,300mb Q-Vector Divergence (QG forcing for vertical motion) and Height,Tropical and dynamics,Value,-# div Q,Heights,,,,,1,300_qvector_div
+ICON-D2,850mb Vorticity and Streamlines,Tropical and dynamics,Value,Relative vorticity,,,yes,,,1,850_stream_vort
+ICON-D2,"850mb Equivalent Potential Temperature, Wind and Height",Tropical and dynamics,Value,Equivalent potential temperature,Heights,yes,,,,1,850_thetae_ht
+ICON-D2,"850mb Vorticity, 500mb Height, 200mb Wind",Tropical and dynamics,Value,#mb relative vorticity,Heights,yes,,,,1,850vor_500ht_200wd
+ICON-D2,850-200mb Deep-Layer Wind Shear,Tropical and dynamics,Value,Shear magnitude,Pressure,yes,,,,1,shear_850_200
+ICON-D2,850-200mb Mean Wind (Steering Flow),Tropical and dynamics,Value,Mean wind speed,Pressure,yes,,,,1,steering_850_200
+ICON-D2,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
+ICON-D2,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
+ICON-D2,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
+ICON-EU,Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,01/03/06/12/24/36/48/60,8,precip_p01 precip_p03 precip_p06 precip_p12 precip_p24 ...
+ICON-EU,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/700/850/925/1000,7,1000_wnd_ht 100_wnd_ht 500_wnd_ht 50_wnd_ht 700_wnd_ht ...
+ICON-EU,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925/1000,5,1000_temp_ht 100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
+ICON-EU,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
 ICON-EU,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+ICON-EU,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 ICON-EU,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-ICON-EU,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-ICON-EU,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-ICON-EU,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 ICON-EU,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
+ICON-EU,Snow Depth Change from F00,Changes and trends,Change,Snow depth change,,,,,,1,snodpth_chng
 ICON-EU,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
+ICON-EU,Total Accumulated Precipitation of Period,Precipitation and moisture,Value,"Precipitation, hours #",Pressure,,,,,1,precip_ptot
+ICON-EU,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+ICON-EU,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
 ICON-EU,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
 ICON-EU,"Surface-Based CAPE, MSLP and 10m Wind",Severe: instability,Value,Surface-based CAPE,Pressure,yes,,,,1,sbcape_wind
 ICON-EU,"MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
 ICON-EU,"MSLP, 10m wind, 2m dewpoint",Surface,Value,# m dewpoint,Pressure,yes,,,,1,2m_dewpoint
 ICON-EU,"2 m Relative Humidity (from temperature and dewpoint), MSLP and 10m Wind",Surface,Value,# m relative humidity,Pressure,yes,,,,1,2m_rh_10m_wnd_derived
+ICON-EU,"330 K Isentropic Potential Vorticity, Wind and Pressure",Surface,Value,Potential vorticity on the surface,Pressure,yes,,,,1,330K_pv
 ICON-EU,"Cloud Cover by Height (low, middle, high)",Surface,Value,Low cloud (%): each place in the color of its layer with the most cover,,,,yes,,1,cloud_layers
 ICON-EU,MSLP and 10m Wind,Surface,Value,# m wind speed,Pressure,yes,,,,1,mslp_10m_wind
 ICON-EU,"200mb Divergence, Wind and Height",Tropical and dynamics,Value,Divergence,Heights,yes,,,,1,200_div_wnd
@@ -922,14 +1114,14 @@ ICON-EU,"700mb Relative Humidity, Height and Omega",Upper air,Value,Relative hum
 ICON-EU,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
 ICON-EU,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 ICON-EU,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
+IFS,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,10/50/100/500/700/850/925/1000,8,1000_wnd_ht 100_wnd_ht 10_wnd_ht 500_wnd_ht 50_wnd_ht ...
 IFS,Total Precipitation every # hours,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,03/06/12/24/36/48/60,7,precip_p03 precip_p06 precip_p12 precip_p24 precip_p36 ...
-IFS,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,10/50/100/850/925,5,100_temp_ht 10_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
-IFS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,10/50/100/500/850,5,100_wnd_ht 10_wnd_ht 500_wnd_ht 50_wnd_ht 850_wnd_ht
+IFS,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,10/50/100/850/925/1000,6,1000_temp_ht 100_temp_ht 10_temp_ht 50_temp_ht 850_temp_ht ...
 IFS,"MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
 IFS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+IFS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 IFS,"MSLP, #-#mb thickness and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,850/1000 | 700/850,2,1000_850_thick_type 850_700_thick_type
 IFS,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-IFS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 IFS,"2m Temperature Anomaly, MSLP and 10m Wind",Anomalies,Anomaly,# m temperature against the # daily mean near the surface,Pressure,yes,,,,1,2m_temp_anom
 IFS,500mb Height and Anomaly,Anomalies,Anomaly,Height anomaly from the # mean,Heights,yes,,,,1,500_hgt_anom
 IFS,MSLP and Anomaly,Anomalies,Anomaly,Pressure anomaly from the # mean,Pressure,yes,,,,1,mslp_anom
@@ -970,6 +1162,8 @@ IFS,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"M
 IFS-ENS,Probability of total precipitation of # in or more (since the start of the run),Probability: precipitation,Chance of a limit,Chance of # in or more of precipitation in total since the start of the run,,,,,0.01/0.1/0.25/0.5/1/2,6,ens_prob_total_0.01in ens_prob_total_0.1in ens_prob_total_0.25in ens_prob_total_0.5in ens_prob_total_1in ...
 IFS-ENS,#mb #/# Height Contours (spaghetti),"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,(lines only),Members,,,,522/528/534/540 | 564/570/576/582,4,spag_500_522_564 spag_500_528_570 spag_500_534_576 spag_500_540_582
 IFS-ENS,MSLP #/# Isobar Contours (spaghetti),"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,(lines only),Members,,,,996/1000/1004/1008 | 1036/1040/1044/1048,4,spag_mslp_1000_1040 spag_mslp_1004_1044 spag_mslp_1008_1048 spag_mslp_996_1036
+IFS-ENS,"Precipitation range (median, #th / #th percentile): # hours",Surface,Amount: expected / percentile,"Median of the # members: precipitation in the # hours ending at hour #. Numbers: #th percentile (blue), #th percentile",,,,,6/24,2,ens_range_p24 ens_range_p6
+IFS-ENS,Median 2m Temperature with 10th / 90th percentiles,Ensemble: percentiles and extremes,Amount: expected / percentile,"Median of the # ECMWF members: # m temperature. Numbers: #th percentile (blue), #th percentile",,,,,,1,pct50_2m_temp_range
 IFS-ENS,Member: 2 m Temperature and MSLP,Ensemble: single members,Ensemble: members / spread,# m temperature,Pressure,,,,,1,member_2m_temp_mslp
 IFS-ENS,Member: 500mb Height,Ensemble: single members,Ensemble: members / spread,# mb height,Heights,,,,,1,member_500_ht
 IFS-ENS,Member: 850mb Temperature and MSLP,Ensemble: single members,Ensemble: members / spread,# mb temperature,Pressure,,,,,1,member_850_temp_mslp
@@ -977,6 +1171,53 @@ IFS-ENS,2 m Temperature: ensemble mean and spread,"Ensemble: spread, spaghetti a
 IFS-ENS,500mb Height: ensemble mean and spread,"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,Spread (standard deviation) of the # mb height among the # members,Heights,,,,,1,spread_500_ht
 IFS-ENS,850mb Temperature: ensemble mean and spread,"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,Spread of the # mb temperature among the # members,Temperature,,,,,1,spread_850_temp
 IFS-ENS,MSLP: ensemble mean and spread,"Ensemble: spread, spaghetti and paintballs",Ensemble: members / spread,Spread of the sea level pressure among the # members,Ensemble mean / spread,,,,,1,spread_mslp
+IFS-ENS,"Snowfall range at 10:1 (median, 10th / 90th percentile): 24 hours",Precipitation and moisture,Amount: expected / percentile,"Median of the # members: new snow at #:# in the # hours ending at hour #. Numbers: #th percentile (blue), #th percentile",,,,,,1,ens_range_snow_p24
+IFS-ENS,"Snowfall range at 10:1 (median, 10th / 90th percentile): total",Precipitation and moisture,Amount: expected / percentile,"Median of the # members: new snow at #:# since the start of the run. Numbers: #th percentile (blue), #th percentile",,,,,,1,ens_range_snow_total
+IFS-ENS,"Precipitation range (median, 10th / 90th percentile): total",Surface,Amount: expected / percentile,"Median of the # members: precipitation since the start of the run. Numbers: #th percentile (blue), #th percentile",,,,,,1,ens_range_total
+IFS-ENS,10m Wind Gust with 10th / 90th percentiles,Surface,Amount: expected / percentile,"Median of the # ECMWF members: # m wind gust (kt). Numbers: #th percentile (blue), #th percentile",,,,,,1,gust_range
+IFS25,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,10/50/100/500/700/850/925/1000,8,1000_wnd_ht 100_wnd_ht 10_wnd_ht 500_wnd_ht 50_wnd_ht ...
+IFS25,Total Precipitation every # hours,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,03/06/12/24/36/48/60,7,precip_p03 precip_p06 precip_p12 precip_p24 precip_p36 ...
+IFS25,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,10/50/100/850/925/1000,6,1000_temp_ht 100_temp_ht 10_temp_ht 50_temp_ht 850_temp_ht ...
+IFS25,"MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
+IFS25,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+IFS25,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
+IFS25,"MSLP, #-#mb thickness and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,850/1000 | 700/850,2,1000_850_thick_type 850_700_thick_type
+IFS25,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
+IFS25,"2m Temperature Anomaly, MSLP and 10m Wind",Anomalies,Anomaly,# m temperature against the # daily mean near the surface,Pressure,yes,,,,1,2m_temp_anom
+IFS25,500mb Height and Anomaly,Anomalies,Anomaly,Height anomaly from the # mean,Heights,yes,,,,1,500_hgt_anom
+IFS25,MSLP and Anomaly,Anomalies,Anomaly,Pressure anomaly from the # mean,Pressure,yes,,,,1,mslp_anom
+IFS25,Precipitable Water Anomaly and MSLP,Anomalies,Anomaly,Precipitable water anomaly from the # mean,Pressure,,,,,1,pwat_anom
+IFS25,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
+IFS25,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
+IFS25,"MSLP, 10m wind and precipitation",Precipitation and moisture,Value,"Precipitation, hours #",Pressure,yes,,,,1,10m_wnd_precip
+IFS25,"MSLP, 10m wind and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #",Pressure,yes,,yes,,1,10m_wnd_precip_type
+IFS25,"MSLP, 850mb temperature and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Temperature",,,,,1,850_temp_mslp_precip
+IFS25,"MSLP, 850mb temperature and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Temperature",,,yes,,1,850_temp_mslp_precip_type
+IFS25,MSLP and Precipitable Water,Precipitation and moisture,Value,Precipitable water,Pressure,,,,,1,mslp_pwat
+IFS25,Total Accumulated Precipitation of Period,Precipitation and moisture,Value,"Precipitation, hours #",Pressure,,,,,1,precip_ptot
+IFS25,"MSLP, 1000-500mb thickness and Precipitation Rate (Rain / Snow / Mixed)",Precipitation and moisture,Value,Precipitation rate per hour,"Pressure,Thickness",,,yes,,1,precip_rate_type
+IFS25,MSLP and Precipitation (Rain / Snow / Mixed),Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,,1,precip_type
+IFS25,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
+IFS25,"Surface-Based CAPE, MSLP and 10m Wind",Severe: instability,Value,Surface-based CAPE,Pressure,yes,,,,1,sbcape_wind
+IFS25,"MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
+IFS25,"MSLP, 10m wind, 2m dewpoint",Surface,Value,# m dewpoint,Pressure,yes,,,,1,2m_dewpoint
+IFS25,"2 m Relative Humidity (from temperature and dewpoint), MSLP and 10m Wind",Surface,Value,# m relative humidity,Pressure,yes,,,,1,2m_rh_10m_wnd_derived
+IFS25,"330 K Isentropic Potential Vorticity, Wind and Pressure",Surface,Value,Potential vorticity on the surface,Pressure,yes,,,,1,330K_pv
+IFS25,"Cloud Cover by Height (low, middle, high)",Surface,Value,Low cloud (%): each place in the color of its layer with the most cover,,,,yes,,1,cloud_layers
+IFS25,MSLP and 10m Wind,Surface,Value,# m wind speed,Pressure,yes,,,,1,mslp_10m_wind
+IFS25,"200mb Divergence, Wind and Height",Tropical and dynamics,Value,Divergence,Heights,yes,,,,1,200_div_wnd
+IFS25,200mb Divergence and Streamlines,Tropical and dynamics,Value,Divergence,,,yes,,,1,200_stream_div
+IFS25,300mb Q-Vector Divergence (QG forcing for vertical motion) and Height,Tropical and dynamics,Value,-# div Q,Heights,,,,,1,300_qvector_div
+IFS25,850mb Vorticity and Streamlines,Tropical and dynamics,Value,Relative vorticity,,,yes,,,1,850_stream_vort
+IFS25,"850mb Equivalent Potential Temperature, Wind and Height",Tropical and dynamics,Value,Equivalent potential temperature,Heights,yes,,,,1,850_thetae_ht
+IFS25,"850mb Vorticity, 500mb Height, 200mb Wind",Tropical and dynamics,Value,#mb relative vorticity,Heights,yes,,,,1,850vor_500ht_200wd
+IFS25,850-200mb Deep-Layer Wind Shear,Tropical and dynamics,Value,Shear magnitude,Pressure,yes,,,,1,shear_850_200
+IFS25,850-200mb Mean Wind (Steering Flow),Tropical and dynamics,Value,Mean wind speed,Pressure,yes,,,,1,steering_850_200
+IFS25,"700mb Relative Humidity, Height and Omega",Upper air,Value,Relative humidity,"Heights,Omega",yes,,,,1,700_rh_ht
+IFS25,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
+IFS25,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
+IFS25,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
+IFS25,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
 MF-CURRENT,Sea Level Lift from Air Pressure,Surface,Value,Sea surface height the air pressure makes,,,,,,1,inverse_barometer
 MF-CURRENT,Surface Current,Surface,Value,Surface current speed (m/s); lines: where it flows,,,yes,,,1,ocean_current
 MF-CURRENT,Sea Surface Height,Surface,Value,Sea surface height above the mean,,,,,,1,sea_level_height
@@ -989,13 +1230,14 @@ MF-WAVE,Secondary Swell Direction and Period (sec),Ocean and waves,Value,Seconda
 MF-WAVE,Secondary Swell,Ocean and waves,Value,Secondary Swell height,,,,,,1,swell2_wv_ht
 MF-WAVE,Wind Sea Direction and Period (sec),Ocean and waves,Value,Wind Sea period (s); lines: direction the waves travel,,,yes,,,1,wsea_dir_per
 MF-WAVE,Wind Sea,Ocean and waves,Value,Wind Sea height,,,,,,1,wsea_wv_ht
+MPAS-HT,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+MPAS-HT,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
+MPAS-HT,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
+MPAS-HT,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 MPAS-HT,#-# km Storm-Relative Helicity,Severe: rotation and shear,Value,Storm-relative helicity,,,,,1/3,2,helicity_1km helicity_3km
 MPAS-HT,Maximum #-# km Relative Vorticity in the last hour,Severe: rotation and shear,Value,Relative vorticity,,,,,1/2,2,max_relv_0_1km max_relv_0_2km
 MPAS-HT,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
 MPAS-HT,#mb Wind,Upper air,Value,Wind speed,,yes,,,250/300,2,250_wnd 300_wnd
-MPAS-HT,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-MPAS-HT,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-MPAS-HT,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 MPAS-HT,Cloud Ceiling,Aviation and visibility,Value,Ceiling,,,,,,1,ceiling
 MPAS-HT,Surface Visibility,Aviation and visibility,Value,Visibility,,,,,,1,vis
 MPAS-HT,"1-hr Minimum Relative Humidity, 10m Wind",Boundary layer and fire weather,Value,Lowest relative humidity of the last hour,,yes,,,,1,2m_rh_10m_wnd
@@ -1009,6 +1251,8 @@ MPAS-HT,500mb Height and 48-hour Change,Changes and trends,Change,#mb height cha
 MPAS-HT,MSLP and Precipitable Water,Precipitation and moisture,Value,Precipitable water,Pressure,,,,,1,mslp_pwat
 MPAS-HT,Total Column Precipitable Water,Precipitation and moisture,Value,Precipitable water,,,,,,1,precip_pwat
 MPAS-HT,Precipitation Rate,Precipitation and moisture,Value,Precipitation rate,,,,,,1,precip_rate
+MPAS-HT,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+MPAS-HT,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
 MPAS-HT,Total Snowfall since the start of the run,Precipitation and moisture,Value,Snowfall since the start of the run,,,,,,1,snow_total
 MPAS-HT,SHIP (Significant Hail Parameter),Severe: composite indices,Value,"SHIP: under # not significant, # favorable for hail of # in or more, over # very high",Other lines,,,,,1,ship
 MPAS-HT,"STP (Significant Tornado Parameter, fixed layer)",Severe: composite indices,Value,"STP: over #, most significant tornadoes with a supercell; under #, most non-tornadic ones",,,,,,1,stp
@@ -1048,13 +1292,14 @@ MPAS-HT,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Press
 MPAS-HT,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 MPAS-HT,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
 MPAS-HT,925mb Temperature and Wind,Upper air,Value,# mb temperature,,yes,,,,1,925_temp_wnd
+MPAS-RN,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+MPAS-RN,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
+MPAS-RN,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
+MPAS-RN,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 MPAS-RN,#-# km Storm-Relative Helicity,Severe: rotation and shear,Value,Storm-relative helicity,,,,,1/3,2,helicity_1km helicity_3km
 MPAS-RN,Maximum #-# km Relative Vorticity in the last hour,Severe: rotation and shear,Value,Relative vorticity,,,,,1/2,2,max_relv_0_1km max_relv_0_2km
 MPAS-RN,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
 MPAS-RN,#mb Wind,Upper air,Value,Wind speed,,yes,,,250/300,2,250_wnd 300_wnd
-MPAS-RN,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-MPAS-RN,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-MPAS-RN,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 MPAS-RN,Cloud Ceiling,Aviation and visibility,Value,Ceiling,,,,,,1,ceiling
 MPAS-RN,Surface Visibility,Aviation and visibility,Value,Visibility,,,,,,1,vis
 MPAS-RN,"1-hr Minimum Relative Humidity, 10m Wind",Boundary layer and fire weather,Value,Lowest relative humidity of the last hour,,yes,,,,1,2m_rh_10m_wnd
@@ -1068,6 +1313,8 @@ MPAS-RN,500mb Height and 48-hour Change,Changes and trends,Change,#mb height cha
 MPAS-RN,MSLP and Precipitable Water,Precipitation and moisture,Value,Precipitable water,Pressure,,,,,1,mslp_pwat
 MPAS-RN,Total Column Precipitable Water,Precipitation and moisture,Value,Precipitable water,,,,,,1,precip_pwat
 MPAS-RN,Precipitation Rate,Precipitation and moisture,Value,Precipitation rate,,,,,,1,precip_rate
+MPAS-RN,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+MPAS-RN,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
 MPAS-RN,Total Snowfall since the start of the run,Precipitation and moisture,Value,Snowfall since the start of the run,,,,,,1,snow_total
 MPAS-RN,SHIP (Significant Hail Parameter),Severe: composite indices,Value,"SHIP: under # not significant, # favorable for hail of # in or more, over # very high",Other lines,,,,,1,ship
 MPAS-RN,"STP (Significant Tornado Parameter, fixed layer)",Severe: composite indices,Value,"STP: over #, most significant tornadoes with a supercell; under #, most non-tornadic ones",,,,,,1,stp
@@ -1112,11 +1359,11 @@ MSM,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,
 MSM,"MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
 MSM,"Cloud Cover by Height (low, middle, high)",Surface,Value,Low cloud (%): each place in the color of its layer with the most cover,,,,yes,,1,cloud_layers
 MSM,MSLP and 10m Wind,Surface,Value,# m wind speed,Pressure,yes,,,,1,mslp_10m_wind
-MSM-UL,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,100/850/925,3,100_temp_ht 850_temp_ht 925_temp_ht
-MSM-UL,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,100/500/850,3,100_wnd_ht 500_wnd_ht 850_wnd_ht
+MSM-UL,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,100/500/700/850/925/1000,6,1000_wnd_ht 100_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht ...
+MSM-UL,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,100/850/925/1000,4,1000_temp_ht 100_temp_ht 850_temp_ht 925_temp_ht
 MSM-UL,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+MSM-UL,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 MSM-UL,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-MSM-UL,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 MSM-UL,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
 MSM-UL,"330 K Isentropic Potential Vorticity, Wind and Pressure",Surface,Value,Potential vorticity on the surface,Pressure,yes,,,,1,330K_pv
 MSM-UL,"200mb Divergence, Wind and Height",Tropical and dynamics,Value,Divergence,Heights,yes,,,,1,200_div_wnd
@@ -1127,11 +1374,11 @@ MSM-UL,"850mb Equivalent Potential Temperature, Wind and Height",Tropical and dy
 MSM-UL,"850mb Vorticity, 500mb Height, 200mb Wind",Tropical and dynamics,Value,#mb relative vorticity,Heights,yes,,,,1,850vor_500ht_200wd
 MSM-UL,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 MSM-UL,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
+NAM-ANL,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+NAM-ANL,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
 NAM-ANL,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+NAM-ANL,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 NAM-ANL,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-NAM-ANL,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-NAM-ANL,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-NAM-ANL,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 NAM-ANL,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
 NAM-ANL,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
 NAM-ANL,MSLP and Precipitable Water,Precipitation and moisture,Value,Precipitable water,Pressure,,,,,1,mslp_pwat
@@ -1157,8 +1404,8 @@ NAM-ANL,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity 
 NAM-ANL,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
 NAM-ANL,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
 NARR,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+NARR,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/700/850,3,500_wnd_ht 700_wnd_ht 850_wnd_ht
 NARR,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-NARR,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
 NARR,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
 NARR,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
 NARR,MSLP and Precipitable Water,Precipitation and moisture,Value,Precipitable water,Pressure,,,,,1,mslp_pwat
@@ -1217,11 +1464,11 @@ NBM,2 m Temperature and 10 m Wind,Surface,Value,# m temperature,,yes,,,,1,2m_tem
 NBM,Gross to Miserable Weather Outlook (hour 24 = day 1),Surface,Value,"Gross to Miserable in the daytime: -# Gross, -# Nasty, -# Miserable",,,,,,1,gross_weather
 NBM,Total Cloud Cover and 10 m Wind,Surface,Value,Total cloud cover,,yes,,,,1,total_cloud_cover
 NBM,Thunderstorm Coverage,Surface,Value,"Thunderstorm coverage in the hour: isolated, scattered, numerous",,,,,,1,tstm_coverage
+RAP-ANL,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+RAP-ANL,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
 RAP-ANL,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+RAP-ANL,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 RAP-ANL,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-RAP-ANL,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-RAP-ANL,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-RAP-ANL,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 RAP-ANL,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
 RAP-ANL,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
 RAP-ANL,Surface-Based CAPE and CIN,Severe: instability,Value,CAPE,Other lines,,,,,1,sfc_cape_cin
@@ -1235,6 +1482,44 @@ RAP-ANL,"850mb Vorticity, 500mb Height, 200mb Wind",Tropical and dynamics,Value,
 RAP-ANL,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 RAP-ANL,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
 RAP-ANL,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
+RDPS,Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,01/03/06/12/24/36/48,7,precip_p01 precip_p03 precip_p06 precip_p12 precip_p24 ...
+RDPS,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+RDPS,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
+RDPS,"Snowfall at #:#, every # Hours",Precipitation and moisture,Value,"Snowfall at #:# (the model's snow water), hours #",,,,,06/12/24,3,snow_water_p06 snow_water_p12 snow_water_p24
+RDPS,"Freezing Rain, every # Hours",Surface,Value,"Freezing rain (water), hours #",,,,,06/12/24,3,frzr_p06 frzr_p12 frzr_p24
+RDPS,"Ice Pellets, every # Hours",Surface,Value,"Ice pellets (water), hours #",,,,,06/12/24,3,pellets_p06 pellets_p12 pellets_p24
+RDPS,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
+RDPS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+RDPS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
+RDPS,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
+RDPS,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
+RDPS,Snow Depth Change from F00,Changes and trends,Change,Snow depth change,,,,,,1,snodpth_chng
+RDPS,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
+RDPS,Total Accumulated Precipitation of Period,Precipitation and moisture,Value,"Precipitation, hours #",Pressure,,,,,1,precip_ptot
+RDPS,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+RDPS,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
+RDPS,"Snowfall at 10:1, Total since the Start",Precipitation and moisture,Value,"Snowfall at #:# (the model's snow water), hours #",,,,,,1,snow_water_ptot
+RDPS,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
+RDPS,"Surface-Based CAPE, MSLP and 10m Wind",Severe: instability,Value,Surface-based CAPE,Pressure,yes,,,,1,sbcape_wind
+RDPS,"MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
+RDPS,"MSLP, 10m wind, 2m dewpoint",Surface,Value,# m dewpoint,Pressure,yes,,,,1,2m_dewpoint
+RDPS,"2 m Relative Humidity (from temperature and dewpoint), MSLP and 10m Wind",Surface,Value,# m relative humidity,Pressure,yes,,,,1,2m_rh_10m_wnd_derived
+RDPS,"Freezing Rain, Total since the Start",Surface,Value,"Freezing rain (water), hours #",,,,,,1,frzr_ptot
+RDPS,MSLP and 10m Wind,Surface,Value,# m wind speed,Pressure,yes,,,,1,mslp_10m_wind
+RDPS,"Ice Pellets, Total since the Start",Surface,Value,"Ice pellets (water), hours #",,,,,,1,pellets_ptot
+RDPS,"200mb Divergence, Wind and Height",Tropical and dynamics,Value,Divergence,Heights,yes,,,,1,200_div_wnd
+RDPS,200mb Divergence and Streamlines,Tropical and dynamics,Value,Divergence,,,yes,,,1,200_stream_div
+RDPS,300mb Q-Vector Divergence (QG forcing for vertical motion) and Height,Tropical and dynamics,Value,-# div Q,Heights,,,,,1,300_qvector_div
+RDPS,850mb Vorticity and Streamlines,Tropical and dynamics,Value,Relative vorticity,,,yes,,,1,850_stream_vort
+RDPS,"850mb Equivalent Potential Temperature, Wind and Height",Tropical and dynamics,Value,Equivalent potential temperature,Heights,yes,,,,1,850_thetae_ht
+RDPS,"850mb Vorticity, 500mb Height, 200mb Wind",Tropical and dynamics,Value,#mb relative vorticity,Heights,yes,,,,1,850vor_500ht_200wd
+RDPS,850-200mb Deep-Layer Wind Shear,Tropical and dynamics,Value,Shear magnitude,Pressure,yes,,,,1,shear_850_200
+RDPS,850-200mb Mean Wind (Steering Flow),Tropical and dynamics,Value,Mean wind speed,Pressure,yes,,,,1,steering_850_200
+RDPS,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperature,Pressure,yes,,,,1,700_temp_mslp
+RDPS,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
+RDPS,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
+REFS,Chance of # in or more of Snow in # hours,Probability: precipitation,Chance of a limit,Chance (% of the # members) of # in or more of new snow in the last # hours,,,,,3/6/12/24 | 1/3/6/12/18,17,prob_snow_12h_12in prob_snow_12h_18in prob_snow_12h_1in prob_snow_12h_3in prob_snow_12h_6in ...
+REFS,Chance of #-hour Rain over the #-year Recurrence Amount,Surface,Chance of a limit,"Chance (%, within the neighborhood) that the #-hour rain passes the #-year recurrence amount",,,,,1/2/5/10/25/50/100,7,ffri_6h_100yr ffri_6h_10yr ffri_6h_1yr ffri_6h_25yr ffri_6h_2yr ...
 REFS,Probability of # in or more of rain in an hour,Probability: precipitation,Chance of a limit,Chance,,,,,1/3 | 0.25/0.5/1/2,6,prob_precip_1h_0.25in prob_precip_1h_0.5in prob_precip_1h_1in prob_precip_3h_0.5in prob_precip_3h_1in ...
 REFS,"Pooled REFS + MPAS: chance of # dBZ or more, last # runs of each",Severe: storm structure,Chance of a limit,"Share of the pooled members (REFS, NSSL MPAS-HT and MPAS-RN; last # runs of each) at the level, nearby",,,,,40/50 | 2/3,4,pool_refc_40_lag2 pool_refc_40_lag3 pool_refc_50_lag2 pool_refc_50_lag3
 REFS,Mean #-#mb Thickness,Precipitation and moisture,Ensemble: members / spread,Mean #mb Thickness,Thickness,,,,850/1000 | 500/700/850,3,ens_1000_500_thick ens_1000_850_thick ens_850_700_thick
@@ -1242,9 +1527,11 @@ REFS,Mean #-hour Precipitation,Precipitation and moisture,Ensemble: members / sp
 REFS,"Probability of Ceiling under #,# ft",Probability: aviation and visibility,Chance of a limit,"Chance of a ceiling under #,# ft",,,,,1000/2000/3000,3,ens_prob_ceil_1000ft ens_prob_ceil_2000ft ens_prob_ceil_3000ft
 REFS,Probability of #-hour Precipitation over # in,Probability: precipitation,Chance of a limit,Chance of more than # in of rain in # hours,,,,,0.25/0.5/1,3,ens_prob_precip_6h_0.25in ens_prob_precip_6h_0.5in ens_prob_precip_6h_1in
 REFS,Probability of CAPE over #,Probability: severe and storms,Chance of a limit,Chance of mixed-layer CAPE over # J/kg,,,,,500/1000/2000,3,ens_prob_cape_1000 ens_prob_cape_2000 ens_prob_cape_500
-REFS,Probability of # in or more of snow in # hours,Probability: precipitation,Chance of a limit,Chance,,,,,1/3,2,prob_snow_3h_1in prob_snow_3h_3in
+REFS,"Localized PM Mean Precipitation, # hours",Precipitation and moisture,Value,"Localized probability-matched mean precipitation, # hours",,,,,03/06,2,pmm_precip_p03 pmm_precip_p06
+REFS,Chance of # in or more of Snow in # hour,Probability: precipitation,Chance of a limit,Chance (% of the # members) of # in or more of new snow in the last # hour,,,,,1/3,2,prob_snow_1h_1in prob_snow_1h_3in
 REFS,Probability of Composite Reflectivity of # dBZ or more,Probability: severe and storms,Chance of a limit,Chance of the echo reaching the level,,,,,40/50,2,prob_refc_40 prob_refc_50
 REFS,"Pooled REFS + MPAS: chance of # dBZ or more, most recent runs",Severe: storm structure,Chance of a limit,"Share of the pooled members (REFS, NSSL MPAS-HT and MPAS-RN; most recent runs) at the level, nearby",,,,,40/50,2,pool_refc_40 pool_refc_50
+REFS,Chance of Rain over the #-hour Flash Flood Guidance,Surface,Chance of a limit,"Chance (%, within the neighborhood) that the rain of the last # hours passes the flash flood guidance",,,,,03/06,2,ffg_chance_p03 ffg_chance_p06
 REFS,#mb Vorticity and Height,Tropical and dynamics,Ensemble: members / spread,Vorticity of the mean wind,Heights,,,,250/500,2,ens_250_vort_ht ens_500_vort_ht
 REFS,#mb Wind,Upper air,Ensemble: members / spread,Mean wind speed,Heights,yes,,,250/850,2,ens_250_wnd ens_850_wnd
 REFS,#mb Relative Humidity,Upper air,Ensemble: members / spread,Mean relative humidity,Heights,yes,,,700/850,2,ens_700_rh ens_850_rh
@@ -1263,6 +1550,7 @@ REFS,Snow Total Mean,Precipitation and moisture,Ensemble: members / spread,Mean 
 REFS,Snow Total Spread,Precipitation and moisture,Ensemble: members / spread,Spread of the snow since the start of the run,,,,,,1,ens_snow_total_sprd
 REFS,"Ensemble Mean Precipitation, 1 hour",Precipitation and moisture,Value,Mean precipitation in the last hour,,,,,,1,mean_precip_p01
 REFS,"Ensemble Mean Precipitation, 3 hours",Precipitation and moisture,Value,Mean precipitation in the last # hours,,,,,,1,mean_precip_p03
+REFS,"Localized PM Mean Precipitation, 1 hour",Precipitation and moisture,Value,"Localized probability-matched mean precipitation, # hour",,,,,,1,pmm_precip_p01
 REFS,Probability of Ceiling under 500 ft,Probability: aviation and visibility,Chance of a limit,Chance of a ceiling under # ft,,,,,,1,ens_prob_ceil_500ft
 REFS,Probability of 2-5 km Updraft Helicity of 75 or more (last hour),Probability: severe and storms,Chance of a limit,Chance of rotating updrafts,,,,,,1,prob_uphl_75
 REFS,Probability of 10m Wind Speeds over 25 kt,Probability: temperature and wind,Chance of a limit,Chance of a # m wind over # kt,,,,,,1,ens_prob_10m_wind_25kt
@@ -1271,22 +1559,28 @@ REFS,Mean Convective Available Potential Energy,Severe: instability,Ensemble: me
 REFS,Mean Convective Inhibition,Severe: instability,Ensemble: members / spread,Mean surface-based CIN,,,,,,1,ens_cin
 REFS,RRFS Updraft Helicity with the Members' Chance of 75 or more,Severe: rotation and shear,Chance of a limit,RRFS # km updraft helicity in the last hour,Chance contour,,,,,1,combo_uphl_chance
 REFS,Strongest 2-5 km Updraft Helicity of any member (last hour),Severe: rotation and shear,Value,Updraft helicity,,,,,,1,max_uphl
+REFS,Probability-Matched Mean 2-5 km Updraft Helicity (last hour),Severe: rotation and shear,Chance of a limit,Probability-matched mean of the strongest # km updraft helicity of the last hour,,,,,,1,pmm_uphl
 REFS,RRFS Radar with the Members' Chance of 40 dBZ or more,Severe: storm structure,Chance of a limit,RRFS composite reflectivity,Chance contour,,,,,1,combo_refc_chance
+REFS,Probability-Matched Mean Echo Top,Severe: storm structure,Chance of a limit,Probability-matched mean echo top,,,,,,1,pmm_echo_top
+REFS,Probability-Matched Mean Composite Reflectivity,Severe: storm structure,Chance of a limit,Probability-matched mean composite reflectivity,,,,,,1,pmm_refc
 REFS,Mean 10m Winds,Surface,Ensemble: members / spread,Mean # m wind speed,,yes,,,,1,ens_10m_wind
 REFS,Mean 2m Temperature,Surface,Ensemble: members / spread,Mean # m temperature,,,,,,1,ens_2m_temp
 REFS,Mean Sea Level Pressure and Spread,Surface,Ensemble: members / spread,Spread of the sea level pressure,Pressure,,,,,1,ens_mslp
+REFS,Chance of Rain over the 1-hour Flash Flood Guidance,Surface,Chance of a limit,"Chance (%, within the neighborhood) that the rain of the last # hour passes the flash flood guidance",,,,,,1,ffg_chance_p01
 REFS,Ensemble Mean 2 m Temperature,Surface,Value,Mean # m temperature,,,,,,1,mean_2m_temp
+REFS,Probability-Matched Mean Hourly Maximum Reflectivity (1 km),Surface,Chance of a limit,Probability-matched mean of the hourly maximum reflectivity at # km,,,,,,1,pmm_maxref
 RRFS,Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,01/03/06/12/24/36/48/60,8,precip_p01 precip_p03 precip_p06 precip_p12 precip_p24 ...
+RRFS,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+RRFS,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
 RRFS,"MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
+RRFS,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
 RRFS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+RRFS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 RRFS,"MSLP, #-#mb thickness and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,850/1000 | 700/850,2,1000_850_thick_type 850_700_thick_type
 RRFS,#-# km Storm-Relative Helicity,Severe: rotation and shear,Value,Storm-relative helicity,,,,,1/3,2,helicity_1km helicity_3km
 RRFS,Maximum #-# km Relative Vorticity in the last hour,Severe: rotation and shear,Value,Relative vorticity,,,,,1/2,2,max_relv_0_1km max_relv_0_2km
 RRFS,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
 RRFS,#mb Wind,Upper air,Value,Wind speed,,yes,,,250/300,2,250_wnd 300_wnd
-RRFS,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-RRFS,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-RRFS,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 RRFS,Aerosol optical thickness,Air quality and smoke,Value,Aerosol optical thickness,,yes,,,,1,aod
 RRFS,Dust aloft (column),Air quality and smoke,Value,Dust (PM#) in the whole column,,yes,,,,1,dust_column
 RRFS,Dust emissions,Air quality and smoke,Value,Dust lifted into the air (micrograms per square meter per second): the dust sources,,yes,,,,1,dust_emission
@@ -1317,6 +1611,8 @@ RRFS,Total Column Precipitable Water,Precipitation and moisture,Value,Precipitab
 RRFS,Precipitation Rate,Precipitation and moisture,Value,Precipitation rate,,,,,,1,precip_rate
 RRFS,"MSLP, 1000-500mb thickness and Precipitation Rate (Rain / Snow / Mixed)",Precipitation and moisture,Value,Precipitation rate per hour,"Pressure,Thickness",,,yes,,1,precip_rate_type
 RRFS,MSLP and Precipitation (Rain / Snow / Mixed),Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,,1,precip_type
+RRFS,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+RRFS,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
 RRFS,Total Snowfall since the start of the run,Precipitation and moisture,Value,Snowfall since the start of the run,,,,,,1,snow_total
 RRFS,SHIP (Significant Hail Parameter),Severe: composite indices,Value,"SHIP: under # not significant, # favorable for hail of # in or more, over # very high",Other lines,,,,,1,ship
 RRFS,"STP (Significant Tornado Parameter, fixed layer)",Severe: composite indices,Value,"STP: over #, most significant tornadoes with a supercell; under #, most non-tornadic ones",,,,,,1,stp
@@ -1366,16 +1662,17 @@ RRFS,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable wa
 RRFS,925mb Temperature and Wind,Upper air,Value,# mb temperature,,yes,,,,1,925_temp_wnd
 RRFS,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
 RRFS-AK,Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,01/03/06/12/24/36/48/60,8,precip_p01 precip_p03 precip_p06 precip_p12 precip_p24 ...
+RRFS-AK,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+RRFS-AK,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
 RRFS-AK,"MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
+RRFS-AK,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
 RRFS-AK,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+RRFS-AK,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 RRFS-AK,"MSLP, #-#mb thickness and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,850/1000 | 700/850,2,1000_850_thick_type 850_700_thick_type
 RRFS-AK,#-# km Storm-Relative Helicity,Severe: rotation and shear,Value,Storm-relative helicity,,,,,1/3,2,helicity_1km helicity_3km
 RRFS-AK,Maximum #-# km Relative Vorticity in the last hour,Severe: rotation and shear,Value,Relative vorticity,,,,,1/2,2,max_relv_0_1km max_relv_0_2km
 RRFS-AK,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
 RRFS-AK,#mb Wind,Upper air,Value,Wind speed,,yes,,,250/300,2,250_wnd 300_wnd
-RRFS-AK,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-RRFS-AK,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-RRFS-AK,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 RRFS-AK,Cloud Ceiling,Aviation and visibility,Value,Ceiling,,,,,,1,ceiling
 RRFS-AK,Surface Visibility,Aviation and visibility,Value,Visibility,,,,,,1,vis
 RRFS-AK,"1-hr Minimum Relative Humidity, 10m Wind",Boundary layer and fire weather,Value,Lowest relative humidity of the last hour,,yes,,,,1,2m_rh_10m_wnd
@@ -1397,6 +1694,8 @@ RRFS-AK,Total Column Precipitable Water,Precipitation and moisture,Value,Precipi
 RRFS-AK,Precipitation Rate,Precipitation and moisture,Value,Precipitation rate,,,,,,1,precip_rate
 RRFS-AK,"MSLP, 1000-500mb thickness and Precipitation Rate (Rain / Snow / Mixed)",Precipitation and moisture,Value,Precipitation rate per hour,"Pressure,Thickness",,,yes,,1,precip_rate_type
 RRFS-AK,MSLP and Precipitation (Rain / Snow / Mixed),Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,,1,precip_type
+RRFS-AK,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+RRFS-AK,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
 RRFS-AK,Total Snowfall since the start of the run,Precipitation and moisture,Value,Snowfall since the start of the run,,,,,,1,snow_total
 RRFS-AK,SHIP (Significant Hail Parameter),Severe: composite indices,Value,"SHIP: under # not significant, # favorable for hail of # in or more, over # very high",Other lines,,,,,1,ship
 RRFS-AK,"STP (Significant Tornado Parameter, fixed layer)",Severe: composite indices,Value,"STP: over #, most significant tornadoes with a supercell; under #, most non-tornadic ones",,,,,,1,stp
@@ -1444,16 +1743,17 @@ RRFS-AK,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable
 RRFS-AK,925mb Temperature and Wind,Upper air,Value,# mb temperature,,yes,,,,1,925_temp_wnd
 RRFS-AK,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
 RRFS-FIREWX,Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,01/03/06/12/24/36/48/60,8,precip_p01 precip_p03 precip_p06 precip_p12 precip_p24 ...
+RRFS-FIREWX,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+RRFS-FIREWX,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
 RRFS-FIREWX,"MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
+RRFS-FIREWX,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
 RRFS-FIREWX,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+RRFS-FIREWX,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 RRFS-FIREWX,"MSLP, #-#mb thickness and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,850/1000 | 700/850,2,1000_850_thick_type 850_700_thick_type
 RRFS-FIREWX,#-# km Storm-Relative Helicity,Severe: rotation and shear,Value,Storm-relative helicity,,,,,1/3,2,helicity_1km helicity_3km
 RRFS-FIREWX,Maximum #-# km Relative Vorticity in the last hour,Severe: rotation and shear,Value,Relative vorticity,,,,,1/2,2,max_relv_0_1km max_relv_0_2km
 RRFS-FIREWX,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
 RRFS-FIREWX,#mb Wind,Upper air,Value,Wind speed,,yes,,,250/300,2,250_wnd 300_wnd
-RRFS-FIREWX,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-RRFS-FIREWX,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-RRFS-FIREWX,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 RRFS-FIREWX,Cloud Ceiling,Aviation and visibility,Value,Ceiling,,,,,,1,ceiling
 RRFS-FIREWX,Surface Visibility,Aviation and visibility,Value,Visibility,,,,,,1,vis
 RRFS-FIREWX,"1-hr Minimum Relative Humidity, 10m Wind",Boundary layer and fire weather,Value,Lowest relative humidity of the last hour,,yes,,,,1,2m_rh_10m_wnd
@@ -1475,6 +1775,8 @@ RRFS-FIREWX,Total Column Precipitable Water,Precipitation and moisture,Value,Pre
 RRFS-FIREWX,Precipitation Rate,Precipitation and moisture,Value,Precipitation rate,,,,,,1,precip_rate
 RRFS-FIREWX,"MSLP, 1000-500mb thickness and Precipitation Rate (Rain / Snow / Mixed)",Precipitation and moisture,Value,Precipitation rate per hour,"Pressure,Thickness",,,yes,,1,precip_rate_type
 RRFS-FIREWX,MSLP and Precipitation (Rain / Snow / Mixed),Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,,1,precip_type
+RRFS-FIREWX,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+RRFS-FIREWX,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
 RRFS-FIREWX,Total Snowfall since the start of the run,Precipitation and moisture,Value,Snowfall since the start of the run,,,,,,1,snow_total
 RRFS-FIREWX,SHIP (Significant Hail Parameter),Severe: composite indices,Value,"SHIP: under # not significant, # favorable for hail of # in or more, over # very high",Other lines,,,,,1,ship
 RRFS-FIREWX,"STP (Significant Tornado Parameter, fixed layer)",Severe: composite indices,Value,"STP: over #, most significant tornadoes with a supercell; under #, most non-tornadic ones",,,,,,1,stp
@@ -1522,16 +1824,17 @@ RRFS-FIREWX,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipit
 RRFS-FIREWX,925mb Temperature and Wind,Upper air,Value,# mb temperature,,yes,,,,1,925_temp_wnd
 RRFS-FIREWX,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
 RRFS-HI,Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,01/03/06/12/24/36/48/60,8,precip_p01 precip_p03 precip_p06 precip_p12 precip_p24 ...
+RRFS-HI,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+RRFS-HI,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
 RRFS-HI,"MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
+RRFS-HI,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
 RRFS-HI,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+RRFS-HI,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 RRFS-HI,"MSLP, #-#mb thickness and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,850/1000 | 700/850,2,1000_850_thick_type 850_700_thick_type
 RRFS-HI,#-# km Storm-Relative Helicity,Severe: rotation and shear,Value,Storm-relative helicity,,,,,1/3,2,helicity_1km helicity_3km
 RRFS-HI,Maximum #-# km Relative Vorticity in the last hour,Severe: rotation and shear,Value,Relative vorticity,,,,,1/2,2,max_relv_0_1km max_relv_0_2km
 RRFS-HI,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
 RRFS-HI,#mb Wind,Upper air,Value,Wind speed,,yes,,,250/300,2,250_wnd 300_wnd
-RRFS-HI,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-RRFS-HI,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-RRFS-HI,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 RRFS-HI,Cloud Ceiling,Aviation and visibility,Value,Ceiling,,,,,,1,ceiling
 RRFS-HI,Surface Visibility,Aviation and visibility,Value,Visibility,,,,,,1,vis
 RRFS-HI,"1-hr Minimum Relative Humidity, 10m Wind",Boundary layer and fire weather,Value,Lowest relative humidity of the last hour,,yes,,,,1,2m_rh_10m_wnd
@@ -1553,6 +1856,8 @@ RRFS-HI,Total Column Precipitable Water,Precipitation and moisture,Value,Precipi
 RRFS-HI,Precipitation Rate,Precipitation and moisture,Value,Precipitation rate,,,,,,1,precip_rate
 RRFS-HI,"MSLP, 1000-500mb thickness and Precipitation Rate (Rain / Snow / Mixed)",Precipitation and moisture,Value,Precipitation rate per hour,"Pressure,Thickness",,,yes,,1,precip_rate_type
 RRFS-HI,MSLP and Precipitation (Rain / Snow / Mixed),Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,,1,precip_type
+RRFS-HI,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+RRFS-HI,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
 RRFS-HI,Total Snowfall since the start of the run,Precipitation and moisture,Value,Snowfall since the start of the run,,,,,,1,snow_total
 RRFS-HI,SHIP (Significant Hail Parameter),Severe: composite indices,Value,"SHIP: under # not significant, # favorable for hail of # in or more, over # very high",Other lines,,,,,1,ship
 RRFS-HI,"STP (Significant Tornado Parameter, fixed layer)",Severe: composite indices,Value,"STP: over #, most significant tornadoes with a supercell; under #, most non-tornadic ones",,,,,,1,stp
@@ -1600,16 +1905,17 @@ RRFS-HI,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable
 RRFS-HI,925mb Temperature and Wind,Upper air,Value,# mb temperature,,yes,,,,1,925_temp_wnd
 RRFS-HI,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
 RRFS-NA,Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,01/03/06/12/24/36/48/60,8,precip_p01 precip_p03 precip_p06 precip_p12 precip_p24 ...
+RRFS-NA,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+RRFS-NA,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
 RRFS-NA,"MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
+RRFS-NA,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
 RRFS-NA,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+RRFS-NA,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 RRFS-NA,"MSLP, #-#mb thickness and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,850/1000 | 700/850,2,1000_850_thick_type 850_700_thick_type
 RRFS-NA,#-# km Storm-Relative Helicity,Severe: rotation and shear,Value,Storm-relative helicity,,,,,1/3,2,helicity_1km helicity_3km
 RRFS-NA,Maximum #-# km Relative Vorticity in the last hour,Severe: rotation and shear,Value,Relative vorticity,,,,,1/2,2,max_relv_0_1km max_relv_0_2km
 RRFS-NA,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
 RRFS-NA,#mb Wind,Upper air,Value,Wind speed,,yes,,,250/300,2,250_wnd 300_wnd
-RRFS-NA,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-RRFS-NA,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-RRFS-NA,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 RRFS-NA,Cloud Ceiling,Aviation and visibility,Value,Ceiling,,,,,,1,ceiling
 RRFS-NA,Surface Visibility,Aviation and visibility,Value,Visibility,,,,,,1,vis
 RRFS-NA,"1-hr Minimum Relative Humidity, 10m Wind",Boundary layer and fire weather,Value,Lowest relative humidity of the last hour,,yes,,,,1,2m_rh_10m_wnd
@@ -1631,6 +1937,8 @@ RRFS-NA,Total Column Precipitable Water,Precipitation and moisture,Value,Precipi
 RRFS-NA,Precipitation Rate,Precipitation and moisture,Value,Precipitation rate,,,,,,1,precip_rate
 RRFS-NA,"MSLP, 1000-500mb thickness and Precipitation Rate (Rain / Snow / Mixed)",Precipitation and moisture,Value,Precipitation rate per hour,"Pressure,Thickness",,,yes,,1,precip_rate_type
 RRFS-NA,MSLP and Precipitation (Rain / Snow / Mixed),Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,,1,precip_type
+RRFS-NA,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+RRFS-NA,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
 RRFS-NA,Total Snowfall since the start of the run,Precipitation and moisture,Value,Snowfall since the start of the run,,,,,,1,snow_total
 RRFS-NA,SHIP (Significant Hail Parameter),Severe: composite indices,Value,"SHIP: under # not significant, # favorable for hail of # in or more, over # very high",Other lines,,,,,1,ship
 RRFS-NA,"STP (Significant Tornado Parameter, fixed layer)",Severe: composite indices,Value,"STP: over #, most significant tornadoes with a supercell; under #, most non-tornadic ones",,,,,,1,stp
@@ -1678,16 +1986,17 @@ RRFS-NA,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable
 RRFS-NA,925mb Temperature and Wind,Upper air,Value,# mb temperature,,yes,,,,1,925_temp_wnd
 RRFS-NA,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
 RRFS-PR,Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,01/03/06/12/24/36/48/60,8,precip_p01 precip_p03 precip_p06 precip_p12 precip_p24 ...
+RRFS-PR,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+RRFS-PR,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
 RRFS-PR,"MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
+RRFS-PR,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
 RRFS-PR,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+RRFS-PR,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 RRFS-PR,"MSLP, #-#mb thickness and precipitation type",Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,850/1000 | 700/850,2,1000_850_thick_type 850_700_thick_type
 RRFS-PR,#-# km Storm-Relative Helicity,Severe: rotation and shear,Value,Storm-relative helicity,,,,,1/3,2,helicity_1km helicity_3km
 RRFS-PR,Maximum #-# km Relative Vorticity in the last hour,Severe: rotation and shear,Value,Relative vorticity,,,,,1/2,2,max_relv_0_1km max_relv_0_2km
 RRFS-PR,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
 RRFS-PR,#mb Wind,Upper air,Value,Wind speed,,yes,,,250/300,2,250_wnd 300_wnd
-RRFS-PR,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-RRFS-PR,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-RRFS-PR,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 RRFS-PR,Cloud Ceiling,Aviation and visibility,Value,Ceiling,,,,,,1,ceiling
 RRFS-PR,Surface Visibility,Aviation and visibility,Value,Visibility,,,,,,1,vis
 RRFS-PR,"1-hr Minimum Relative Humidity, 10m Wind",Boundary layer and fire weather,Value,Lowest relative humidity of the last hour,,yes,,,,1,2m_rh_10m_wnd
@@ -1709,6 +2018,8 @@ RRFS-PR,Total Column Precipitable Water,Precipitation and moisture,Value,Precipi
 RRFS-PR,Precipitation Rate,Precipitation and moisture,Value,Precipitation rate,,,,,,1,precip_rate
 RRFS-PR,"MSLP, 1000-500mb thickness and Precipitation Rate (Rain / Snow / Mixed)",Precipitation and moisture,Value,Precipitation rate per hour,"Pressure,Thickness",,,yes,,1,precip_rate_type
 RRFS-PR,MSLP and Precipitation (Rain / Snow / Mixed),Precipitation and moisture,Value,"Precipitation (green rain, blue snow, pink mixed), hours #","Pressure,Thickness",,,yes,,1,precip_type
+RRFS-PR,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+RRFS-PR,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
 RRFS-PR,Total Snowfall since the start of the run,Precipitation and moisture,Value,Snowfall since the start of the run,,,,,,1,snow_total
 RRFS-PR,SHIP (Significant Hail Parameter),Severe: composite indices,Value,"SHIP: under # not significant, # favorable for hail of # in or more, over # very high",Other lines,,,,,1,ship
 RRFS-PR,"STP (Significant Tornado Parameter, fixed layer)",Severe: composite indices,Value,"STP: over #, most significant tornadoes with a supercell; under #, most non-tornadic ones",,,,,,1,stp
@@ -1782,9 +2093,15 @@ RRFSD,Effective Storm Relative Helicity,Severe: rotation and shear,Value,Effecti
 RRFSD,2 m Dewpoint,Surface,Value,# m dewpoint,,,,,,1,dewpoint_2m
 RRFSD,Freezing Level Height,Surface,Value,Freezing level above ground,,,,,,1,fzl
 RRFSD,2 m Mixing Ratio,Surface,Value,# m water vapor mixing ratio,,,,,,1,mixr_2m
+RRFSD,Sea Level Pressure and Surface Wind (analysis),Surface,Value,Sea level pressure,Pressure,yes,,,,1,pmsl_wnd
+RRFSD,Sea Level Pressure and Surface Wind (SPC style),Surface,Value,(lines only),Pressure,yes,,,,1,pmsl_wnd_spc
 RRFSD,2 m Relative Humidity,Surface,Value,# m relative humidity,,,,,,1,rh_2m
 RRFSD,2 m Temperature,Surface,Value,# m temperature,,,,,,1,temp_2m
 RRFSD,2 m Equivalent Potential Temperature,Surface,Value,# m equivalent potential temperature,,,,,,1,thetae_2m
+RRFSD,"500mb Height, Temperature and Wind (analysis)",Upper air,Value,# mb wind speed,"Heights,Temperature",yes,,,,1,500_ht_temp_wnd
+RRFSD,"500mb Height, Temperature and Wind (SPC style)",Upper air,Value,(lines only),"Heights,Temperature",yes,,,,1,500_ht_temp_wnd_spc
+RRFSD,"850mb Height, Temperature and Wind (analysis)",Upper air,Value,"# mb wind speed, # kt and over","Heights,Temperature,Wind speed",yes,,,,1,850_ht_temp_wnd
+RRFSD,"850mb Height, Temperature and Wind (SPC style)",Upper air,Value,(lines only),"Heights,Temperature,Wind speed",yes,,,,1,850_ht_temp_wnd_spc
 RTMA,Cloud Ceiling,Aviation and visibility,Value,Ceiling,,,,,,1,ceiling
 RTMA,2-meter Visibility,Aviation and visibility,Value,Visibility,,,,,,1,visibility
 RTMA,10 m Wind and Gust,Surface,Value,# m wind gust,,yes,,,,1,10m_wnd_gust
@@ -1815,6 +2132,12 @@ RTMA-PR,10 m Wind and Gust,Surface,Value,# m wind gust,,yes,,,,1,10m_wnd_gust
 RTMA-PR,2 m Dewpoint and 10 m Wind,Surface,Value,# m dewpoint,,yes,,,,1,2m_dewp_10m_wnd
 RTMA-PR,2 m Temperature and 10 m Wind,Surface,Value,# m temperature,,yes,,,,1,2m_temp_10m_wnd
 RTMA-PR,Total Cloud Cover and 10 m Wind,Surface,Value,Total cloud cover,,yes,,,,1,total_cloud_cover
+RTMA-RU,Cloud Ceiling,Aviation and visibility,Value,Ceiling,,,,,,1,ceiling
+RTMA-RU,2-meter Visibility,Aviation and visibility,Value,Visibility,,,,,,1,visibility
+RTMA-RU,10 m Wind and Gust,Surface,Value,# m wind gust,,yes,,,,1,10m_wnd_gust
+RTMA-RU,2 m Dewpoint and 10 m Wind,Surface,Value,# m dewpoint,,yes,,,,1,2m_dewp_10m_wnd
+RTMA-RU,2 m Temperature and 10 m Wind,Surface,Value,# m temperature,,yes,,,,1,2m_temp_10m_wnd
+RTMA-RU,Total Cloud Cover and 10 m Wind,Surface,Value,Total cloud cover,,yes,,,,1,total_cloud_cover
 SEAS5,Precipitation: departure of the month,Precipitation and moisture,Value,Precipitation of the month against the ECMWF climate: month # of the forecast,,,,,,1,seas5_precip_departure
 SEAS5,Precipitation: total of the month,Precipitation and moisture,Value,Precipitation of the month: month # of the forecast,,,,,,1,seas5_precip
 SEAS5,Sea Level Pressure: departure of the month,Surface,Value,"Sea level pressure, the month's mean against the ECMWF climate (mb): month # of the forecast",,,,,,1,seas5_mslp_departure
@@ -1848,34 +2171,39 @@ SFCOA,Effective Storm Relative Helicity,Severe: rotation and shear,Value,Effecti
 SFCOA,2 m Dewpoint,Surface,Value,# m dewpoint,,,,,,1,dewpoint_2m
 SFCOA,Freezing Level Height,Surface,Value,Freezing level above ground,,,,,,1,fzl
 SFCOA,2 m Mixing Ratio,Surface,Value,# m water vapor mixing ratio,,,,,,1,mixr_2m
+SFCOA,Sea Level Pressure and Surface Wind (analysis),Surface,Value,Sea level pressure,Pressure,yes,,,,1,pmsl_wnd
+SFCOA,"Surface Wind (SFCOA) and Sea Level Pressure (HRRR), SPC style",Surface,Value,(lines only),Pressure,yes,,,,1,pmsl_wnd_spc
 SFCOA,2 m Relative Humidity,Surface,Value,# m relative humidity,,,,,,1,rh_2m
 SFCOA,2 m Temperature,Surface,Value,# m temperature,,,,,,1,temp_2m
 SFCOA,2 m Equivalent Potential Temperature,Surface,Value,# m equivalent potential temperature,,,,,,1,thetae_2m
-SPCGEFS,GEFS-MLP Hail Probability (Significant),Probability: severe and storms,Chance of a limit,Chance of hail severe within # miles,,,,,,1,gefsmlp_hail_sig
-SPCGEFS,GEFS-MLP Hail Probability (Any Severe),Probability: severe and storms,Chance of a limit,Chance of hail severe within # miles,,,,,,1,gefsmlp_hail_std
-SPCGEFS,GEFS-MLP Any Severe Probability (Significant),Probability: severe and storms,Chance of a limit,Chance of severe severe within # miles,,,,,,1,gefsmlp_severe_sig
-SPCGEFS,GEFS-MLP Any Severe Probability (Any Severe),Probability: severe and storms,Chance of a limit,Chance of severe severe within # miles,,,,,,1,gefsmlp_severe_std
-SPCGEFS,GEFS-MLP Tornado Probability (Significant),Probability: severe and storms,Chance of a limit,Chance of tor severe within # miles,,,,,,1,gefsmlp_tor_sig
-SPCGEFS,GEFS-MLP Tornado Probability (Any Severe),Probability: severe and storms,Chance of a limit,Chance of tor severe within # miles,,,,,,1,gefsmlp_tor_std
-SPCGEFS,GEFS-MLP Wind Probability (Significant),Probability: severe and storms,Chance of a limit,Chance of wind severe within # miles,,,,,,1,gefsmlp_wind_sig
-SPCGEFS,GEFS-MLP Wind Probability (Any Severe),Probability: severe and storms,Chance of a limit,Chance of wind severe within # miles,,,,,,1,gefsmlp_wind_std
-SPCGEFS,"GEFSCT Thunderstorm Probability (24-hour, 12Z to 12Z)",Probability: severe and storms,Chance of a limit,Chance of a thunderstorm in the convective day,,,,,,1,thunder_24hr
+SFCOA,"500mb Height, Temperature and Wind (analysis)",Upper air,Value,# mb wind speed,"Heights,Temperature",yes,,,,1,500_ht_temp_wnd
+SFCOA,"500mb Height, Temperature and Wind (SPC style)",Upper air,Value,(lines only),"Heights,Temperature",yes,,,,1,500_ht_temp_wnd_spc
+SFCOA,"850mb Height, Temperature and Wind (analysis)",Upper air,Value,"# mb wind speed, # kt and over","Heights,Temperature,Wind speed",yes,,,,1,850_ht_temp_wnd
+SFCOA,"850mb Height, Temperature and Wind (SPC style)",Upper air,Value,(lines only),"Heights,Temperature,Wind speed",yes,,,,1,850_ht_temp_wnd_spc
+SPCGEFS,GEFS-MLP Hail Probability (Significant) (North America only),Probability: severe and storms,Chance of a limit,"Chance of significant severe hail within # miles (%), North America only",,,,,,1,gefsmlp_hail_sig
+SPCGEFS,GEFS-MLP Hail Probability (Any Severe) (North America only),Probability: severe and storms,Chance of a limit,"Chance of severe hail within # miles (%), North America only",,,,,,1,gefsmlp_hail_std
+SPCGEFS,GEFS-MLP Any Severe Probability (Significant) (North America only),Probability: severe and storms,Chance of a limit,"Chance of significant any severe weather within # miles (%), North America only",,,,,,1,gefsmlp_severe_sig
+SPCGEFS,GEFS-MLP Any Severe Probability (Any Severe) (North America only),Probability: severe and storms,Chance of a limit,"Chance of any severe weather within # miles (%), North America only",,,,,,1,gefsmlp_severe_std
+SPCGEFS,GEFS-MLP Tornado Probability (Significant) (North America only),Probability: severe and storms,Chance of a limit,"Chance of significant a tornado within # miles (%), North America only",,,,,,1,gefsmlp_tor_sig
+SPCGEFS,GEFS-MLP Tornado Probability (Any Severe) (North America only),Probability: severe and storms,Chance of a limit,"Chance of a tornado within # miles (%), North America only",,,,,,1,gefsmlp_tor_std
+SPCGEFS,GEFS-MLP Wind Probability (Significant) (North America only),Probability: severe and storms,Chance of a limit,"Chance of significant severe wind within # miles (%), North America only",,,,,,1,gefsmlp_wind_sig
+SPCGEFS,GEFS-MLP Wind Probability (Any Severe) (North America only),Probability: severe and storms,Chance of a limit,"Chance of severe wind within # miles (%), North America only",,,,,,1,gefsmlp_wind_std
+SPCGEFS,"GEFSCT Thunderstorm Probability (24-hour, 12Z to 12Z; North America only)",Probability: severe and storms,Chance of a limit,"Chance of a thunderstorm in the convective day (%), North America only",,,,,,1,thunder_24hr
 SPCPOST,REFSCT Thunderstorm Probability (#-hour),Probability: severe and storms,Chance of a limit,"Chance of a thunderstorm, #-hour",,,,,1/4,2,thunder_1hr thunder_4hr
-SPCPOST,GREFS Calibrated Hail Probability (4-hour),Probability: severe and storms,Chance of a limit,"Chance of hail severe within # miles, # hours",,,,,,1,severe_hail_4hr
-SPCPOST,GREFS Calibrated Hail Probability (rest of the convective day),Probability: severe and storms,Chance of a limit,"Chance of hail severe within # miles, rest of the convective day",,,,,,1,severe_hail_full
-SPCPOST,GREFS Calibrated Tornado Probability (4-hour),Probability: severe and storms,Chance of a limit,"Chance of tor severe within # miles, # hours",,,,,,1,severe_tor_4hr
-SPCPOST,GREFS Calibrated Tornado Probability (rest of the convective day),Probability: severe and storms,Chance of a limit,"Chance of tor severe within # miles, rest of the convective day",,,,,,1,severe_tor_full
-SPCPOST,GREFS Calibrated Wind Probability (4-hour),Probability: severe and storms,Chance of a limit,"Chance of wind severe within # miles, # hours",,,,,,1,severe_wind_4hr
-SPCPOST,GREFS Calibrated Wind Probability (rest of the convective day),Probability: severe and storms,Chance of a limit,"Chance of wind severe within # miles, rest of the convective day",,,,,,1,severe_wind_full
+SPCPOST,GREFS Calibrated Hail Probability (4-hour),Probability: severe and storms,Chance of a limit,"Chance of severe hail within # miles, # hours",,,,,,1,severe_hail_4hr
+SPCPOST,GREFS Calibrated Hail Probability (rest of the convective day),Probability: severe and storms,Chance of a limit,"Chance of severe hail within # miles, rest of the convective day",,,,,,1,severe_hail_full
+SPCPOST,GREFS Calibrated Tornado Probability (4-hour),Probability: severe and storms,Chance of a limit,"Chance of a tornado within # miles, # hours",,,,,,1,severe_tor_4hr
+SPCPOST,GREFS Calibrated Tornado Probability (rest of the convective day),Probability: severe and storms,Chance of a limit,"Chance of a tornado within # miles, rest of the convective day",,,,,,1,severe_tor_full
+SPCPOST,GREFS Calibrated Wind Probability (4-hour),Probability: severe and storms,Chance of a limit,"Chance of severe wind within # miles, # hours",,,,,,1,severe_wind_4hr
+SPCPOST,GREFS Calibrated Wind Probability (rest of the convective day),Probability: severe and storms,Chance of a limit,"Chance of severe wind within # miles, rest of the convective day",,,,,,1,severe_wind_full
 SPCPOST,REFSCT Thunderstorm Probability (rest of the convective day),Probability: severe and storms,Chance of a limit,"Chance of a thunderstorm, rest of the convective day",,,,,,1,thunder_full
 SPCREFS,Wind > # mph and RH < #% (ensemble probability),SPC REFS: Fire weather,Chance of a limit,Wind > # mph and RH < #% (ensemble probability),Temperature,,,,010/015/020/025/030/035 | 010/015/020/025/030,14,rh2m_s10m_prob_t<010_t>030 rh2m_s10m_prob_t<015_t>015 rh2m_s10m_prob_t<015_t>020 rh2m_s10m_prob_t<015_t>025 rh2m_s10m_prob_t<020_t>015 ...
 SPCREFS,#-h Snowfall > # in (ensemble probability),SPC REFS: Precipitation,Chance of a limit,#-h Snowfall > # in (ensemble probability),,,,,01/12 | 001/002/004/008/012,5,snow_01h_acc_prob_t>001 snow_01h_acc_prob_t>002 snow_12h_acc_prob_t>004 snow_12h_acc_prob_t>008 snow_12h_acc_prob_t>012
 SPCREFS,#-h QPF > # in (ensemble probability),SPC REFS: Precipitation,Chance of a limit,#-h QPF > # in (ensemble probability),,,,,01/06 | 001/002/003,4,qpf_01h_acc_prob_t>001 qpf_06h_acc_prob_t>001 qpf_06h_acc_prob_t>002 qpf_06h_acc_prob_t>003
 SPCREFS,SBCAPE > # J/kg (ensemble probability),SPC REFS: Instability and shear,Chance of a limit,SBCAPE > # J/kg (ensemble probability),,,,,500/1000/2000,3,sbcape_prob_t>1000 sbcape_prob_t>2000 sbcape_prob_t>500
 SPCREFS,#-h Snowfall > # in (ensemble probability),SPC REFS: Precipitation,Chance of a limit,#-h Snowfall > # in (ensemble probability),,,,,004/008/012,3,snow_24h_acc_overlap12h_prob_t>004 snow_24h_acc_overlap12h_prob_t>008 snow_24h_acc_overlap12h_prob_t>012
+SPCREFS,"#mb Wind Speed, Barbs and Height (ensemble mean)",SPC REFS: Surface and upper air,Value,# mb wind speed,Heights,yes,,,500/700/850,3,500_wnd_ht 700_wnd_ht 850_wnd_ht
 SPCREFS,# mb Temperature (ensemble mean),SPC REFS: Surface and upper air,Value,# mb Temperature (ensemble mean),,,,,500/700/850,3,t500_mean t700_mean t850_mean
-SPCREFS,"# mb Wind, west-east component (ensemble mean)",SPC REFS: Surface and upper air,Value,"# mb Wind, west-east component (ensemble mean)",,,,,500/700/850,3,u500_mean u700_mean u850_mean
-SPCREFS,"# mb Wind, south-north component (ensemble mean)",SPC REFS: Surface and upper air,Value,"# mb Wind, south-north component (ensemble mean)",,,,,500/700/850,3,v500_mean v700_mean v850_mean
 SPCREFS,# mb Height (ensemble mean),SPC REFS: Surface and upper air,Value,# mb Height (ensemble mean),,,,,500/700/850,3,z500_mean z700_mean z850_mean
 SPCREFS,Fosberg Index > # (ensemble probability),SPC REFS: Fire weather,Chance of a limit,Fosberg Index > # (ensemble probability),Temperature,,,,050/075,2,fosberg_prob_t>050 fosberg_prob_t>075
 SPCREFS,#-# km Storm-Relative Helicity (ensemble mean),SPC REFS: Instability and shear,Value,# km Storm-Relative Helicity (ensemble mean),,,,,01/03,2,srh01_mean srh03_mean
@@ -1915,8 +2243,6 @@ SPCREFS,"Surface-Based CIN (ensemble mean, shown as magnitude)",SPC REFS: Instab
 SPCREFS,0-6 km Shear Magnitude (ensemble mean),SPC REFS: Instability and shear,Value,# km Shear Magnitude (ensemble mean),,,,,,1,shrmag06_mean
 SPCREFS,24-h Max Fixed-Layer Significant Tornado Parameter (ensemble mean),SPC REFS: Instability and shear,Value,#-h Max Fixed-Layer Significant Tornado Parameter,,,,,,1,stp_fixed_24h_max_overlap12h_mean
 SPCREFS,Fixed-Layer Significant Tornado Parameter (ensemble mean),SPC REFS: Instability and shear,Value,Fixed-Layer Significant Tornado Parameter,,,,,,1,stp_fixed_mean
-SPCREFS,"0-6 km Shear, west-east component (ensemble mean)",SPC REFS: Instability and shear,Value,"# km Shear, west-east component (ensemble mean)",,,,,,1,ushr06_mean
-SPCREFS,"0-6 km Shear, south-north component (ensemble mean)",SPC REFS: Instability and shear,Value,"# km Shear, south-north component (ensemble mean)",,,,,,1,vshr06_mean
 SPCREFS,3-h FRAM Ice Accretion (ensemble mean),SPC REFS: Precipitation,Value,#-h FRAM Ice Accretion (ensemble mean),,,,,,1,frzr_fram_03h_acc_mean
 SPCREFS,24-h FRAM Ice Accretion (ensemble mean),SPC REFS: Precipitation,Value,#-h FRAM Ice Accretion (ensemble mean),,,,,,1,frzr_fram_24h_acc_overlap12h_mean
 SPCREFS,3-h Freezing Rain QPF (ensemble maximum),SPC REFS: Precipitation,Value,#-h Freezing Rain QPF (ensemble maximum),,,,,,1,frzr_qpf_03h_acc_max
@@ -1942,6 +2268,7 @@ SPCREFS,Composite Reflectivity (one member),SPC REFS: Severe storms,Value,Compos
 SPCREFS,Composite Reflectivity (ensemble maximum),SPC REFS: Severe storms,Value,Composite Reflectivity (ensemble maximum),,,,,,1,cref_max
 SPCREFS,"Composite Reflectivity > 40 dBZ, 40-km neighborhood probability",SPC REFS: Severe storms,Chance of a limit,"Composite Reflectivity > # dBZ, #-km neighborhood probability",,,,,,1,cref_nmep_r013_t040
 SPCREFS,Composite Reflectivity Paintball > 40 dBZ,SPC REFS: Severe storms,Value,Composite Reflectivity Paintball > # dBZ: each member over the limit in its own color,Chance contour,,,yes,,1,cref_pb_t040
+SPCREFS,"Composite Reflectivity Paintball > 40 dBZ, with NSSL MPAS",SPC REFS: Severe storms,Value,Composite Reflectivity Paintball > # dBZ: each member over the limit in its own color; NSSL MPAS (experimental) painted and counted,Chance contour,,,yes,,1,cref_pb_t040_mpas
 SPCREFS,4-h Max Reflectivity (ensemble maximum),SPC REFS: Severe storms,Value,#-h Max Reflectivity (ensemble maximum),Chance contour,,,,,1,maxref1km_04h_max_overlap_max
 SPCREFS,24-h Max Reflectivity (ensemble maximum),SPC REFS: Severe storms,Value,#-h Max Reflectivity (ensemble maximum),Chance contour,,,,,1,maxref1km_24h_max_overlap12h_max
 SPCREFS,"4-h Max Reflectivity > 40 dBZ, neighborhood probability",SPC REFS: Severe storms,Chance of a limit,"#-h Max Reflectivity > # dBZ, neighborhood probability",,,,,,1,maxref1km_mucape_04h_max_overlap_nmep_r013_t>040
@@ -1964,6 +2291,7 @@ SPCREFS,4-h Max Updraft Speed (ensemble maximum),SPC REFS: Severe storms,Value,#
 SPCREFS,4-h Paintball Updraft Speed > 20 m/s,SPC REFS: Severe storms,Value,#-h Paintball Updraft Speed > # m/s: each member over the limit in its own color,Chance contour,,,yes,,1,wmax_04h_max_overlap_pb_t020
 SPCREFS,24-h Max Updraft Speed (ensemble maximum),SPC REFS: Severe storms,Value,#-h Max Updraft Speed (ensemble maximum),Chance contour,,,,,1,wmax_24h_max_overlap12h_max
 SPCREFS,24-h Paintball Updraft Speed > 20 m/s,SPC REFS: Severe storms,Value,#-h Paintball Updraft Speed > # m/s: each member over the limit in its own color,Chance contour,,,yes,,1,wmax_24h_max_overlap12h_pb_t020
+SPCREFS,10m Wind Speed and Barbs (ensemble mean),SPC REFS: Surface and upper air,Value,# m wind speed,,yes,,,,1,10m_wnd
 SPCREFS,High Cloud Cover (ensemble mean),SPC REFS: Surface and upper air,Value,High Cloud Cover (ensemble mean),,,,,,1,cld_high_mean
 SPCREFS,Low Cloud Cover (ensemble mean),SPC REFS: Surface and upper air,Value,Low Cloud Cover (ensemble mean),,,,,,1,cld_low_mean
 SPCREFS,Mid Cloud Cover (ensemble mean),SPC REFS: Surface and upper air,Value,Mid Cloud Cover (ensemble mean),,,,,,1,cld_mid_mean
@@ -1979,13 +2307,11 @@ SPCREFS,1-h Max 10-m Wind (ensemble mean),SPC REFS: Surface and upper air,Value,
 SPCREFS,1-h Max 10-m Wind (ensemble minimum),SPC REFS: Surface and upper air,Value,#-h Max #-m Wind (ensemble minimum),Temperature,,,,,1,s10m_01h_max_min
 SPCREFS,2-m Temperature (ensemble mean),SPC REFS: Surface and upper air,Value,#-m Temperature (ensemble mean),,,,,,1,t2m_mean
 SPCREFS,2-m Dewpoint (ensemble mean),SPC REFS: Surface and upper air,Value,#-m Dewpoint (ensemble mean),,,,,,1,td2m_mean
-SPCREFS,"10-m Wind, west-east component (ensemble mean)",SPC REFS: Surface and upper air,Value,"#-m Wind, west-east component (ensemble mean)",,,,,,1,u10m_mean
-SPCREFS,"10-m Wind, south-north component (ensemble mean)",SPC REFS: Surface and upper air,Value,"#-m Wind, south-north component (ensemble mean)",,,,,,1,v10m_mean
-UKMO,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925,4,100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
-UKMO,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/850,4,100_wnd_ht 500_wnd_ht 50_wnd_ht 850_wnd_ht
+UKMO,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,50/100/500/700/850/925/1000,7,1000_wnd_ht 100_wnd_ht 500_wnd_ht 50_wnd_ht 700_wnd_ht ...
+UKMO,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,50/100/850/925/1000,5,1000_temp_ht 100_temp_ht 50_temp_ht 850_temp_ht 925_temp_ht
 UKMO,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+UKMO,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 UKMO,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-UKMO,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
 UKMO,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
 UKMO,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
 UKMO,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
@@ -2033,19 +2359,23 @@ WOOF-NAM,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure ch
 WOOF-NAM,Simulated Composite Radar Reflectivity,Severe: storm structure,Value,Composite reflectivity,,,,,,1,sim_radar_comp
 WOOF-NAM,"MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
 WOOF-NAM,MSLP and 10m Wind,Surface,Value,# m wind speed,Pressure,yes,,,,1,mslp_10m_wind
-WOOF-NAM-HOSTED,Total Precipitation every # hour,Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,01/03/06/12/24/36/48/60,8,precip_p01 precip_p03 precip_p06 precip_p12 precip_p24 ...
-WOOF-NAM-HOSTED,"MSLP, #-#mb thickness and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Thickness",,,,850/1000 | 500/700/850,3,1000_500_thick 1000_850_thick 850_700_thick
+WOOF-NAM-HOSTED,"Total Precipitation, every # Hours",Precipitation and moisture,Value,"Precipitation, hours #",,,,,03/06/12/24/48,5,precip_p03 precip_p06 precip_p12 precip_p24 precip_p48
+WOOF-NAM-HOSTED,"Snowfall at #:#, every # Hours",Precipitation and moisture,Value,"Snowfall at #:# (the model's snow water), hours #",,,,,03/06/12/24/48,5,snow_water_p03 snow_water_p06 snow_water_p12 snow_water_p24 snow_water_p48
+WOOF-NAM-HOSTED,"Freezing Rain, every # Hours",Surface,Value,"Freezing rain (water), hours #",,,,,03/06/12/24/48,5,frzr_p03 frzr_p06 frzr_p12 frzr_p24 frzr_p48
+WOOF-NAM-HOSTED,"Ice Pellets, every # Hours",Surface,Value,"Ice pellets (water), hours #",,,,,03/06/12/24/48,5,pellets_p03 pellets_p06 pellets_p12 pellets_p24 pellets_p48
+WOOF-NAM-HOSTED,#mb Height and Wind,Upper air,Value,Wind speed,Heights,yes,,,500/700/850/925/1000,5,1000_wnd_ht 500_wnd_ht 700_wnd_ht 850_wnd_ht 925_wnd_ht
+WOOF-NAM-HOSTED,"Snowfall every # hours, Snow Depth Rises",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), the # hours to hour #",,,,,03/06/12/24,4,snowdepth_pos_p03 snowdepth_pos_p06 snowdepth_pos_p12 snowdepth_pos_p24
+WOOF-NAM-HOSTED,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925/1000,3,1000_temp_ht 850_temp_ht 925_temp_ht
 WOOF-NAM-HOSTED,#mb Wind and Height,Upper air,Value,Wind speed,Heights,,,,200/250/300,3,200_wnd_ht 250_wnd_ht 300_wnd_ht
+WOOF-NAM-HOSTED,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850/925,3,500_rh_ht 850_rh_ht 925_rh_ht
 WOOF-NAM-HOSTED,"#mb Vorticity, Wind, and Height",Tropical and dynamics,Value,Relative vorticity,Heights,yes,,,500/850,2,500_vort_ht 850_vort_ht
-WOOF-NAM-HOSTED,#mb Relative Humidity and Height,Upper air,Value,Relative humidity,Heights,yes,,,500/850,2,500_rh_ht 850_rh_ht
-WOOF-NAM-HOSTED,#mb Wind and Height,Upper air,Value,Wind speed,Heights,yes,,,500/850,2,500_wnd_ht 850_wnd_ht
-WOOF-NAM-HOSTED,"#mb Temperature, Wind and Height",Upper air,Value,Temperature,Heights,yes,,,850/925,2,850_temp_ht 925_temp_ht
 WOOF-NAM-HOSTED,MSLP and 48-hour Change,Changes and trends,Change,Sea level pressure change,Pressure,,,,,1,mslp_trend
 WOOF-NAM-HOSTED,500mb Height and 48-hour Change,Changes and trends,Change,#mb height change,Heights,,,,,1,z500_trend
-WOOF-NAM-HOSTED,"MSLP, 10m wind and precipitation",Precipitation and moisture,Value,"Precipitation, hours #",Pressure,yes,,,,1,10m_wnd_precip
-WOOF-NAM-HOSTED,"MSLP, 850mb temperature and precipitation",Precipitation and moisture,Value,"Precipitation, hours #","Pressure,Temperature",,,,,1,850_temp_mslp_precip
 WOOF-NAM-HOSTED,MSLP and Precipitable Water,Precipitation and moisture,Value,Precipitable water,Pressure,,,,,1,mslp_pwat
-WOOF-NAM-HOSTED,Total Accumulated Precipitation of Period,Precipitation and moisture,Value,"Precipitation, hours #",Pressure,,,,,1,precip_ptot
+WOOF-NAM-HOSTED,"Total Precipitation, Total since the Start",Precipitation and moisture,Value,"Precipitation, hours #",,,,,,1,precip_ptot
+WOOF-NAM-HOSTED,"Snowfall, Snow Depth Rises since the Start",Precipitation and moisture,Value,"Snowfall (the snow depth's rises), hours #",,,,,,1,snowdepth_pos_ptot
+WOOF-NAM-HOSTED,Snow Depth,Precipitation and moisture,Value,Snow depth,,,,,,1,snow_depth
+WOOF-NAM-HOSTED,"Snowfall at 10:1, Total since the Start",Precipitation and moisture,Value,"Snowfall at #:# (the model's snow water), hours #",,,,,,1,snow_water_ptot
 WOOF-NAM-HOSTED,Surface-Based CAPE and the 850-500mb Wind Crossover,Severe: instability,Value,Surface-based CAPE,Other lines,yes,,,,1,sbcape_crossover
 WOOF-NAM-HOSTED,"Surface-Based CAPE, MSLP and 10m Wind",Severe: instability,Value,Surface-based CAPE,Pressure,yes,,,,1,sbcape_wind
 WOOF-NAM-HOSTED,Surface-Based CAPE and CIN,Severe: instability,Value,CAPE,Other lines,,,,,1,sfc_cape_cin
@@ -2053,7 +2383,9 @@ WOOF-NAM-HOSTED,Simulated Composite Radar Reflectivity,Severe: storm structure,V
 WOOF-NAM-HOSTED,"MSLP, 10m wind, 2m temperature",Surface,Value,# m temperature,Pressure,yes,,,,1,10m_wnd_2m_temp
 WOOF-NAM-HOSTED,"MSLP, 10m wind, 2m dewpoint",Surface,Value,# m dewpoint,Pressure,yes,,,,1,2m_dewpoint
 WOOF-NAM-HOSTED,"2 m Relative Humidity (from temperature and dewpoint), MSLP and 10m Wind",Surface,Value,# m relative humidity,Pressure,yes,,,,1,2m_rh_10m_wnd_derived
+WOOF-NAM-HOSTED,"Freezing Rain, Total since the Start",Surface,Value,"Freezing rain (water), hours #",,,,,,1,frzr_ptot
 WOOF-NAM-HOSTED,MSLP and 10m Wind,Surface,Value,# m wind speed,Pressure,yes,,,,1,mslp_10m_wind
+WOOF-NAM-HOSTED,"Ice Pellets, Total since the Start",Surface,Value,"Ice pellets (water), hours #",,,,,,1,pellets_ptot
 WOOF-NAM-HOSTED,"200mb Divergence, Wind and Height",Tropical and dynamics,Value,Divergence,Heights,yes,,,,1,200_div_wnd
 WOOF-NAM-HOSTED,200mb Divergence and Streamlines,Tropical and dynamics,Value,Divergence,,,yes,,,1,200_stream_div
 WOOF-NAM-HOSTED,300mb Q-Vector Divergence (QG forcing for vertical motion) and Height,Tropical and dynamics,Value,-# div Q,Heights,,,,,1,300_qvector_div
@@ -2066,7 +2398,7 @@ WOOF-NAM-HOSTED,"700mb Temperature, Wind and MSLP",Upper air,Value,#mb temperatu
 WOOF-NAM-HOSTED,850-700mb Mean Relative Humidity,Upper air,Value,Mean relative humidity of # and # mb,,,,,,1,850_700_rh
 WOOF-NAM-HOSTED,"850mb Height, Precipitable Water and Wind",Upper air,Value,Precipitable water,Heights,yes,,,,1,850_pw_ht
 WOOF-NAM-HOSTED,"700-300mb Mean Relative Humidity, 500mb Height and Wind",Upper air,Value,"Mean relative humidity, #mb",Heights,yes,,,,1,rh_700_300
-WPC-PPP,"# hr Rain, chance of # in or more",Rain: chance of an amount,Chance of a limit,WPC # hour liquid: chance of # in or more,,,,,24/36/48/72 | 0/1/2/3/4/6/8/12 | 0/00/01/10/25/50,44,ppp_24h_qpf_prob_0p01 ppp_24h_qpf_prob_0p10 ppp_24h_qpf_prob_0p25 ppp_24h_qpf_prob_0p50 ppp_24h_qpf_prob_12p0 ...
+WPC-PPP,"# hr Rain, chance of # in or more",Rain: chance of an amount,Chance of a limit,WPC # hour liquid: chance of # in or more,,,,,24/36/48/72 | 0/1/2/3/4/6/8/12 | 00/0/01/10/25/50,44,ppp_24h_qpf_prob_0p01 ppp_24h_qpf_prob_0p10 ppp_24h_qpf_prob_0p25 ppp_24h_qpf_prob_0p50 ppp_24h_qpf_prob_12p0 ...
 WPC-PPP,"# hr Ice, chance of # in or more",Ice: chance of an amount,Chance of a limit,WPC # hour freezing rain: chance of # in or more,,,,,24/36/48/72 | 0/1/2 | 00/01/10/25/50/75,36,ppp_24h_zr_prob_0p01 ppp_24h_zr_prob_0p10 ppp_24h_zr_prob_0p25 ppp_24h_zr_prob_0p50 ppp_24h_zr_prob_0p75 ...
 WPC-PPP,"# hr Snow, chance of # in or more",Snow: chance of an amount,Chance of a limit,WPC # hour snow: chance of # in or more,,,,,24/36/48/72 | 0/1/2/4/6/8/12/18 | 0/00/10,32,ppp_24h_sn_prob_0p10 ppp_24h_sn_prob_12p0 ppp_24h_sn_prob_18p0 ppp_24h_sn_prob_1p00 ppp_24h_sn_prob_2p00 ...
 WPC-PPP,"# hr Ice, #th percentile","Ice: amount in the period (expected, percentiles)",Amount: expected / percentile,"WPC # hour freezing rain, #th percentile of the members",,,,,24/36/48/72 | 05/10/25/50/75/90/95,28,ppp_24h_zr_p05 ppp_24h_zr_p10 ppp_24h_zr_p25 ppp_24h_zr_p50 ppp_24h_zr_p75 ...

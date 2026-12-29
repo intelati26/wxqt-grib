@@ -1,6 +1,9 @@
 // Tests of the climatology numerics: the calendar, the file's band order, the stored days, the packing and the smooth upsampling.
 #include <cmath>
 #include <cstdio>
+#include <string>
+#include <set>
+#include <algorithm>
 #include "gfs/GfsClimate.h"
 #include "gfs/GfsData.h"
 #include "gfs/GfsModels.h"
@@ -84,7 +87,7 @@ int main() {
         const auto gfs = modelSource("GFS"), nbm = modelSource("NBM");
         CHECK(gfs.fileUrl(run, 24, "") == "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261008/12/atmos/gfs.t12z.pgrb2.0p25.f024");
         CHECK(nbm.fileUrl(run, 6, "") == "https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.20261008/12/core/blend.t12z.core.f006.co.grib2");
-        CHECK(gfs.cycleHours == 6 && gfs.probeHour == 0 && !gfs.warp.enabled && nbm.cycleHours == 1 && nbm.probeHour == 1 && nbm.warp.enabled);
+        CHECK(gfs.cycleHours == 6 && gfs.probeHour == 120 && !gfs.warp.enabled && nbm.cycleHours == 1 && nbm.probeHour == 1 && nbm.warp.enabled);
         {
             const auto ge = modelSource("GEFS");
             const GfsData::Run r{"20261008", "12"};
@@ -117,7 +120,12 @@ int main() {
             GfsData::Run missing;
             const bool foundNone = nothingThere.latestRun(missing);
             CHECK(!foundNone);
-            CHECK(static_cast<int>(asked.size()) == source.cyclesToTry);   // nothing there: every cycle tried, no run
+            // nothing there: every cycle tried on the model's own server, then (since 2026-11-15) the newest three on its other server, if it has one; no run
+            const auto hostOf = [] (const std::string& url) { return url.substr(0, url.find('/', 8)); };
+            const auto own = std::count_if(asked.begin(), asked.end(), [&] (const std::string& url) { return hostOf(url) == hostOf(asked.front()); });
+            CHECK(static_cast<int>(own) == source.cyclesToTry);
+            CHECK(static_cast<int>(asked.size()) - static_cast<int>(own) == (source.id == "NBM" ? 0 : 3));
+            CHECK(std::set<std::string>(asked.begin(), asked.end()).size() == asked.size());   // (nothing asked for twice)
             asked.clear();
             GfsData::Config all;
             all.bytes = [&asked] (const std::string& url, long long, long long) { asked.push_back(url); return QByteArray{"1:0:d=2026100812:TMP:2 m above ground:anl:\n"}; };
@@ -125,7 +133,7 @@ int main() {
             GfsData::Run found;
             const bool foundOne = everythingThere.latestRun(found);
             CHECK(foundOne);
-            CHECK(asked.size() == 1 && asked[0].compare(asked[0].size() - 4, 4, ".idx") == 0 && asked[0].find(source.id == "NBM" ? "f001" : "f000") != std::string::npos);   // the probe hour's index
+            CHECK(asked.size() == 1 && asked[0].compare(asked[0].size() - 4, 4, ".idx") == 0 && asked[0].find(source.id == "NBM" ? "f001" : "f120") != std::string::npos);   // the probe hour's index
             CHECK(found.cycle.size() == 2 && found.date.size() == 8 && std::stoi(found.cycle) % source.cycleHours == 0);
         }
     }

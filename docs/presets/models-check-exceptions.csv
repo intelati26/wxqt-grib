@@ -3,6 +3,7 @@ AROME,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value
 ARPEGE,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
 CFS30,cfs30_t2m_precip,Next days: temperature and precipitation against the normal,Value (field at a level),line family outside the list: Other lines
 ERA5,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
+GDPS,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
 GEFS,200_1176_ht,200mb 1176 Height Contours,"Ensemble (members, spread)",statistic not read
 GEFS,200_1188_ht,200mb 1188 Height Contours,"Ensemble (members, spread)",statistic not read
 GEFS,200_1200_ht,200mb 1200 Height Contours,"Ensemble (members, spread)",statistic not read
@@ -29,6 +30,10 @@ GFS,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (
 GFS,sfc_cape_cin,Surface-Based CAPE and CIN,Value (field at a level),line family outside the list: Other lines
 GFS-ANL,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
 GFS-ANL,sfc_cape_cin,Surface-Based CAPE and CIN,Value (field at a level),line family outside the list: Other lines
+GFS05,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
+GFS05,sfc_cape_cin,Surface-Based CAPE and CIN,Value (field at a level),line family outside the list: Other lines
+GFS1,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
+GFS1,sfc_cape_cin,Surface-Based CAPE and CIN,Value (field at a level),line family outside the list: Other lines
 GFS1-ANL,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
 GFS1-ANL,sfc_cape_cin,Surface-Based CAPE and CIN,Value (field at a level),line family outside the list: Other lines
 GRAPES,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
@@ -56,6 +61,7 @@ HRRR,best_cape_cin,Most Unstable CAPE and CIN,Value (field at a level),line fami
 HRRR,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
 HRRR,sfc_cape_cin,Surface-Based CAPE and CIN,Value (field at a level),line family outside the list: Other lines
 HRRR,sim_radar_comp,Composite Reflectivity with Updraft Helicity of 40 or more,Value (field at a level),line family outside the list: Other lines
+HRRR,300_ht_temp_wnd_spc,"300mb Height, Divergence and Wind (SPC style)",Value (field at a level),line family outside the list: Other lines
 HRRR-AK,ship,SHIP (Significant Hail Parameter),Value (field at a level),line family outside the list: Other lines
 HRRR-AK,best_cape_cin,Most Unstable CAPE and CIN,Value (field at a level),line family outside the list: Other lines
 HRRR-AK,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
@@ -63,8 +69,10 @@ HRRR-AK,sfc_cape_cin,Surface-Based CAPE and CIN,Value (field at a level),line fa
 HRRR-AK,sim_radar_comp,Composite Reflectivity with Updraft Helicity of 40 or more,Value (field at a level),line family outside the list: Other lines
 ICON,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
 ICON-2I,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
+ICON-D2,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
 ICON-EU,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
 IFS,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
+IFS25,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
 MPAS-HT,ship,SHIP (Significant Hail Parameter),Value (field at a level),line family outside the list: Other lines
 MPAS-HT,best_cape_cin,Most Unstable CAPE and CIN,Value (field at a level),line family outside the list: Other lines
 MPAS-HT,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
@@ -90,8 +98,23 @@ NBM,prob_tstm,Thunderstorm Probability,Chance,no limit (fixed definition)
 NBM,tstm_prob,Thunderstorm Probability (6 hours ending),Chance,no limit (fixed definition)
 RAP-ANL,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
 RAP-ANL,sfc_cape_cin,Surface-Based CAPE and CIN,Value (field at a level),line family outside the list: Other lines
+RDPS,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
 REFS,combo_uphl_chance,RRFS Updraft Helicity with the Members' Chance of 75 or more,Chance,not a chance family (chance contour over a base chart)
+REFS,pmm_uphl,Probability-Matched Mean 2-5 km Updraft Helicity (last hour),Chance,not a chance (a probability-matched mean amount)
 REFS,combo_refc_chance,RRFS Radar with the Members' Chance of 40 dBZ or more,Chance,not a chance family (chance contour over a base chart)
+REFS,pmm_echo_top,Probability-Matched Mean Echo Top,Chance,not a chance (a probability-matched mean amount)
+REFS,pmm_refc,Probability-Matched Mean Composite Reflectivity,Chance,not a chance (a probability-matched mean amount)
+REFS,ffg_chance_p01,Chance of Rain over the 1-hour Flash Flood Guidance,Chance,no limit (fixed definition)
+REFS,ffg_chance_p03,Chance of Rain over the 3-hour Flash Flood Guidance,Chance,no limit (fixed definition)
+REFS,ffg_chance_p06,Chance of Rain over the 6-hour Flash Flood Guidance,Chance,no limit (fixed definition)
+REFS,ffri_6h_100yr,Chance of 6-hour Rain over the 100-year Recurrence Amount,Chance,no limit (fixed definition)
+REFS,ffri_6h_10yr,Chance of 6-hour Rain over the 10-year Recurrence Amount,Chance,no limit (fixed definition)
+REFS,ffri_6h_1yr,Chance of 6-hour Rain over the 1-year Recurrence Amount,Chance,no limit (fixed definition)
+REFS,ffri_6h_25yr,Chance of 6-hour Rain over the 25-year Recurrence Amount,Chance,no limit (fixed definition)
+REFS,ffri_6h_2yr,Chance of 6-hour Rain over the 2-year Recurrence Amount,Chance,no limit (fixed definition)
+REFS,ffri_6h_50yr,Chance of 6-hour Rain over the 50-year Recurrence Amount,Chance,no limit (fixed definition)
+REFS,ffri_6h_5yr,Chance of 6-hour Rain over the 5-year Recurrence Amount,Chance,no limit (fixed definition)
+REFS,pmm_maxref,Probability-Matched Mean Hourly Maximum Reflectivity (1 km),Chance,not a chance (a probability-matched mean amount)
 REFS,ens_250_vort_ht,250mb Vorticity and Height,"Ensemble (members, spread)",statistic not read
 REFS,ens_500_vort_ht,500mb Vorticity and Height,"Ensemble (members, spread)",statistic not read
 REFS,ens_250_wnd,250mb Wind,"Ensemble (members, spread)",statistic not read
@@ -130,15 +153,15 @@ RRFS-PR,best_cape_cin,Most Unstable CAPE and CIN,Value (field at a level),line f
 RRFS-PR,sbcape_crossover,Surface-Based CAPE and the 850-500mb Wind Crossover,Value (field at a level),line family outside the list: Other lines
 RRFS-PR,sfc_cape_cin,Surface-Based CAPE and CIN,Value (field at a level),line family outside the list: Other lines
 RRFS-PR,sim_radar_comp,Composite Reflectivity with Updraft Helicity of 40 or more,Value (field at a level),line family outside the list: Other lines
-SPCGEFS,gefsmlp_hail_sig,GEFS-MLP Hail Probability (Significant),Chance,no limit (fixed definition)
-SPCGEFS,gefsmlp_hail_std,GEFS-MLP Hail Probability (Any Severe),Chance,no limit (fixed definition)
-SPCGEFS,gefsmlp_severe_sig,GEFS-MLP Any Severe Probability (Significant),Chance,no limit (fixed definition)
-SPCGEFS,gefsmlp_severe_std,GEFS-MLP Any Severe Probability (Any Severe),Chance,no limit (fixed definition)
-SPCGEFS,gefsmlp_tor_sig,GEFS-MLP Tornado Probability (Significant),Chance,no limit (fixed definition)
-SPCGEFS,gefsmlp_tor_std,GEFS-MLP Tornado Probability (Any Severe),Chance,no limit (fixed definition)
-SPCGEFS,gefsmlp_wind_sig,GEFS-MLP Wind Probability (Significant),Chance,no limit (fixed definition)
-SPCGEFS,gefsmlp_wind_std,GEFS-MLP Wind Probability (Any Severe),Chance,no limit (fixed definition)
-SPCGEFS,thunder_24hr,"GEFSCT Thunderstorm Probability (24-hour, 12Z to 12Z)",Chance,no limit (fixed definition)
+SPCGEFS,gefsmlp_hail_sig,GEFS-MLP Hail Probability (Significant) (North America only),Chance,no limit (fixed definition)
+SPCGEFS,gefsmlp_hail_std,GEFS-MLP Hail Probability (Any Severe) (North America only),Chance,no limit (fixed definition)
+SPCGEFS,gefsmlp_severe_sig,GEFS-MLP Any Severe Probability (Significant) (North America only),Chance,no limit (fixed definition)
+SPCGEFS,gefsmlp_severe_std,GEFS-MLP Any Severe Probability (Any Severe) (North America only),Chance,no limit (fixed definition)
+SPCGEFS,gefsmlp_tor_sig,GEFS-MLP Tornado Probability (Significant) (North America only),Chance,no limit (fixed definition)
+SPCGEFS,gefsmlp_tor_std,GEFS-MLP Tornado Probability (Any Severe) (North America only),Chance,no limit (fixed definition)
+SPCGEFS,gefsmlp_wind_sig,GEFS-MLP Wind Probability (Significant) (North America only),Chance,no limit (fixed definition)
+SPCGEFS,gefsmlp_wind_std,GEFS-MLP Wind Probability (Any Severe) (North America only),Chance,no limit (fixed definition)
+SPCGEFS,thunder_24hr,"GEFSCT Thunderstorm Probability (24-hour, 12Z to 12Z; North America only)",Chance,no limit (fixed definition)
 SPCPOST,severe_hail_4hr,GREFS Calibrated Hail Probability (4-hour),Chance,no limit (fixed definition)
 SPCPOST,severe_hail_full,GREFS Calibrated Hail Probability (rest of the convective day),Chance,no limit (fixed definition)
 SPCPOST,severe_tor_4hr,GREFS Calibrated Tornado Probability (4-hour),Chance,no limit (fixed definition)

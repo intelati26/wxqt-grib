@@ -1,74 +1,81 @@
 model,chart entries,read by a family,percent read,ids shared with GFS,ids not in GFS,Value (field at a level),Precipitation (period),Chance,"Amount (expected, percentile)","Ensemble (members, spread)",Anomaly,Change,what did not read
 SPCGEFS,9,0,0,0,9,0,0,9,0,0,0,0,9 x no limit (fixed definition)
 SPCPOST,9,0,0,0,9,0,0,9,0,0,0,0,9 x no limit (fixed definition)
+REFS,100,76,76,0,100,2,5,62,0,31,0,0,10 x no limit (fixed definition); 8 x statistic not read; 4 x not a chance (a probability-matched mean amount); 2 x not a chance family (chance contour over a base chart)
 HREF,71,55,77,0,71,9,6,56,0,0,0,0,9 x no limit (fixed definition); 7 x not a chance (a probability-matched mean amount)
 NBM,53,44,83,4,49,21,5,24,3,0,0,0,9 x no limit (fixed definition)
-GEFS,134,114,85,65,69,53,20,8,10,34,4,5,18 x statistic not read; 2 x line family outside the list: Other lines
-REFS,66,56,85,0,66,2,2,31,0,31,0,0,8 x statistic not read; 2 x not a chance family (chance contour over a base chart)
 CFS30,7,6,86,0,7,5,2,0,0,0,0,0,1 x line family outside the list: Other lines
+GEFS,145,125,86,76,69,64,20,8,10,34,4,5,18 x statistic not read; 2 x line family outside the list: Other lines
 HAFSA,13,12,92,2,11,13,0,0,0,0,0,0,1 x line family outside the list: Waves
 HAFSB,13,12,92,2,11,13,0,0,0,0,0,0,1 x line family outside the list: Waves
-MPAS-HT,66,61,92,27,39,63,1,0,0,0,0,2,5 x line family outside the list: Other lines
-MPAS-RN,66,61,92,27,39,63,1,0,0,0,0,2,5 x line family outside the list: Other lines
-RAP-ANL,24,22,92,24,0,23,0,0,0,0,0,1,2 x line family outside the list: Other lines
-NARR,29,27,93,29,0,27,0,0,0,0,0,2,2 x line family outside the list: Other lines
-NAM-ANL,35,33,94,35,0,33,0,0,0,0,0,2,2 x line family outside the list: Other lines
-GFS-ANL,37,35,95,37,0,35,0,0,0,0,0,2,2 x line family outside the list: Other lines
-GFS1-ANL,37,35,95,37,0,35,0,0,0,0,0,2,2 x line family outside the list: Other lines
-HRRR,100,95,95,58,42,76,21,0,0,0,0,3,5 x line family outside the list: Other lines
-HRRR-AK,100,95,95,58,42,76,21,0,0,0,0,3,5 x line family outside the list: Other lines
-ICON-2I,20,19,95,20,0,18,0,0,0,0,0,2,1 x line family outside the list: Other lines
-RRFS,108,103,95,58,50,84,21,0,0,0,0,3,5 x line family outside the list: Other lines
-RRFS-AK,97,92,95,58,39,73,21,0,0,0,0,3,5 x line family outside the list: Other lines
-RRFS-FIREWX,97,92,95,58,39,73,21,0,0,0,0,3,5 x line family outside the list: Other lines
-RRFS-HI,97,92,95,58,39,73,21,0,0,0,0,3,5 x line family outside the list: Other lines
-RRFS-NA,97,92,95,58,39,73,21,0,0,0,0,3,5 x line family outside the list: Other lines
-RRFS-PR,97,92,95,58,39,73,21,0,0,0,0,3,5 x line family outside the list: Other lines
-WOOF-NAM-HOSTED,48,46,96,48,0,32,14,0,0,0,0,2,2 x line family outside the list: Other lines
-AROME,32,31,97,32,0,30,0,0,0,0,0,2,1 x line family outside the list: Other lines
-ARPEGE,34,33,97,34,0,32,0,0,0,0,0,2,1 x line family outside the list: Other lines
-GEPS,58,56,97,46,12,30,13,8,0,4,0,3,2 x line family outside the list: Other lines
-GRAPES,34,33,97,34,0,32,0,0,0,0,0,2,1 x line family outside the list: Other lines
-HRDPS,30,29,97,30,0,28,0,0,0,0,0,2,1 x line family outside the list: Other lines
-ICON,34,33,97,34,0,32,0,0,0,0,0,2,1 x line family outside the list: Other lines
-ICON-EU,32,31,97,32,0,30,0,0,0,0,0,2,1 x line family outside the list: Other lines
-UKMO,34,33,97,34,0,32,0,0,0,0,0,2,1 x line family outside the list: Other lines
-ERA5,43,42,98,43,0,41,0,0,0,0,0,2,1 x line family outside the list: Other lines
-GFS,106,104,98,106,0,77,20,0,0,0,6,3,2 x line family outside the list: Other lines
-IFS,66,65,98,66,0,41,19,0,0,0,4,2,1 x line family outside the list: Other lines
-SPCREFS,168,165,98,0,168,101,0,63,4,0,0,0,3 x two or more limits
-AIFS,46,46,100,46,0,34,7,0,0,0,3,2,
-AIGFS,50,50,100,50,0,33,12,0,0,0,3,2,
+NARR,30,28,93,30,0,28,0,0,0,0,0,2,2 x line family outside the list: Other lines
+RAP-ANL,29,27,93,29,0,28,0,0,0,0,0,1,2 x line family outside the list: Other lines
+MPAS-HT,77,72,94,38,39,74,1,0,0,0,0,2,5 x line family outside the list: Other lines
+MPAS-RN,77,72,94,38,39,74,1,0,0,0,0,2,5 x line family outside the list: Other lines
+HRRR,114,108,95,69,45,90,21,0,0,0,0,3,6 x line family outside the list: Other lines
+HRRR-AK,111,106,95,69,42,87,21,0,0,0,0,3,5 x line family outside the list: Other lines
+NAM-ANL,40,38,95,40,0,38,0,0,0,0,0,2,2 x line family outside the list: Other lines
+RRFS-AK,108,103,95,69,39,84,21,0,0,0,0,3,5 x line family outside the list: Other lines
+RRFS-FIREWX,108,103,95,69,39,84,21,0,0,0,0,3,5 x line family outside the list: Other lines
+RRFS-HI,108,103,95,69,39,84,21,0,0,0,0,3,5 x line family outside the list: Other lines
+RRFS-NA,108,103,95,69,39,84,21,0,0,0,0,3,5 x line family outside the list: Other lines
+RRFS-PR,108,103,95,69,39,84,21,0,0,0,0,3,5 x line family outside the list: Other lines
+GFS-ANL,48,46,96,48,0,46,0,0,0,0,0,2,2 x line family outside the list: Other lines
+GFS1-ANL,48,46,96,48,0,46,0,0,0,0,0,2,2 x line family outside the list: Other lines
+ICON-2I,25,24,96,25,0,23,0,0,0,0,0,2,1 x line family outside the list: Other lines
+RRFS,119,114,96,69,50,95,21,0,0,0,0,3,5 x line family outside the list: Other lines
+AROME,37,36,97,37,0,35,0,0,0,0,0,2,1 x line family outside the list: Other lines
+ARPEGE,39,38,97,39,0,37,0,0,0,0,0,2,1 x line family outside the list: Other lines
+GEPS,72,70,97,57,15,41,13,8,3,4,0,3,2 x line family outside the list: Other lines
+GFS05,73,71,97,73,0,52,18,0,0,0,0,3,2 x line family outside the list: Other lines
+GFS1,73,71,97,73,0,52,18,0,0,0,0,3,2 x line family outside the list: Other lines
+GRAPES,39,38,97,39,0,37,0,0,0,0,0,2,1 x line family outside the list: Other lines
+UKMO,39,38,97,39,0,37,0,0,0,0,0,2,1 x line family outside the list: Other lines
+WOOF-NAM-HOSTED,69,67,97,51,18,61,6,0,0,0,0,2,2 x line family outside the list: Other lines
+ERA5,48,47,98,48,0,46,0,0,0,0,0,2,1 x line family outside the list: Other lines
+GFS,117,115,98,117,0,88,20,0,0,0,6,3,2 x line family outside the list: Other lines
+HRDPS,60,59,98,48,12,51,6,0,0,0,0,3,1 x line family outside the list: Other lines
+ICON,58,57,98,58,0,46,9,0,0,0,0,3,1 x line family outside the list: Other lines
+ICON-D2,49,48,98,49,0,37,9,0,0,0,0,3,1 x line family outside the list: Other lines
+ICON-EU,58,57,98,58,0,46,9,0,0,0,0,3,1 x line family outside the list: Other lines
+RDPS,62,61,98,50,12,51,8,0,0,0,0,3,1 x line family outside the list: Other lines
+SPCREFS,163,160,98,3,160,96,0,63,4,0,0,0,3 x two or more limits
+GDPS,68,67,99,56,12,57,8,0,0,0,0,3,1 x line family outside the list: Other lines
+IFS,71,70,99,71,0,46,19,0,0,0,4,2,1 x line family outside the list: Other lines
+IFS25,69,68,99,69,0,44,19,0,0,0,4,2,1 x line family outside the list: Other lines
+AIFS,51,51,100,51,0,39,7,0,0,0,3,2,
+AIFS-ENS,27,27,100,0,27,0,0,6,6,15,0,0,
+AIGFS,55,55,100,55,0,38,12,0,0,0,3,2,
+AQM,4,4,100,0,4,4,0,0,0,0,0,0,
 AROME-HD,1,1,100,1,0,1,0,0,0,0,0,0,
 ARPEGE-EU,4,4,100,4,0,3,0,0,0,0,0,1,
 ARWEN,4,4,100,4,0,3,0,0,0,0,0,1,
-CFS,19,19,100,19,0,13,0,0,0,0,4,2,
-CFS-ANL,19,19,100,19,0,13,0,0,0,0,4,2,
+CFS,20,20,100,20,0,14,0,0,0,0,4,2,
+CFS-ANL,28,28,100,28,0,22,0,0,0,0,4,2,
 COPERNICUS,15,15,100,0,15,15,0,0,0,0,0,0,
 EC46,6,6,100,0,6,4,2,0,0,0,0,0,
 ENS-ALL,18,18,100,0,18,0,0,6,0,12,0,0,
-GDPS,32,32,100,32,0,30,0,0,0,0,0,2,
 GEFS-WAVE,10,10,100,0,10,10,0,0,0,0,0,0,
-GEOS-FP,64,64,100,55,9,62,0,0,0,0,0,2,
+GEOS-FP,66,66,100,57,9,64,0,0,0,0,0,2,
 GFS-WAVE,10,10,100,0,10,10,0,0,0,0,0,0,
-GSM,31,31,100,31,0,29,0,0,0,0,0,2,
-HGEFS,33,33,100,33,0,31,0,0,0,0,0,2,
-ICON-D2,7,7,100,7,0,6,0,0,0,0,0,1,
-IFS-ENS,21,21,100,0,21,0,0,6,0,15,0,0,
+GSM,36,36,100,36,0,34,0,0,0,0,0,2,
+HGEFS,38,38,100,38,0,36,0,0,0,0,0,2,
+IFS-ENS,28,28,100,0,28,0,0,6,7,15,0,0,
 MF-CURRENT,3,3,100,0,3,3,0,0,0,0,0,0,
 MF-SST,1,1,100,0,1,1,0,0,0,0,0,0,
 MF-WAVE,8,8,100,0,8,8,0,0,0,0,0,0,
 MRMS,1,1,100,1,0,1,0,0,0,0,0,0,
 MSM,4,4,100,4,0,3,0,0,0,0,0,1,
-MSM-UL,23,23,100,23,0,22,0,0,0,0,0,1,
-RRFSD,33,33,100,0,33,33,0,0,0,0,0,0,
+MSM-UL,28,28,100,28,0,27,0,0,0,0,0,1,
+RRFSD,39,39,100,0,39,39,0,0,0,0,0,0,
 RTMA,6,6,100,0,6,6,0,0,0,0,0,0,
 RTMA-AK,6,6,100,0,6,6,0,0,0,0,0,0,
 RTMA-GU,6,6,100,0,6,6,0,0,0,0,0,0,
 RTMA-HI,6,6,100,0,6,6,0,0,0,0,0,0,
 RTMA-PR,6,6,100,0,6,6,0,0,0,0,0,0,
+RTMA-RU,6,6,100,0,6,6,0,0,0,0,0,0,
 SEAS5,6,6,100,0,6,4,2,0,0,0,0,0,
-SFCOA,33,33,100,0,33,33,0,0,0,0,0,0,
+SFCOA,39,39,100,0,39,39,0,0,0,0,0,0,
 URMA,6,6,100,0,6,6,0,0,0,0,0,0,
 URMA-AK,6,6,100,0,6,6,0,0,0,0,0,0,
 URMA-HI,6,6,100,0,6,6,0,0,0,0,0,0,

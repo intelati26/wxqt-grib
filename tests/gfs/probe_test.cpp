@@ -54,7 +54,7 @@ int main(int argc, char ** argv) {
     product.fillTitle = "Test fill";
     product.quantity = GfsChart::Quantity::Temperature;
     product.overlays.push_back({"o_fill|Dewpoint (C)", Ramp{{{0, QColor{150, 110, 60, 150}}, {25, QColor{80, 60, 160, 150}}}}});
-    product.overlays.push_back({"snow", Ramp{{{0.1, QColor{170, 200, 255}}, {10, QColor{40, 60, 190}}}}});   // (a type fill: not in the read-out)
+    product.overlays.push_back({"snow", Ramp{{{0.1, QColor{170, 200, 255}}, {10, QColor{40, 60, 190}}}}});   // (a type fill: read out too, since 2026-12-23)
     grids["snow"] = made([] (double, double) { return 1.0; });
     GfsChart::ContourSet heights, pressure;
     heights.key = "h";
@@ -89,7 +89,7 @@ int main(int argc, char ** argv) {
         CHECK(probe.imageWidth == image.width() && probe.imageHeight == image.height());
         CHECK(probe.areaLeft == 8.0 && probe.areaTop == 54.0 && probe.areaWidth == 684.0 && probe.areaHeight > 200.0);
         CHECK(probe.us == fahrenheit && probe.validUtc.isValid() && probe.validUtc.toString("yyyyMMddHH") == "2026110900");
-        // the fields in the order they are read: the fill, the ticked fill, the two lines, the numbers at points, the values only in the read-out
+        // the fields in the order they are read: the fill, the ticked fill, the type fill, the two lines, the numbers at points, the values only in the read-out
         std::vector<std::string> labels;
         for (const auto& f : probe.fields) {
             labels.push_back(f.label);
@@ -99,15 +99,16 @@ int main(int argc, char ** argv) {
             std::printf(" [%s]", l.c_str());
         }
         std::printf("\n");
-        CHECK(labels.size() == 6);
-        if (labels.size() == 6) {
+        CHECK(labels.size() == 7);
+        if (labels.size() == 7) {
             CHECK(labels[0].rfind("Test fill (", 0) == 0);
             CHECK(labels[1].rfind("Dewpoint (", 0) == 0);
-            CHECK(labels[2] == "Height (dam)" && labels[3] == "p" && labels[4] == "Median" && labels[5] == "Limited by");
+            CHECK(labels[2].rfind("Snow", 0) == 0 && probe.fields[2].split);
+            CHECK(labels[3] == "Height (dam)" && labels[4] == "p" && labels[5] == "Median" && labels[6] == "Limited by");
             CHECK(probe.fields[0].convert && probe.fields[0].quantity == GfsChart::Quantity::Temperature);
             CHECK(probe.fields[1].convert && probe.fields[1].quantity == GfsChart::Quantity::Temperature);   // a temperature fill ticked on is in the user's units too
-            CHECK(probe.fields[2].scale == 0.1 && probe.fields[3].scale == 0.01);
-            CHECK(probe.fields[5].names.size() == 2 && probe.fields[5].names[0] == "Dewpoint");
+            CHECK(probe.fields[3].scale == 0.1 && probe.fields[4].scale == 0.01);
+            CHECK(probe.fields[6].names.size() == 2 && probe.fields[6].names[0] == "Dewpoint");
         }
         // the wind, and the range of the fill (a plain 20 C: the largest and the smallest are that)
         CHECK(!probe.windU.values.empty() && !probe.windV.values.empty());

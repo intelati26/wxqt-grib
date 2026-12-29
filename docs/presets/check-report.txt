@@ -1,31 +1,31 @@
-FORWARD 1: 2973 chart entries, 927 distinct ids; ids whose mode, line families or barbs differ between models: 29
-   precip_p06: AIFS=Precipitation, hours #/Pressure,Thickness; AIGFS=Precipitation, hours #/Pressure,Thickness; GEFS=Mean precipitation, # hours/Ensemble mean / spread; GEPS=P
-   precip_p12: AIFS=Precipitation, hours #/Pressure,Thickness; AIGFS=Precipitation, hours #/Pressure,Thickness; GEFS=Precipitation, hours #/; GEPS=Precipitation, hours #/Press
-   precip_p24: AIFS=Precipitation, hours #/Pressure,Thickness; AIGFS=Precipitation, hours #/Pressure,Thickness; GEFS=Mean precipitation, # hours/Ensemble mean / spread; GEPS=P
-   precip_p36: AIFS=Precipitation, hours #/Pressure,Thickness; AIGFS=Precipitation, hours #/Pressure,Thickness; GEFS=Precipitation, hours #/; GEPS=Precipitation, hours #/Press
-   precip_p48: AIFS=Precipitation, hours #/Pressure,Thickness; AIGFS=Precipitation, hours #/Pressure,Thickness; GEFS=Precipitation, hours #/; GEPS=Precipitation, hours #/Press
-   precip_p60: AIFS=Precipitation, hours #/Pressure,Thickness; AIGFS=Precipitation, hours #/Pressure,Thickness; GEFS=Precipitation, hours #/; GEPS=Precipitation, hours #/Press
-   precip_ptot: AIFS=Precipitation, hours #/Pressure; AIGFS=Precipitation, hours #/Pressure; GEFS=Precipitation, hours #/; GEPS=Precipitation, hours #/Pressure; GFS=Precipitati
-   500_vort_ht: AIFS=Relative vorticity/Heights; AIGFS=Relative vorticity/Heights; AROME=Relative vorticity/Heights; ARPEGE=Relative vorticity/Heights; ERA5=Relative vorticity/
-   850_vort_ht: AIFS=Relative vorticity/Heights; AIGFS=Relative vorticity/Heights; AROME=Relative vorticity/Heights; ARPEGE=Relative vorticity/Heights; ERA5=Relative vorticity/
-   sim_radar_comp: ARWEN=Composite reflectivity/; GFS=Composite reflectivity/; HRRR-AK=Composite reflectivity/Other lines; HRRR=Composite reflectivity/Other lines; MPAS-HT=Composi
+FORWARD 1: 3768 chart entries, 998 distinct ids; ids whose mode, line families or barbs differ between models: 29
+   spread_2m_temp: AIFS-ENS=Spread of the # m temperature among the # members/Temperature; GEFS=Spread of the # m temperature/Pressure; GEPS=Spread of the # m temperature/; IFS-EN
+   spread_500_ht: AIFS-ENS=Spread (standard deviation) of the # mb height among the # members/Heights; GEFS=Spread of the # mb height/Heights; GEPS=Spread of the # mb height/; IF
+   spread_850_temp: AIFS-ENS=Spread of the # mb temperature among the # members/Temperature; GEFS=Spread of the # mb temperature/Heights; IFS-ENS=Spread of the # mb temperature amo
+   spread_mslp: AIFS-ENS=Spread of the sea level pressure among the # members/Ensemble mean / spread; GEFS=Spread of the sea level pressure/Pressure; GEPS=Spread of the sea lev
+   precip_p06: AIFS=Precipitation, hours #/Pressure,Thickness; AIGFS=Precipitation, hours #/Pressure,Thickness; GDPS=Precipitation, hours #/Pressure,Thickness; GEFS=Mean preci
+   precip_p12: AIFS=Precipitation, hours #/Pressure,Thickness; AIGFS=Precipitation, hours #/Pressure,Thickness; GDPS=Precipitation, hours #/Pressure,Thickness; GEFS=Precipitat
+   precip_p24: AIFS=Precipitation, hours #/Pressure,Thickness; AIGFS=Precipitation, hours #/Pressure,Thickness; GDPS=Precipitation, hours #/Pressure,Thickness; GEFS=Mean preci
+   precip_p36: AIFS=Precipitation, hours #/Pressure,Thickness; AIGFS=Precipitation, hours #/Pressure,Thickness; GDPS=Precipitation, hours #/Pressure,Thickness; GEFS=Precipitat
+   precip_p48: AIFS=Precipitation, hours #/Pressure,Thickness; AIGFS=Precipitation, hours #/Pressure,Thickness; GDPS=Precipitation, hours #/Pressure,Thickness; GEFS=Precipitat
+   precip_p60: AIFS=Precipitation, hours #/Pressure,Thickness; AIGFS=Precipitation, hours #/Pressure,Thickness; GDPS=Precipitation, hours #/Pressure,Thickness; GEFS=Precipitat
 FORWARD 2: charts with neither a fill nor lines: 0 
 FORWARD 3: ids that start with a level but no level was read: 0 []
-BACKWARD 1: expanding every preset with its dropdown values: ids lost 0; combinations that are not charts (gaps in the dropdowns) 450
+BACKWARD 1: expanding every preset with its dropdown values: ids lost 0; combinations that are not charts (gaps in the dropdowns) 489
    WPC-PPP: 248 gaps, e.g. ['ppp_24h_qpf_prob_0p0', 'ppp_24h_qpf_prob_0p00', 'ppp_24h_qpf_prob_12p00']
    GEFS: 65 gaps, e.g. ['1000_700_thick', '1000_700_thick_type', '500_510_558_ht']
    SPCREFS: 25 gaps, e.g. ['bliz_prob_t<0p250_t>030_t>0p010', 'bliz_prob_t<0p500_t>035_t>0p010', 'qpf_01h_acc_prob_t>002']
+   AIFS-ENS: 24 gaps, e.g. ['spag_500_522_570', 'spag_500_522_576', 'spag_500_522_582']
    ENS-ALL: 24 gaps, e.g. ['all_spag_500_522_570', 'all_spag_500_522_576', 'all_spag_500_522_582']
    IFS-ENS: 24 gaps, e.g. ['spag_500_522_570', 'spag_500_522_576', 'spag_500_522_582']
+   REFS: 8 gaps, e.g. ['ens_1000_700_thick', 'ens_850_500_thick', 'ens_850_850_thick']
+   GFS05: 5 gaps, e.g. ['1000_700_thick', '1000_700_thick_type', '850_500_thick']
+   GFS1: 5 gaps, e.g. ['1000_700_thick', '1000_700_thick_type', '850_500_thick']
    GFS: 5 gaps, e.g. ['1000_700_thick', '1000_700_thick_type', '850_500_thick']
    HRRR: 5 gaps, e.g. ['1000_700_thick', '1000_700_thick_type', '850_500_thick']
    HRRR-AK: 5 gaps, e.g. ['1000_700_thick', '1000_700_thick_type', '850_500_thick']
-   IFS: 5 gaps, e.g. ['1000_700_thick', '1000_700_thick_type', '850_500_thick']
-   REFS: 5 gaps, e.g. ['ens_1000_700_thick', 'ens_850_500_thick', 'ens_850_850_thick']
-   RRFS: 5 gaps, e.g. ['1000_700_thick', '1000_700_thick_type', '850_500_thick']
-   RRFS-AK: 5 gaps, e.g. ['1000_700_thick', '1000_700_thick_type', '850_500_thick']
 BACKWARD 2: vocabulary entries no chart uses: 0
-VOCABULARY: barbs 1, extra fills 1, fill field 407, level 23, line family 10, mode 6, streamlines 1
-PRESETS: 2077 presets for 2973 chart entries across 76 models (largest: SPCREFS 113 of 168, RRFS 89 of 108, HRRR 81 of 100, HRRR-AK 81 of 100, RRFS-AK 78 of 97, RRFS-FIREWX 78 of 97)
-CORE: 48 distinct combinations of mode + line families + barbs + streamlines + bands when the fill field and the level are dropdowns
-SHORT LIST: 615 presets for 2973 chart entries; per model: GEFS 32/134, GFS 22/106, IFS 20/66, RRFS 20/108, HRRR 19/100, HRRR-AK 19/100, RRFS-AK 19/97, RRFS-FIREWX 19/97, RRFS-HI 19/97, RRFS-NA 19/97, RRFS-PR 19/97, GEPS 16/58
+VOCABULARY: barbs 1, extra fills 1, fill field 439, level 24, line family 11, mode 6, streamlines 1
+PRESETS: 2409 presets for 3768 chart entries across 83 models (largest: SPCREFS 110 of 163, RRFS 92 of 119, HRRR 87 of 114, HRRR-AK 84 of 111, RRFS-AK 81 of 108, RRFS-FIREWX 81 of 108)
+CORE: 51 distinct combinations of mode + line families + barbs + streamlines + bands when the fill field and the level are dropdowns
+SHORT LIST: 722 presets for 3768 chart entries; per model: GEFS 32/145, GFS 22/117, HRRR 22/114, IFS 20/71, RRFS 20/119, HRRR-AK 19/111, IFS25 19/69, RRFS-AK 19/108, RRFS-FIREWX 19/108, RRFS-HI 19/108, RRFS-NA 19/108, RRFS-PR 19/108
