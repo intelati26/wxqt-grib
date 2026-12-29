@@ -374,6 +374,8 @@ int main(int argc, char * argv[]) {
             for (const auto& choice : GfsChart::overlayChoices(model)) {
                 std::fprintf(stderr, "CHECK %s|%s|%s\n", choice.group.c_str(), choice.id.c_str(), choice.label.c_str());
             }
+            std::fflush(stderr);
+            std::_Exit(0);   // (the list is all that was asked for: the program does not stay open)
         }
         if (qEnvironmentVariableIsSet("WXQT_TOOLBAR_DUMP")) {   // (a development aid: the toolbar's groups and their entries, to stderr)
             for (const auto& group : ToolbarGroups::groups()) {

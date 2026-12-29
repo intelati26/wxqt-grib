@@ -18,11 +18,17 @@ namespace {
 
 string Utility::readPref(const string& key, const string& value) {
     const std::lock_guard<std::mutex> guard{preferencesMutex};
+    if (MyApplication::preferences == nullptr) {   // (read before the settings are open: the default, not a crash)
+        return value;
+    }
     return MyApplication::preferences->value(QString::fromStdString(key), QString::fromStdString(value)).toString().toStdString();
 }
 
 int Utility::readPrefInt(const string& key, int value) {
     const std::lock_guard<std::mutex> guard{preferencesMutex};
+    if (MyApplication::preferences == nullptr) {
+        return value;
+    }
     return To::Int(MyApplication::preferences->value(QString::fromStdString(key), QString::fromStdString(To::string(value))).toString().toStdString());
 }
 
@@ -30,6 +36,9 @@ void Utility::writePref(const string& key, const string& value) {
     const std::lock_guard<std::mutex> guard{preferencesMutex};
     const auto name = QString::fromStdString(key);
     const auto text = QString::fromStdString(value);
+    if (MyApplication::preferences == nullptr) {
+        return;
+    }
     if (MyApplication::preferences->contains(name) && MyApplication::preferences->value(name).toString() == text) {
         return;   // unchanged: no disk write
     }
@@ -43,6 +52,9 @@ void Utility::writePrefInt(const string& key, int value) {
 
 vector<string> Utility::prefGetAllKeys() {
     const std::lock_guard<std::mutex> guard{preferencesMutex};
+    if (MyApplication::preferences == nullptr) {
+        return {};
+    }
     const auto items = MyApplication::preferences->allKeys();
     vector<string> stringList;
     for (const auto& item : items) {

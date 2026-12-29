@@ -1811,6 +1811,7 @@ url = {@dwd-opendata}/v1/m/icon-eu/p/{file}/r/{year}-{month}-{day}T{cycle}%3A00/
 file = when variable=HGT level~"^[0-9]+ mb$" => FI/lvt1/100/lv1/{pa}
 file = when variable=TMP level~"^[0-9]+ mb$" => T/lvt1/100/lv1/{pa}
 file = when variable=RH level~"^[0-9]+ mb$" => RELHUM/lvt1/100/lv1/{pa}
+file = when variable=VVEL level~"^[0-9]+ mb$" => OMEGA/lvt1/100/lv1/{pa}
 file = when variable=UGRD level~"^[0-9]+ mb$" => U/lvt1/100/lv1/{pa}
 file = when variable=VGRD level~"^[0-9]+ mb$" => V/lvt1/100/lv1/{pa}
 file = when variable=TMP level="2 m above ground" => T_2M
@@ -1844,7 +1845,7 @@ sectors = world
 overlays = true
 list = true
 clone = true
-clone_variables = HGT, TMP, RH, UGRD, VGRD, DPT, PRMSL, CAPE, TCDC, GUST, SNOD, APCP, LCDC, MCDC, HCDC
+clone_variables = HGT, TMP, RH, UGRD, VGRD, VVEL, DPT, PRMSL, CAPE, TCDC, GUST, SNOD, APCP, LCDC, MCDC, HCDC
 clone_levels = 1000 mb, 925 mb, 850 mb, 700 mb, 600 mb, 500 mb, 400 mb, 300 mb, 250 mb, 200 mb, 150 mb, 100 mb, 50 mb
 clone_skip = anom, 1000_500_thick, 1000_850_thick, 850_700_thick, 850_temp_mslp_precip, 10m_wnd_precip
 clone_pieces = false
