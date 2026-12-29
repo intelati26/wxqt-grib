@@ -493,6 +493,7 @@ CHART GEFS|Precipitation and moisture|850_700_thick_type|Mean MSLP, 850-700mb th
 CHART GEFS|Precipitation and moisture|850_temp_mslp_precip|Mean MSLP, 850mb temperature and precipitation|Precipitation, hours 6-12|Sea level pressure (mb);850mb temperature (C)|||0
 CHART GEFS|Precipitation and moisture|850_temp_mslp_precip_type|Mean MSLP, 850mb temperature and precipitation type|Precipitation (green rain, blue snow, pink mixed), hours 6-12|Sea level pressure (mb);850mb temperature (C)|||2
 CHART GEFS|Precipitation and moisture|dom_precip_type|Dominant Precipitation Type|Dominant precipitation type: 1 rain (green), 2 snow (blue), 3 freezing rain (red), 4 ice pellets (purple)||||0
+CHART GEFS|Precipitation and moisture|ens_range_snow_p24|Snowfall range at 10:1 (median, 10th / 90th percentile): 24 hours|Median of the 31 members: new snow at 10:1 (the precipitation times the share of the time it snowed) in the 12 hours ending at hour 12. Numbers: 10th percentile (blue), 90th percentile (red)||||0
 CHART GEFS|Precipitation and moisture|mslp_pwat|Mean MSLP and Precipitable Water|Precipitable water|Sea level pressure (mb)|||0
 CHART GEFS|Precipitation and moisture|precip_p01|Mean Total Precipitation every 1 hour|Precipitation, hours 6-12||||0
 CHART GEFS|Precipitation and moisture|precip_p03|Mean Total Precipitation every 3 hours|Precipitation, hours 6-12||||0
@@ -527,6 +528,9 @@ CHART GEFS|Surface|10m_wnd|Mean 10m Winds and Spread|Spread of the 10 m wind spe
 CHART GEFS|Surface|2m_dewpoint|Mean MSLP, 10m wind, 2m dewpoint|2 m dewpoint|Sea level pressure (mb)|own||0
 CHART GEFS|Surface|2m_rh_10m_wnd_derived|Mean 2 m Relative Humidity (from temperature and dewpoint), MSLP and 10m Wind|2 m relative humidity (%)|Sea level pressure (mb)|own||0
 CHART GEFS|Surface|2m_temp|Mean 2m Temperature and Spread|Spread of the 2 m temperature (K)|Mean temperature (C)|||0
+CHART GEFS|Surface|ens_range_p24|Precipitation range (median, 10th / 90th percentile): 24 hours|Median of the 31 members: precipitation in the 12 hours ending at hour 12. Numbers: 10th percentile (blue), 90th percentile (red)||||0
+CHART GEFS|Surface|ens_range_p6|Precipitation range (median, 10th / 90th percentile): 6 hours|Median of the 31 members: precipitation in the 6 hours ending at hour 12. Numbers: 10th percentile (blue), 90th percentile (red)||||0
+CHART GEFS|Surface|gust_range|10m Wind Gust with 10th / 90th percentiles|Median of the 31 GEFS members: 10 m wind gust (kt). Numbers: 10th percentile (blue), 90th percentile (red)||||0
 CHART GEFS|Surface|mslp_10m_wind|Mean MSLP and 10m Wind|10 m wind speed (kt)|Sea level pressure (mb)|own||0
 CHART GEFS|Surface|mslp|Mean Sea Level Pressure and Spread|Spread of the sea level pressure (mb)|Sea level pressure (mb)|||0
 CHART GEFS|Tropical and dynamics|200_div_wnd|Mean 200mb Divergence, Wind and Height|Divergence (1e-5 /s)|Height (dam)|own||0
@@ -4274,6 +4278,10 @@ LEVELS GEFS|dom_precip_type|||
 LEVELS GEFS|efi_10m_wnd|||
 LEVELS GEFS|efi_2m_temp|||
 LEVELS GEFS|efi_mslp|||
+LEVELS GEFS|ens_range_p24|||
+LEVELS GEFS|ens_range_p6|||
+LEVELS GEFS|ens_range_snow_p24|||
+LEVELS GEFS|gust_range|||
 LEVELS GEFS|mslp_1000_1040_iso|||
 LEVELS GEFS|mslp_1004_1044_iso|||
 LEVELS GEFS|mslp_1008_1048_iso|||
