@@ -9,6 +9,7 @@
 #include "gfs/GfsRender.h"
 #include "misc/TextViewerStatic.h"
 #include "settings/UIPreferences.h"
+#include "ui/AppMode.h"
 #include "util/Utility.h"
 #include "util/UtilityList.h"
 #include "util/UtilityTheme.h"
@@ -46,6 +47,7 @@ SettingsBox::SettingsBox(Window * parent)
     // configs.push_back(std::make_unique<Switch>(parent, "Use new NWS API", "USE_NWS_API_SEVEN_DAY", true));
     // configs.push_back(std::make_unique<Switch>(parent, "Use new NWS API - Hourly", "USE_NWS_API_HOURLY", true));
 
+    configs.push_back(std::make_unique<Switch>(parent, "Simple: fewer entries on the toolbar, in the lists of models and charts and in the More menus (off: Advanced, all of it)", AppMode::preference, false));
     configs.push_back(std::make_unique<Switch>(parent, "Show mini SevereDashboard on main screen", "MAINSCREEN_SEVERE_DASH", false));
     configs.push_back(std::make_unique<Switch>(parent, "Show the hourly graph on the home screen", "HOURLY_GRAPH", true));
     configs.push_back(std::make_unique<Switch>(parent, "Sea level pressure (every 3 hours, from Open-Meteo) on the hourly graph", "HOURLY_GRAPH_PRESSURE", true));

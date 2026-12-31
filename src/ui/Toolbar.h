@@ -64,6 +64,7 @@ private:
     void addDropdownButton(const string& groupName, const vector<string>& ids);
     Window * parent;
     function<void()> reloadFn;
+    bool drawnSimple{false};   // as the buttons are now (ui/AppMode.h)
     const string orderPrefToken{"TOOLBAR_ORDER"};
     vector<RouteItem> routeItems;
     vector<ButtonFlat> buttons;

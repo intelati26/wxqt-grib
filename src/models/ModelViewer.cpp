@@ -12,6 +12,7 @@
 #include "models/SubhourlyViewer.h"
 #include "objects/AnimationRenderer.h"
 #include "spcrefs/SpcRefsLoader.h"
+#include "ui/AppMode.h"
 #include "ui/MoreMenu.h"
 #include "ui/ActivityLabel.h"
 #include <QBuffer>
@@ -531,6 +532,9 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
         more->add(buttonRange);
         more->add(buttonSubhourly);
         more->add(imageModels);
+        for (auto * control : std::initializer_list<QWidget *>{comboCompare.getView(), buttonViews, buttonMapMenu, barbs, dateHolder}) {
+            more->everyday(control);
+        }
         box.addLayout(boxH2);
     }
     image.setCrosshairMode(true);   // click a point, then Sounding
@@ -2822,6 +2826,9 @@ void ModelViewer::showModelPicker() {
     }
     modelPicker = new ProductPicker{this, "NCEP", entries, ModelBar::entryOf(objectModel.model, objectModel.models), {}, {}, {}};
     modelPicker->setWording("models", "Show this model");
+    if (AppMode::simple()) {
+        modelPicker->setShort(AppMode::models());
+    }
     modelPicker->setVariants(ModelBar::modelVariants(objectModel.models), objectModel.model);
     modelPicker->resize(480, 560);
     modelPicker->onPick = [this] (const string& id) {

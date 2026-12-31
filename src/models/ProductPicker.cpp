@@ -361,6 +361,34 @@ void ProductPicker::setNote(const QString& text) {
     }
 }
 
+bool ProductPicker::isEveryday(const QTreeWidgetItem * item) const {
+    std::vector<std::string> ids{item->data(0, idRole).toString().toStdString()};
+    if (const auto fold = item->data(0, foldRole); fold.isValid()) {
+        ids = folds[static_cast<size_t>(fold.toInt())].ids;
+    }
+    return std::any_of(ids.begin(), ids.end(), [this] (const std::string& id) {
+        return id == current || std::find(shortIds.begin(), shortIds.end(), id) != shortIds.end() || std::find(favorites.begin(), favorites.end(), id) != favorites.end();
+    });
+}
+
+void ProductPicker::setShort(const std::vector<std::string>& ids) {
+    const auto has = std::count_if(entries.begin(), entries.end(), [&ids] (const Entry& e) { return std::find(ids.begin(), ids.end(), e.id) != ids.end(); });
+    if (has < 3 || has == static_cast<long>(entries.size())) {
+        return;
+    }
+    shortIds = ids;
+    whole = new QCheckBox{QString{"Show all %1"}.arg(entries.size()), this};
+    whole->setToolTip("The short list is what Simple shows (Settings > General); a search looks through all of them");
+    if (auto * column = qobject_cast<QVBoxLayout *>(layout())) {
+        column->insertWidget(2, whole);
+    }
+    QObject::connect(whole, &QCheckBox::toggled, this, [this] {
+        fill();
+        filter(search->text());
+    });
+    filter(search->text());
+}
+
 void ProductPicker::fill() {
     tree->clear();
     const auto isFavorite = [this] (const std::string& id) { return std::find(favorites.begin(), favorites.end(), id) != favorites.end(); };
@@ -477,16 +505,24 @@ void ProductPicker::fill() {
 
 void ProductPicker::filter(const QString& text) {
     const auto needle = text.trimmed().toLower();
+    const bool brief = needle.isEmpty() && !shortIds.empty() && !whole->isChecked();
     for (int g = 0; g < tree->topLevelItemCount(); g++) {
         auto * top = tree->topLevelItem(g);
         int shown = 0;
         for (int i = 0; i < top->childCount(); i++) {
             auto * item = top->child(i);
-            const bool match = needle.isEmpty() || item->text(0).toLower().contains(needle) || item->data(0, idRole).toString().toLower().contains(needle) || item->data(0, tipRole).toString().toLower().contains(needle);
+            const bool match = brief ? isEveryday(item) : needle.isEmpty() || item->text(0).toLower().contains(needle) || item->data(0, idRole).toString().toLower().contains(needle) || item->data(0, tipRole).toString().toLower().contains(needle);
             item->setHidden(!match);
             shown += match ? 1 : 0;
         }
         top->setHidden(shown == 0);
+        if (!shortIds.empty()) {   // (the number after a group's name is of what is listed)
+            const auto name = top->text(0);
+            top->setText(0, name.left(name.lastIndexOf("  (")) + QString{"  (%1)"}.arg(shown));
+            if (brief) {
+                top->setExpanded(true);
+            }
+        }
         if (!needle.isEmpty()) {
             top->setExpanded(shown > 0);
         }

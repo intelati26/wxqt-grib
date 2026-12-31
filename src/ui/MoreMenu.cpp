@@ -14,6 +14,7 @@
 #include <QLayout>
 #include <QMenu>
 #include <QPushButton>
+#include "ui/AppMode.h"
 #include "ui/FlowBox.h"
 #include "ui/UiStandards.h"
 #include "util/Utility.h"
@@ -84,6 +85,12 @@ void MoreMenu::addTick(QWidget * control, const QString& label, const std::strin
     place(control, std::move(item));
 }
 
+void MoreMenu::everyday(QWidget * control) {
+    for (auto& item : items) {
+        item.everyday = item.everyday || item.control == control;
+    }
+}
+
 // (a widget that was never shown counts as hidden for Qt: only one that was hidden on purpose is meant)
 bool MoreMenu::offered(const QWidget * control) {
     return !(control->isHidden() && control->testAttribute(Qt::WA_WState_ExplicitShowHide));
@@ -110,6 +117,8 @@ void MoreMenu::fill() {
         old->deleteLater();
     }
     QString heading;
+    const bool simple = AppMode::simple() && !all;
+    int left = 0;
     for (size_t i = 0; i < items.size(); i++) {
         const auto& item = items[i];
         if (item.control == nullptr) {
@@ -117,6 +126,10 @@ void MoreMenu::fill() {
             continue;
         }
         if (!offered(item.control)) {
+            continue;
+        }
+        if (simple && !item.everyday && !item.ticked && !(item.inUse && item.inUse())) {
+            left++;
             continue;
         }
         if (!heading.isEmpty()) {   // (a section with nothing in it has no title)
@@ -170,6 +183,14 @@ void MoreMenu::fill() {
         }
     }
     entries->addSeparator();
+    if (simple) {
+        if (left > 0) {
+            auto * advanced = entries->addAction(QString{"%1 more (Advanced)"}.arg(left));
+            advanced->setToolTip("Shows everything the program has: these controls, all the entries of the home toolbar and the whole lists of models and charts. Settings > General has the switch back to Simple");
+            QObject::connect(advanced, &QAction::triggered, this, [] { AppMode::set(false); });
+        }
+        return;
+    }
     auto * every = entries->addAction("Show every control");
     every->setToolTip("All of these on rows above the chart, as before there was this menu");
     every->setCheckable(true);

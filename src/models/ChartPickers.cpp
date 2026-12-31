@@ -19,6 +19,7 @@
 #include <cmath>
 #include "gfs/GfsChart.h"
 #include "hurricane/HafsIntensity.h"
+#include "ui/AppMode.h"
 #include "util/Utility.h"
 
 std::vector<std::string> ChartPickers::splitList(const std::string& text) {
@@ -104,6 +105,9 @@ ProductPicker * ChartPickers::chartPicker(QWidget * parent, const std::string& m
     auto * picker = new ProductPicker{parent, model, entries, current, favorites(key), extras, ticked};
     picker->onPick = onPick;
     picker->onFavorites = [key] (const std::vector<std::string>& ids) { saveFavorites(key, ids); };
+    if (AppMode::simple()) {
+        picker->setShort(AppMode::charts());
+    }
     return picker;
 }
 

@@ -58,6 +58,7 @@
 #include "settings/CacheSummaryViewer.h"
 #include "settings/SettingsMain.h"
 #include "settings/UIPreferences.h"
+#include "ui/AppMode.h"
 #include "util/Utility.h"
 #include "misc/OutlookScreen.h"
 #include "misc/OutlookNav.h"
@@ -189,6 +190,7 @@ Toolbar::Toolbar(Window * parent, const function<void()>& reloadFn)
     }
     ToolbarGroups::load(allIds);
     rebuildButtons();
+    AppMode::changed = [this] { QTimer::singleShot(0, this->parent, [this] { rebuildButtons(); }); };   // (after the click that asked for it: it may be of a button that goes)
 }
 
 const vector<RouteItem>& Toolbar::getRouteItems() const {
@@ -258,6 +260,7 @@ void Toolbar::persistOrder() {
 // Draws the toolbar in the chosen style (ToolbarGroups::mode): the original column of icons, icons with their
 // names under group headings, or just the auto-update control with the entries in a menu bar of group menus.
 void Toolbar::rebuildButtons() {
+    drawnSimple = AppMode::simple();
     getView()->removeWidget(refreshNow.getView());
     getView()->removeWidget(autoUpdate.getView());   // it is kept and added again: removeChildren() would delete it, and the next rebuild would add a dead widget
     removeChildren();
@@ -268,6 +271,9 @@ void Toolbar::rebuildButtons() {
     addWidget(autoUpdate);
     addWidget(refreshNow);
     const auto itemFor = [this] (const string& id) -> const RouteItem * {
+        if (!AppMode::offersPage(id)) {
+            return nullptr;
+        }
         for (const auto& item : routeItems) {
             if (item.id == id) {
                 return &item;
@@ -279,10 +285,19 @@ void Toolbar::rebuildButtons() {
         // a group set to be a dropdown is one button, where its first entry would be, that opens a menu of its entries
         vector<string> placed;
         for (const auto& item : routeItems) {
+            if (!AppMode::offersPage(item.id)) {
+                continue;
+            }
             const auto& groups = ToolbarGroups::groups();
             const auto index = ToolbarGroups::groupOf(item.id);
             if (index >= 0 && index < static_cast<int>(groups.size()) && ToolbarGroups::isDropdown(groups[static_cast<size_t>(index)].name)) {
                 const auto& group = groups[static_cast<size_t>(index)];
+                if (drawnSimple && std::count_if(group.ids.begin(), group.ids.end(), AppMode::offersPage) == 1) {   // (a menu of one entry is that entry)
+                    buttons.emplace_back(parent, item.iconString, item.toolTip);
+                    buttons.back().connect(item.fn);
+                    addWidget(buttons.back());
+                    continue;
+                }
                 if (std::find(placed.begin(), placed.end(), group.name) == placed.end()) {
                     placed.push_back(group.name);
                     addDropdownButton(group.name, group.ids);
@@ -295,7 +310,7 @@ void Toolbar::rebuildButtons() {
         }
     } else if (mode == ToolbarGroups::IconsText) {
         for (const auto& group : ToolbarGroups::groups()) {
-            if (group.ids.empty()) {
+            if (std::none_of(group.ids.begin(), group.ids.end(), [&itemFor] (const string& id) { return itemFor(id) != nullptr; })) {   // (empty, or nothing of it in Simple)
                 continue;
             }
             auto * heading = new QLabel{QString::fromStdString(group.name), parent};
@@ -315,7 +330,7 @@ void Toolbar::rebuildButtons() {
         }
     } else {
         for (const auto& group : ToolbarGroups::groups()) {
-            if (group.ids.empty()) {
+            if (std::none_of(group.ids.begin(), group.ids.end(), [&itemFor] (const string& id) { return itemFor(id) != nullptr; })) {   // (empty, or nothing of it in Simple)
                 continue;
             }
             auto * menu = parent->menuBar()->addMenu(QString::fromStdString(group.name));
@@ -329,6 +344,20 @@ void Toolbar::rebuildButtons() {
                 action->setToolTip(QString::fromStdString(item->toolTip));
                 QObject::connect(action, &QAction::triggered, parent, item->fn);
             }
+        }
+    }
+    if (drawnSimple) {   // the way back to all of it
+        const auto left = std::count_if(routeItems.begin(), routeItems.end(), [] (const RouteItem& item) { return !AppMode::offersPage(item.id); });
+        const string tip = "Show all pages (Advanced): " + std::to_string(left) + " more here, and the whole lists of models, charts and controls. Settings > General switches back to Simple";
+        if (mode == ToolbarGroups::MenuBar) {
+            auto * all = parent->menuBar()->addAction("Show all pages");
+            all->setToolTip(QString::fromStdString(tip));
+            QObject::connect(all, &QAction::triggered, parent, [] { AppMode::set(false); });
+        } else {
+            buttons.emplace_back(parent, "", tip);
+            buttons.back().setText(mode == ToolbarGroups::Icons ? "+" + std::to_string(left) : "Show all pages (+" + std::to_string(left) + ")");
+            buttons.back().connect([] { AppMode::set(false); });
+            addWidget(buttons.back());
         }
     }
     addStretch();
@@ -366,7 +395,7 @@ void Toolbar::addDropdownButton(const string& groupName, const vector<string>& i
         QMenu menu;
         for (const auto& id : ids) {
             for (const auto& item : routeItems) {
-                if (item.id != id) {
+                if (item.id != id || !AppMode::offersPage(id)) {
                     continue;
                 }
                 auto * action = menu.addAction(QIcon{QString::fromStdString(GlobalVariables::imageDir + item.iconString)}, QString::fromStdString(item.label));
@@ -498,6 +527,9 @@ void Toolbar::launchSettings() {
 }
 
 void Toolbar::refresh() {
+    if (AppMode::simple() != drawnSimple) {   // switched in Settings
+        rebuildButtons();
+    }
     if (UIPreferences::toolbarIconSize != ButtonFlat::getIconSize()) {
         for (auto& button : buttons) {
             button.refresh();

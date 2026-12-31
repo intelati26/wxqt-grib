@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include "gfs/ChartHours.h"
 #include "gfs/BarbGrid.h"
+#include "ui/AppMode.h"
 #include "ui/WindBarb.h"
 #include <algorithm>
 #include <cmath>
@@ -1250,6 +1251,7 @@ QWidget * ModelChartLayer::controls(QWidget * parent, const std::function<void()
         more->add(crossButton, "", [this, has] { return has([this] { return !crossFill.empty(); }); });
         more->add(overlayButton, "", [this, has] { return has([this] { return !overlayModels.empty(); }); });
         more->add(colorsButton);
+        more->everyday(changeBox);
     }
     ownWidget(slider);
 
@@ -1350,6 +1352,9 @@ QWidget * ModelChartLayer::controls(QWidget * parent, const std::function<void()
         auto * picker = new ProductPicker{widget->window(), "NCEP", entries, ModelBar::entryOf(model, ids), {}, {}, {}};
         picker->setAttribute(Qt::WA_DeleteOnClose);
         picker->setWording("models", "Show this model");
+        if (AppMode::simple()) {
+            picker->setShort(AppMode::models());
+        }
         picker->setVariants(ModelBar::modelVariants(ids), model);
         picker->resize(320, 520);
         picker->onPick = [this, refresh, save, changed] (const string& id) {

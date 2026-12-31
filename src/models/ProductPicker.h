@@ -53,6 +53,9 @@ public:
     void setWording(const QString& plural, const QString& chooseText);
     // a line of small print under the list (the charts left out, and why)
     void setNote(const QString& text);
+    // Simple (ui/AppMode.h): only these entries, the favorites and the one on view, with a box under the list that brings the rest; a search looks through all of them. A list with next to none
+    // of them (a model of its own kind) stays whole
+    void setShort(const std::vector<std::string>& ids);
     // the group names in the order they are listed
     static std::vector<std::string> groupOrder();
     // where a sector (area) of the models goes in the tree, and the order of those groups
@@ -77,6 +80,9 @@ private:
     std::vector<std::string> favorites;
     std::vector<GfsChart::OverlayChoice> extras;
     std::string current;
+    std::vector<std::string> shortIds;   // empty: the whole list
+    QCheckBox * whole{};
+    bool isEveryday(const QTreeWidgetItem * item) const;
     std::string title;
     QLineEdit * search{};
     QTreeWidget * tree{};

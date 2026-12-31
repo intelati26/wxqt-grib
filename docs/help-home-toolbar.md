@@ -1,5 +1,16 @@
 # Home screen order, layout and the toolbar
 
+## Simple and Advanced
+
+**Settings > General > Simple** makes the program offer less: about fifteen entries on the toolbar, seven models and the everyday
+charts in the lists, and the everyday controls in the **More** menus. Off (the standard) is Advanced: all of it. The toolbar
+follows when Settings is closed.
+
+Nothing is out of reach in Simple. **Show all** under a list brings the rest of it, and a search looks through all of it; your
+favorites and what is on view are always listed; a control that is in use stays on its row; the keyboard shortcuts work as ever.
+The last toolbar button (**+50**, **Show all pages**) and the last line of a More menu go back to Advanced. Your toolbar order,
+groups and saved choices are not changed by either.
+
 ## Home screen (Settings > Home Screen Order)
 
 The home screen is arranged in **zones** of a layout. At the top of the tab, **pick a layout**, then drag the sections into its

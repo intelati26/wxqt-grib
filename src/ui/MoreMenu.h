@@ -33,6 +33,7 @@ public:
     void add(QWidget * control, const QString& label = "", std::function<bool()> inUse = {});
     // a control that is only wanted on the row (a date to type): its entry is a tick that puts it there, kept in `kept` (a preference; "": not kept)
     void addTick(QWidget * control, const QString& label, const std::string& kept = "");
+    void everyday(QWidget * control);   // in the menu in Simple too (AppMode); the others are left out there, but for one in use, which stands on the row as ever
     void refresh();   // which controls stand on the row, after something changed (the choices of the boxes are followed)
     void fill();      // makes the menu's entries (done as it opens)
     QMenu * menu() const { return entries; }
@@ -50,6 +51,7 @@ private:
         bool tick{false};
         std::string kept;
         bool ticked{false};
+        bool everyday{false};
     };
     static bool offered(const QWidget * control);   // the screen has not hidden it
     void place(QWidget * control, Item item);

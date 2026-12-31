@@ -547,6 +547,9 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     more->add(buttonMembers.getView());
     more->add(buttonTemps.getView());
     more->add(buttonPhase.getView());
+    for (auto * control : std::initializer_list<QWidget *>{buttonRefresh.getView(), buttonViews.getView(), buttonPlume.getView()}) {
+        more->everyday(control);
+    }
     rowTop.addStretch();
     // the time bar: shown while a layer with frames is on
     timeRow = new QWidget{this};
@@ -629,6 +632,8 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     timeMore->add(speedCombo, "Loop speed");
     timeMore->add(timeOwnerBox, "What the bar steps through", [this] { return timeOwnerBox->currentIndex() > 0; });
     timeMore->addTick(dateHolder, "Go to a date and time", "MASTERMAP_SHOW_DATE");
+    timeMore->everyday(speedCombo);
+    timeMore->everyday(dateHolder);
     timeLayout->addWidget(timeMore->button());
     timeLayout->addSpacing(8);
     timeLayout->addWidget(timeLabel);
