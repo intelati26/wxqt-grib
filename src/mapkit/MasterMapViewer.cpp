@@ -466,7 +466,12 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
                 auto * screen = new ModelScreen{this, "NCEP"};
                 screen->applySelection(selection);   // (the model, chart and area, the time, the lines, other models, member, deviations and change go with it)
             } else {
-                new ModelScreen{this, chosen->data().toString().toStdString()};
+                PageLink here;   // with a model chart on the map, the other models open at its time and on the part in view
+                if (chart != nullptr) {
+                    const auto selection = modelSelection();
+                    here = {selection.valid, selection.sector};
+                }
+                new ModelScreen{this, chosen->data().toString().toStdString(), here};
             }
         }
     });

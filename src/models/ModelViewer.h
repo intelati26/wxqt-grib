@@ -37,6 +37,7 @@
 #include <QGridLayout>
 #include "models/SoundingPick.h"
 #include "models/TimeStrip.h"
+#include "models/PageLink.h"
 #include <array>
 #include <functional>
 #include "ui/VBox.h"
@@ -55,8 +56,10 @@ class CfsPlumePanel;
 class QSplitter;
 class QPushButton;
 class MoreMenu;
-class ModelViewer : public Window {
+class ModelViewer : public Window, public LinkedPage {
 public:
+    PageLink chosen() const override;
+    void takeLink(const PageLink& link) override;
     void saveViewAs(const string& name);     // what is on the screen as a saved view (test routes: the menu asks for the name)
     bool showView(const string& name);
     StarterViews::View starterPart() const;   // what is on the screen, to keep as a starter view (views/StarterViewer.h)
@@ -339,6 +342,7 @@ private:
     QComboBox * pickKind{nullptr};        // the picker's "valid time" or "run time"
     QDateTime pinnedValid;                // set: the screen is on a run of the past (openAt)
     string pinnedModel;
+    bool runsLoading{false};              // the runs are being looked for: what is handed over meanwhile is shown when they are in
     bool pinnedApply{false};              // the hour of it is chosen once the run's hours are in
     bool rechecking{false};
     void getRunStatus();

@@ -52,6 +52,9 @@ public:
     size_t timeIdx{};
     string param;
     string sector;
+    // what another page handed over (models/PageLink.h): shown, but not saved as the area and the hour chosen here
+    string carriedSector;
+    bool timeCarried{false};
 };
 
 #endif  // OBJECTMODEL_H

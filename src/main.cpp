@@ -1840,6 +1840,19 @@ int main(int argc, char * argv[]) {
                 std::string crossFill = start.isEmpty() ? std::string{} : start.toStdString() + ":";
                 bool fade = true;
                 ChartPickers::chooseCrossFill(&w, "GFS", crossFill, fade);
+            } else if (route.startsWith("pagelink:")) {   // WXQT_OPEN=pagelink:<yyyyMMddHH valid>:<area>:<source>[:<source> ...]: the model screen opened at that time and area, then each next source 25 s later; what is on show to stderr before each change
+                const auto parts = route.split(':');
+                auto when = QDateTime::fromString(parts.value(1), "yyyyMMddHH");
+                when.setTimeZone(QTimeZone::utc());
+                auto * screen = new ModelScreen{&w, parts.value(3, "NCEP").toStdString(), {when, parts.value(2).toStdString()}};
+                for (int i = 3; i < parts.size(); i++) {
+                    QTimer::singleShot(25000 * (i - 2), screen, [screen, parts, i] {
+                        std::fprintf(stderr, "PAGELINK %s: %s\n", parts[i].toStdString().c_str(), screen->windowTitle().toStdString().c_str());
+                        if (i + 1 < parts.size()) {
+                            screen->showSource(parts[i + 1].toStdString());
+                        }
+                    });
+                }
             } else if (route.startsWith("modelpicker:")) {   // WXQT_OPEN=modelpicker:<GFS|RRFS|GEFS ...>: the model screen on that model with its chart picker open
                 Utility::writePref("NCEP", route.section(':', 1, 1).toStdString());
                 Utility::writePref("MODELNCEPPARAMLASTUSED", qEnvironmentVariable("WXQT_PARAM", "500_wnd_ht").toStdString());   // WXQT_PARAM=<chart id>: open on that chart

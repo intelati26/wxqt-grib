@@ -12,6 +12,7 @@
 #include <QDateTime>
 #include <QStackedWidget>
 #include "gfs/ChartSelection.h"
+#include "models/PageLink.h"
 #include "ui/VBox.h"
 #include "ui/Window.h"
 
@@ -23,8 +24,10 @@ using std::string;
 class ModelScreen : public Window {
 public:
     // source: one of the ids of sources() ("" the one used last)
-    explicit ModelScreen(Window * parent, const string& source = {});
-    void showSource(const string& id);
+    // given: the time and area it opens on, as far as the source has them (none: the source's own)
+    explicit ModelScreen(Window * parent, const string& source = {}, const PageLink& given = {});
+    // another source: at the time and area looked at on the page that is left (carry false: what it shows is given to it next)
+    void showSource(const string& id, bool carry = true);
     // the Model Viewer on a model, at the run and hour whose valid time is `validUtc` (the history page)
     void openAt(const string& model, const QDateTime& validUtc);
     void applySelection(const ChartSelection& chosen);   // opens the NCEP page on that chart
@@ -47,6 +50,9 @@ private:
     QStackedWidget * stack{};
     std::map<string, Window *> pages;
     string shown;
+    PageLink link;           // the time and area last chosen on any page
+    void leavePage();        // takes them from the page on show
+    void linkPage();         // gives them to the page on show
 };
 
 #endif  // MODELSCREEN_H

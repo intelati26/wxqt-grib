@@ -5,6 +5,7 @@
 
 #include "models/CamsViewer.h"
 #include <algorithm>
+#include <QTimeZone>
 #include <memory>
 #include "objects/FutureVoid.h"
 #include "util/To.h"
@@ -55,7 +56,16 @@ CamsViewer::CamsViewer(Window * parent)
         }
     });
     comboRun.connect([this] { reloadCatalog(); });
-    comboSector.connect([this] { reloadCatalog(); });
+    comboSector.connect([this] {   // (the person's choice: a list filled in here does not call this)
+        const auto labels = sectorLabels();
+        const auto index = comboSector.getIndex();
+        if (index >= 0 && index < static_cast<int>(labels.size())) {
+            wanted.sector = labels[static_cast<size_t>(index)];
+            areaChosen = true;
+            Utility::writePref("CAMS_SECTOR", currentSector());
+        }
+        reloadCatalog();
+    });
     comboCategory.connect([this] { fillProducts(); productChanged(); });
     comboProduct.connect([this] { productChanged(); });
 
@@ -69,7 +79,16 @@ CamsViewer::CamsViewer(Window * parent)
     box.addLayout(rowTop);
     box.addWidgetReal(&notice);
     strip = new TimeStrip{this};
-    strip->onSelect = [this] (int index) { playTimer.stop(); if (strip->current() == index) { selectIndex(index); } };
+    strip->onSelect = [this] (int index) {
+        playTimer.stop();
+        if (strip->current() == index) {
+            if (index >= 0 && index < static_cast<int>(times.size()) && runStart().isValid()) {
+                wanted.valid = runStart().addSecs(times[static_cast<size_t>(index)]);
+                timeChosen = true;
+            }
+            selectIndex(index);
+        }
+    };
     strip->onPlay = [this] (bool on) { startPlaying(on); };
     box.addWidgetReal(strip, 0, Qt::Alignment{});
     box.addWidgetReal(&image, 1, Qt::Alignment{});
@@ -90,6 +109,55 @@ CamsViewer::CamsViewer(Window * parent)
     box.getAndShow(this);
     setSize(1100, 900);
     discoverModels();
+}
+
+vector<string> CamsViewer::sectorLabels() const {
+    vector<string> labels;
+    for (const auto& id : model.sectors) {
+        const auto found = sectorNames.find(id);
+        labels.push_back(found != sectorNames.end() && !found->second.empty() ? found->second : id);
+    }
+    return labels;
+}
+
+QDateTime CamsViewer::runStart() const {
+    const auto run = currentRun();
+    auto start = QDateTime::fromString(QString::fromStdString(run.date + run.time.substr(0, 4)), "yyyyMMddHHmm");
+    start.setTimeZone(QTimeZone::utc());
+    return start;
+}
+
+int CamsViewer::wantedIndex() const {
+    return PageLink::timeIn(wanted.valid, runStart(), times);
+}
+
+PageLink CamsViewer::chosen() const {
+    return {timeChosen ? wanted.valid : QDateTime{}, areaChosen ? wanted.sector : string{}};
+}
+
+void CamsViewer::takeLink(const PageLink& link) {
+    if (link.valid.isValid() && link.valid != wanted.valid) {
+        wanted.valid = link.valid;
+        timeChosen = false;
+    }
+    if (!link.sector.empty() && link.sector != wanted.sector) {
+        wanted.sector = link.sector;
+        areaChosen = false;
+    }
+    if (model.id.empty()) {   // still loading: shown when the lists are in
+        return;
+    }
+    const int area = PageLink::areaIn(wanted.sector, model.sectors, sectorLabels());
+    if (area >= 0 && area != static_cast<int>(comboSector.getIndex())) {
+        comboSector.block();
+        comboSector.setIndex(static_cast<size_t>(area));
+        comboSector.unblock();
+        reloadCatalog();   // (its times are filled in at the wanted one)
+    } else if (const int index = wantedIndex(); index >= 0 && index != strip->current()) {
+        startPlaying(false);
+        strip->setCurrent(index);
+        selectIndex(index);
+    }
 }
 
 void CamsViewer::notify(const string& message) {
@@ -160,9 +228,10 @@ void CamsViewer::loadModel(const string& modelId) {
     inFlight.clear();
     setTitle("NSSL CAMs - loading " + modelId + "...");
     const auto rememberedSector = Utility::readPref("CAMS_SECTOR", "");
+    const auto wantedSector = wanted.sector;
     auto loaded = std::make_shared<Loaded>();
     new FutureVoid{this,
-        [loaded, modelId, rememberedSector] {
+        [loaded, modelId, rememberedSector, wantedSector] {
             loaded->modelId = modelId;
             // one request at a time (see UtilityCams); the model info and sector names usually come from disk
             if (!UtilityCams::model(modelId, loaded->model, loaded->error)) return;
@@ -173,6 +242,11 @@ void CamsViewer::loadModel(const string& modelId) {
             const auto& sectors = loaded->model.sectors;
             loaded->sector = std::find(sectors.begin(), sectors.end(), rememberedSector) != sectors.end()
                 ? rememberedSector : (sectors.empty() ? string{} : sectors.front());
+            vector<string> labels;
+            for (const auto& id : sectors) labels.push_back(loaded->sectors[id]);
+            if (const int area = PageLink::areaIn(wantedSector, sectors, labels); area >= 0) {   // the area looked at, when this model has it
+                loaded->sector = sectors[static_cast<size_t>(area)];
+            }
             if (loaded->sector.empty()) {
                 loaded->error = loaded->model.name + " lists no sectors";
                 return;
@@ -358,7 +432,7 @@ void CamsViewer::fillTimes(int latestSeconds) {
         string frame = UtilityCams::frameLabel(UtilityCams::imageUrl(model.id, run, product->id, "x", seconds));   // "F06" (":30" for a half hour)
         labels.push_back(frame.size() > 1 && frame[0] == 'F' ? frame.substr(1).size() < 2 ? "0" + frame.substr(1) : frame.substr(1) : frame);
     }
-    strip->setTimes(labels, 0);
+    strip->setTimes(labels, std::max(0, wantedIndex()));   // the time looked at, else the first hour
     refreshStrip();
     if (times.empty()) {
         labelValid.setText("none published yet");

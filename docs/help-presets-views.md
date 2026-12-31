@@ -28,6 +28,15 @@ chart and its lines and barbs; **Starters** is a short list the program provides
 and each has a **Delete**. A preset made on one model can be put on another: the program finds that model's own chart for the
 same checks where it has one.
 
+## The time and area go with you
+
+Choosing another **Source** in the model screen keeps the valid time and the area looked at: the charts drawn here, the map,
+NSSL's CAMs pictures and SPC Post. The sites' own names for one area count as the same (S-PLAINS is NSSL's Southern Plains).
+A model without an hour at that very time shows the nearest one within an hour and a half; a page that does not have the time
+or the area keeps its own. The older picture pages take the area only. **Other models** on the master map opens at the time of
+the model chart on the map, and the charts drawn here also open on the part in view. What is handed over is not saved as your
+own choice of area or hour for that page.
+
 ## Saved views (the Model Viewer's "Saved views")
 
 A saved view is the model, the chart, the area, the lines and barbs ticked on it, and the charts side by side with it. **Save this view...** asks for a name (a

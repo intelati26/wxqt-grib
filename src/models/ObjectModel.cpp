@@ -109,14 +109,21 @@ void ObjectModel::getPrefs() {
 void ObjectModel::writePrefs() const {
     Utility::writePref(prefModel, model);
     Utility::writePref(prefParam, param);
-    Utility::writePref(prefSector, sector);
+    const bool ownSector = carriedSector.empty() || sector != carriedSector;   // (an area handed over by another page is not the person's choice for this one)
+    if (ownSector) {
+        Utility::writePref(prefSector, sector);
+    }
     if (prefModel == "NCEP" && GfsModels::isForecast(model)) {   // the last forecast model looked at: the home screen's model picture keeps to it when an analysis or the PPP is on the screen
         Utility::writePref("MODEL_LAST_FORECAST", model);
         Utility::writePref("MODEL_LAST_FORECAST_PARAM", param);
-        Utility::writePref("MODEL_LAST_FORECAST_SECTOR", sector);
+        if (ownSector) {
+            Utility::writePref("MODEL_LAST_FORECAST_SECTOR", sector);
+        }
     }
-    Utility::writePref(prefRunPosn, timeStr);
-    Utility::writePrefInt(prefRunPosnIdx, static_cast<int>(timeIdx));
+    if (!timeCarried) {
+        Utility::writePref(prefRunPosn, timeStr);
+        Utility::writePrefInt(prefRunPosnIdx, static_cast<int>(timeIdx));
+    }
 }
 
 void ObjectModel::loadTimeList(int from, int to, int by) {

@@ -14,6 +14,7 @@
 #include <QCheckBox>
 #include <QLabel>
 #include "objects/SampleGrid.h"
+#include "models/PageLink.h"
 #include "models/SoundingPick.h"
 #include "ui/AnimationBar.h"
 #include "ui/BackForward.h"
@@ -35,8 +36,10 @@ using std::vector;
 // pipeline); unlike GribViewer, the run/forecast-hour lists are discovered by
 // querying the server's directory listing rather than derived from the clock,
 // so populating them is itself an asynchronous step.
-class SpcPostViewer : public Window {
+class SpcPostViewer : public Window, public LinkedPage {
 public:
+    PageLink chosen() const override;
+    void takeLink(const PageLink& link) override;
     explicit SpcPostViewer(Window *);
 
 private:
@@ -59,6 +62,12 @@ private:
     void invalidateAnimation();
     static QByteArray buildLegend();
     void resizeEventCustom() override;
+    QDateTime runStart() const;      // of the run chosen ("Latest": the newest listed)
+    int hourOf(const QDateTime& valid) const;   // where that valid time is among the hours listed, -1 when the run does not have it
+    void hourChosen();               // the person chose the hour on show
+    PageLink carried;                // given by another page, until the person chooses here
+    bool timeChosen{false};
+    bool areaChosen{false};
     int boundaryFlags() const;   // OR of whichever boundaryChecks are currently checked
 
     VBox box;

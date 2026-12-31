@@ -57,7 +57,7 @@ SpcPostViewer::SpcPostViewer(Window * parent)
     QObject::connect(&image, &ZoomImage::hoverEnded, this, [this] { onHoverEnded(); });
     QObject::connect(&image, &ZoomImage::clicked, this, [this] (double fx, double fy) { onMapClicked(fx, fy); });
     comboProduct.connect([this] { invalidateAnimation(); refreshRunOptions(); });
-    comboDomain.connect([this] { invalidateAnimation(); reload(); });
+    comboDomain.connect([this] { areaChosen = true; invalidateAnimation(); reload(); });
     // "State Lines" and "NWS CWAs" default checked (the user's stated
     // typical SPC-site setup); "County Lines"/"Highways" opt-in extras
     for (const auto& [label, flag] : UtilitySpcPost::boundaryOptions()) {
@@ -70,6 +70,7 @@ SpcPostViewer::SpcPostViewer(Window * parent)
     comboRun.connect([this] { invalidateAnimation(); refreshForecastHours(); });
     comboForecastHour.connect([this] {
         animBar.stopIfAnimating();
+        hourChosen();
         reload();
     });
 
@@ -111,6 +112,69 @@ int SpcPostViewer::boundaryFlags() const {
         }
     }
     return flags;
+}
+
+QDateTime SpcPostViewer::runStart() const {
+    const auto index = comboRun.getIndex();
+    string id = index >= 0 && index < static_cast<int>(runOptionsList.size()) ? runOptionsList[static_cast<size_t>(index)].second : string{};
+    if (id.empty() && runOptionsList.size() > 1) {
+        id = runOptionsList[1].second;
+    }
+    auto start = QDateTime::fromString(QString::fromStdString(id), "yyyyMMddHH");
+    start.setTimeZone(QTimeZone::utc());
+    return start;
+}
+
+int SpcPostViewer::hourOf(const QDateTime& valid) const {
+    vector<int> seconds;
+    for (const auto& hour : comboForecastHour.getItems()) {
+        seconds.push_back(3600 * To::Int(hour));
+    }
+    return PageLink::timeIn(valid, runStart(), seconds);
+}
+
+void SpcPostViewer::hourChosen() {
+    timeChosen = true;
+    carried.valid = QDateTime{};
+}
+
+PageLink SpcPostViewer::chosen() const {
+    PageLink link;
+    if (timeChosen && runStart().isValid() && !comboForecastHour.getValue().empty()) {
+        link.valid = runStart().addSecs(3600LL * To::Int(comboForecastHour.getValue()));
+    }
+    if (areaChosen) {
+        link.sector = comboDomain.getValue();
+    }
+    return link;
+}
+
+void SpcPostViewer::takeLink(const PageLink& link) {
+    bool changed = false;
+    if (link.valid.isValid() && link.valid != chosen().valid) {
+        carried.valid = link.valid;
+        timeChosen = false;
+        const int at = hourOf(link.valid);
+        if (at >= 0 && at != comboForecastHour.getIndex()) {
+            comboForecastHour.block();
+            comboForecastHour.setIndex(at);
+            comboForecastHour.unblock();
+            changed = true;
+        }
+    }
+    if (const int area = PageLink::areaIn(link.sector, UtilitySpcPost::domainLabels()); area >= 0 && area != comboDomain.getIndex()) {
+        comboDomain.block();
+        comboDomain.setIndex(area);
+        comboDomain.unblock();
+        areaChosen = false;
+        changed = true;
+    }
+    if (changed) {
+        invalidateAnimation();
+        if (!comboForecastHour.getItems().empty()) {   // (else the lists are still being asked for: it is drawn when they are in)
+            reload();
+        }
+    }
 }
 
 void SpcPostViewer::invalidateAnimation() {
@@ -169,6 +233,9 @@ void SpcPostViewer::refreshForecastHours() {
                     keep = i;
                     break;
                 }
+            }
+            if (const int at = hourOf(carried.valid); at >= 0) {   // the time looked at on another page
+                keep = at;
             }
             if (!pendingHours.empty()) {
                 comboForecastHour.setIndex(keep);
@@ -235,6 +302,7 @@ void SpcPostViewer::onScrub(int globalIndex) {
     comboForecastHour.block();
     comboForecastHour.setIndex(globalIndex);
     comboForecastHour.unblock();
+    hourChosen();
     reload();
 }
 

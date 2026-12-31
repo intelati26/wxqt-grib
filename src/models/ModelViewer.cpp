@@ -847,6 +847,7 @@ void ModelViewer::changeRun(int index) {
 
 void ModelViewer::changeTime(size_t index) {
     wantValid = QDateTime{};   // a time was picked: it is what is wanted now
+    objectModel.timeCarried = false;
     if (variant.kind == GfsRender::Variant::Kind::Max) {
         variant = {};
         variantKey.clear();
@@ -2201,6 +2202,16 @@ void ModelViewer::fitHoursToRun() {
                 }
             }
         }
+        if (!sameTime && objectModel.timeCarried) {   // a time from another page: the nearest hour, when this model has none at that very time
+            std::vector<int> seconds;
+            for (const auto& t : wanted) {
+                seconds.push_back(3600 * std::atoi(t.c_str()));
+            }
+            if (const int near = PageLink::timeIn(wantValid, runTime(objectModel.run), seconds); near >= 0) {
+                index = static_cast<size_t>(near);
+                sameTime = true;
+            }
+        }
     }
     if (wanted == objectModel.times) {
         if (sameTime && static_cast<int>(index) != objectModel.timeIdx) {
@@ -2312,6 +2323,9 @@ bool ModelViewer::chartAbsent(const string& id) const {
 }
 
 void ModelViewer::reload() {
+    if (objectModel.sector != objectModel.carriedSector) {
+        objectModel.carriedSector.clear();   // the person chose another area
+    }
     applyMainRunRule();
     askAbsent();
     fitHoursToRun();
@@ -2450,6 +2464,7 @@ void ModelViewer::reload() {
 
 // A hurricane model has a run for each storm it is running: the storms are looked for first (they are the areas of the screen), then the run of the one on show
 void ModelViewer::startRun() {
+    runsLoading = true;
     if (!GfsModels::isStormModel(objectModel.model)) {
         getRun();
         return;
@@ -2609,6 +2624,7 @@ void ModelViewer::applyPinnedRun() {
 }
 
 void ModelViewer::updateRunStatus() {
+    runsLoading = false;
     applyPinnedRun();
     comboboxTime.block();
     comboboxRun.block();
@@ -2930,7 +2946,44 @@ ChartSelection ModelViewer::selection() const {
 
 // A chart handed over whole: its model, chart and area as well as its lines, member, deviations, change and time. (What a screen that opens a model used to do by writing the preferences the viewer
 // reads when it starts.)
+PageLink ModelViewer::chosen() const {
+    PageLink link;
+    if (!objectModel.timeCarried) {
+        link.valid = shownValid();
+    }
+    if (objectModel.sector != objectModel.carriedSector && !GfsModels::isStormModel(objectModel.model)) {   // (the areas of a hurricane model are its storms)
+        link.sector = objectModel.sector;
+    }
+    return link;
+}
+
+void ModelViewer::takeLink(const PageLink& link) {
+    bool changed = false;
+    if (!link.sector.empty() && link.sector != objectModel.sector && !GfsModels::isStormModel(objectModel.model)) {
+        const bool square = GfsRender::drawsModel(objectModel.model) && link.sector.compare(0, 6, "LOCAL:") == 0;   // (the charts drawn here are drawn for any square)
+        const int at = PageLink::areaIn(link.sector, objectModel.sectors);
+        const auto here = square ? link.sector : (at >= 0 ? objectModel.sectors[static_cast<size_t>(at)] : objectModel.sector);
+        if (here != objectModel.sector) {
+            objectModel.sector = here;
+            objectModel.carriedSector = here;
+            changed = true;
+        }
+    }
+    if (link.valid.isValid() && link.valid != shownValid()) {
+        wantValid = link.valid.toUTC();
+        objectModel.timeCarried = true;
+        changed = true;
+    }
+    if (changed && !runsLoading) {
+        refreshSectorList();
+        refreshProductButton();
+        reload();
+    }
+}
+
 void ModelViewer::applySelection(const ChartSelection& chosen) {
+    objectModel.carriedSector.clear();
+    objectModel.timeCarried = false;
     const bool known = std::find(objectModel.models.begin(), objectModel.models.end(), chosen.model) != objectModel.models.end();
     if (known) {
         objectModel.param = chosen.param;   // (setModelVars keeps them when the model has them, else takes the model's first)
