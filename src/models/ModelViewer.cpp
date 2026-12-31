@@ -12,6 +12,7 @@
 #include "models/SubhourlyViewer.h"
 #include "objects/AnimationRenderer.h"
 #include "spcrefs/SpcRefsLoader.h"
+#include "ui/MoreMenu.h"
 #include "ui/ActivityLabel.h"
 #include <QBuffer>
 #include <QCoreApplication>
@@ -176,7 +177,7 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
         row->addWidget(pickKind);
         row->addWidget(timePick);
         row->addWidget(go);
-        boxH.addWidgetReal(holder);
+        dateHolder = holder;
         QObject::connect(go, &QPushButton::clicked, this, [this] {
             const auto at = timePick->dateTime().toUTC();
             openAt(objectModel.model, at, pickKind->currentData().toInt() == 1);
@@ -189,7 +190,6 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
     boxH.addWidget(comboboxProduct);
     boxH.addWidget(buttonProducts);
     buttonProducts.connect([this] { showPicker(); });
-    boxH.addWidget(buttonChecks);
     buttonChecks.connect([this] { showChecks(); });
     boxH.addWidget(comboboxTime);
     {   // a flow holds widgets, not layouts
@@ -216,10 +216,10 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
         add("WPC GEFS", screen("WPCGEFS"));
         more->setMenu(menu);
         more->setVisible(!isEmbedded());   // in the model screen its Source box offers them
-        boxH.addWidgetReal(more);
+        imageModels = more;
     }
     box.addLayout(boxH);
-    {   // the second row: compare, maxima, saved views, sounding, save
+    {   // the rest: sounding and save on the first row, the others in the More menu (compare, maxima, saved views ...)
         comboCompare.getView()->setToolTip("Show how the chart changed since an earlier run: the same valid time from the run 6, 12 or 24 hours older is subtracted (blue = lower now, red = higher now). Charts of lines only have none.");
         comboCompare.connect([this] {
             GfsRender::Variant v;
@@ -230,7 +230,6 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
             }
             setVariant(v);
         });
-        boxH2.addWidget(comboCompare);
         comboMember.getView()->setToolTip("An ensemble's charts for one member instead of the mean: the GEFS control and its 30 members, the 5 REFS members. Charts that are made from all the members (spread, chances, percentiles) have no single member.");
         comboMember.connect([this] {
             const auto i = static_cast<size_t>(std::max(comboMember.getIndex(), 0));
@@ -239,9 +238,8 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
             strip->stop();
             reload();
         });
-        boxH2.addWidget(comboMember);
         comboMember.setVisible(false);
-        boxH2.addWidgetReal(ModelBar::barbDensityBox(this, "Barbs: ", [this] { reload(); }));   // (one setting for every chart: the master map's box and the Settings page are the same)
+        auto * barbs = ModelBar::barbDensityBox(this, "Barbs: ", [this] { reload(); });   // (one setting for every chart: the master map's box and the Settings page are the same)
         // the less used controls are entries of two menus; a menu button is there while one of its entries is (syncMenus)
         const auto menuButton = [this] (const char * label, QMenu *& menu, QPushButton *& button) {
             button = UiStandards::button(this, label);
@@ -249,7 +247,6 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
             menu->setToolTipsVisible(true);
             button->setMenu(menu);
             button->setVisible(false);
-            boxH2.addWidgetReal(button);
         };
         menuButton("Map  \xE2\x96\xBE", menuMap, buttonMapMenu);
         menuButton("Analysis  \xE2\x96\xBE", menuAnalysis, buttonAnalysisMenu);
@@ -423,13 +420,10 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
             renderTiles();
             prefetch(prefetchGeneration);
         });
-        boxH2.addWidget(comboTiles);
-        boxH2.addWidget(comboTilesShow);
         buttonBuild = UiStandards::button(this, "Build a chart \xE2\x96\xBE");
         buttonBuild->setToolTip("Maps made to order: the chance of rain over a limit in a period of your choosing, of a temperature under or over a limit, of gusts over one.");
         menuBuild = new QMenu{buttonBuild};
         buttonBuild->setMenu(menuBuild);
-        boxH2.addWidgetReal(buttonBuild);
         {   // how far ahead the hours are drawn on their own
             const auto mode = Utility::readPref("MODEL_PRELOAD", "around");
             comboPreload.setIndex(mode == "off" ? 1 : mode == "auto" ? 2 : mode == "12" ? 3 : mode == "24" ? 4 : mode == "all" ? 5 : 0);
@@ -451,9 +445,8 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
         buttonViews = UiStandards::button(this, "Saved views \xE2\x96\xBE");
         menuViews = new QMenu{buttonViews};
         buttonViews->setMenu(menuViews);
-        boxH2.addWidgetReal(buttonViews);
         loadViews();
-        boxH2.addWidget(soundingPick.button());
+        boxH.addWidget(soundingPick.button());
         soundingPick.setOwnOpener([this] (double lon, double lat) { return openModelSounding(lon, lat); });
         soundingPick.button().getView()->setToolTip(soundingPick.button().getView()->toolTip() + "\n\nOn a global model (the GFS, IFS, AIFS ...) the sounding is read from that model's own pressure levels at the point, for the run and hour on show, to the end of its run (the long range, at its resolution).");
         buttonMembers = entry(menuAnalysis, "Members graph...", "REFS charts: each of the 5 members' value at the clicked point over the forecast hours, with the ensemble mean (and the threshold of a probability chart)", false);
@@ -468,7 +461,6 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
         buttonLayers = UiStandards::button(this, "Layers...");
         buttonLayers->setToolTip("Which members, runs and models the paintball draws. The lines of the chance are worked out again from the ones left in.");
         QObject::connect(buttonLayers, &QPushButton::clicked, this, [this] { chooseLayers(); });
-        boxH2.addWidgetReal(buttonLayers);
         buttonLayers->setVisible(false);
         buttonPlume = entry(menuAnalysis, "Plume...", "A second pane beside the chart with the forecast plume at the point clicked (or the first saved location): the CFSv2 runs for the CFS, the 31 members for the GEFS, the GFS runs for the others. It has all the plume window's choices", true);
         QObject::connect(buttonPlume, &QAction::triggered, this, [this] (bool on) {
@@ -478,11 +470,9 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
         buttonCross = UiStandards::button(this, "Another model's field...");
         buttonCross->setToolTip("Lay a chart of another model (the SPC REFS updraft helicity, a probability) over this one as a translucent fill, for the same valid time. A time the other model has no field for leaves this chart as it is, and its title says so.");
         QObject::connect(buttonCross, &QPushButton::clicked, this, [this] { chooseCrossFill(); });
-        boxH2.addWidgetReal(buttonCross);
         buttonOverlay = UiStandards::button(this, "Overlay models...");
         buttonOverlay->setToolTip("Draw the lines (heights, pressure) of other models over this chart's for the same valid time, each model in its own color. Save... writes it as a loop.");
         QObject::connect(buttonOverlay, &QPushButton::clicked, this, [this] { chooseOverlays(); });
-        boxH2.addWidgetReal(buttonOverlay);
         buttonRange = UiStandards::button(this, "Loop a range...");
         buttonRange->setToolTip("A loop of the surface analyses from one date-time to another (UTC), one to four charts at once: each hour from the URMA when it is there, from the RTMA for the newest hours");
         QObject::connect(buttonRange, &QPushButton::clicked, this, [this] {
@@ -497,16 +487,13 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
             new AnalysisLoop{this, objectModel.sector, charts, to.addDays(-1), to, objectModel.model.size() > 4 ? objectModel.model.substr(4) : string{}};
         });
         buttonRange->setVisible(false);
-        boxH2.addWidgetReal(buttonRange);
         buttonSubhourly = UiStandards::button(this, "15 minute fields...");
         buttonSubhourly->setToolTip("The surface fields of this model every 15 minutes (the radar, 2 m temperature and dew point, wind and gust, visibility, precipitation rate ...), a loop of one run, one to four charts at once");
         QObject::connect(buttonSubhourly, &QPushButton::clicked, this, [this] { openSubhourly(); });
         buttonSubhourly->setVisible(false);
-        boxH2.addWidgetReal(buttonSubhourly);
         buttonColors = UiStandards::button(this, "Colors...");
         buttonColors->setToolTip("Edit the color scale of this kind of chart: the stops, their colors and transparency, flat bands or smooth. Kept for every chart that uses the same scale.");
         QObject::connect(buttonColors, &QPushButton::clicked, this, [this] { editColors(); });
-        boxH2.addWidgetReal(buttonColors);
         {
             auto * save = UiStandards::button(this, "Save  \xE2\x96\xBE");
             auto * saveMenu = new QMenu{save};
@@ -518,9 +505,32 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
             big->setToolTip("Draw what is on view again at a larger size (2200 to 6600 pixels wide), the compare tiles with it, the whole chart or just the part you have zoomed to, and save it");
             QObject::connect(big, &QAction::triggered, this, [this] { saveHighRes(); });
             save->setMenu(saveMenu);
-            boxH2.addWidgetReal(save);
+            boxH.addWidgetReal(save);
         }
-        boxH2.addStretch();
+        // everything else is in the More menu; what is in use stands on the second row
+        more = new MoreMenu{this, boxH2, "MODEL_ALL_CONTROLS"};
+        boxH.addWidgetReal(more->button());
+        more->section("The chart");
+        more->add(buttonChecks.getView());
+        more->add(comboCompare.getView(), "Compare with an earlier run", [this] { return comboCompare.getIndex() > 0; });
+        more->add(comboMember.getView(), "Member of the ensemble", [this] { return comboMember.getIndex() > 0; });
+        more->add(buttonBuild);
+        more->add(buttonCross, "", [this] { return !picked.crossFill.empty(); });
+        more->add(buttonOverlay, "", [this] { return !picked.overlayModels.empty(); });
+        more->add(buttonLayers, "", [this] { return !hiddenLayers.empty(); });
+        more->add(buttonAnalysisMenu);
+        more->section("The screen");
+        more->add(comboTiles.getView(), "Charts side by side", [this] { return comboTiles.getIndex() > 0; });
+        more->add(comboTilesShow.getView(), "What the charts beside it show", [this] { return comboTiles.getIndex() > 0; });
+        more->add(buttonViews);
+        more->add(buttonMapMenu);
+        more->add(barbs, "Wind barbs");
+        more->add(buttonColors);
+        more->section("Other times and models");
+        more->addTick(dateHolder, "Go to a date and time");
+        more->add(buttonRange);
+        more->add(buttonSubhourly);
+        more->add(imageModels);
         box.addLayout(boxH2);
     }
     image.setCrosshairMode(true);   // click a point, then Sounding
@@ -2759,7 +2769,8 @@ void ModelViewer::refreshProductButton() {
             label = objectModel.paramLabels[i];
         }
     }
-    buttonProducts.setText(label + (picked.overlays.empty() ? "" : " + " + std::to_string(picked.overlays.size())) + "  \xE2\x96\xBE");
+    const string chartName = label + (picked.overlays.empty() ? "" : " + " + std::to_string(picked.overlays.size())) + "  \xE2\x96\xBE";
+    buttonProducts.getView()->setText(UiStandards::fitLabel(QString::fromStdString(chartName), nullptr, 44));   // (the chart's name whole, nearly always)
     if (checks) {   // the checks follow the chart (another model: its list is another one, so the window goes)
         if (checks->modelId() != objectModel.model) {
             checks->close();
@@ -4246,6 +4257,12 @@ void ModelViewer::refreshMembers() {
     buttonSigma->setVisible(offered);
 }
 
+void ModelViewer::saveMoreMenu(const QString& file) {
+    more->menu()->popup(QPoint{0, 0});
+    more->menu()->grab().save(file);
+    more->menu()->close();
+}
+
 void ModelViewer::syncMenus() {
     for (const auto& [button, menu] : {std::pair{buttonMapMenu, menuMap}, std::pair{buttonAnalysisMenu, menuAnalysis}}) {
         if (button == nullptr || menu == nullptr) {
@@ -4256,6 +4273,9 @@ void ModelViewer::syncMenus() {
             any = any || action->isVisible();
         }
         button->setVisible(any && GfsRender::drawsModel(objectModel.model));   // (a picture from another site has no stations, hodographs, maxima or plume of its own)
+    }
+    if (more != nullptr) {
+        more->refresh();   // (a member, a field or models chosen without a click on the control)
     }
 }
 
@@ -4315,6 +4335,7 @@ void ModelViewer::chooseLayers() {
         return;
     }
     hiddenLayers = hidden;
+    more->refresh();   // (sets left out: the Layers button stands on the row)
     startPlaying(false);
     strip->stop();
     frames.clear();
@@ -4343,6 +4364,9 @@ void ModelViewer::refreshOverlays() {
     }
     buttonOverlay->setVisible(grib);
     buttonOverlay->setText(picked.overlayModels.empty() ? "Overlay models..." : "Overlay: " + QString::number(picked.overlayModels.size()) + " model" + (picked.overlayModels.size() == 1 ? "" : "s") + "...");
+    if (more != nullptr) {
+        more->refresh();
+    }
 }
 
 void ModelViewer::chooseCrossFill() {

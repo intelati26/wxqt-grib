@@ -2,6 +2,11 @@
 
 Four ways to get back to a chart you like. All of them are kept in the settings of this computer.
 
+In the model viewer the controls that are not used every time are in the **More** menu at the end of the top row: Checks,
+Build a chart, Saved views, the comparisons, Colors and the others. One that is in use (a comparison, charts side by side)
+also stands on a row under the top one. **Show every control** at the foot of the menu puts all of them on rows, and keeps
+them there.
+
 ## The Checks picker ("Checks...")
 
 Builds a chart by ticking: the chart itself (a model's charts are grouped into kinds, with the level, the hour, the type or the

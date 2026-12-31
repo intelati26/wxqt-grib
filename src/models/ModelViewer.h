@@ -54,6 +54,7 @@ class QDateTimeEdit;
 class CfsPlumePanel;
 class QSplitter;
 class QPushButton;
+class MoreMenu;
 class ModelViewer : public Window {
 public:
     void saveViewAs(const string& name);     // what is on the screen as a saved view (test routes: the menu asks for the name)
@@ -71,6 +72,7 @@ public:
     void openAt(const string& model, const QDateTime& validUtc, bool runStart = false);
     void showPicker();
     void showChecks();   // the same charts as checks (ChecksPicker), beside the Charts... picker
+    void saveMoreMenu(const QString& file);   // a picture of the More menu (WXQT_MORE_PNG)
     void openSubhourly();
     QSize shownPictureSize() const { return shownPicture.size(); }   // (a development aid: the size of the chart on view)
     void setOverlays(const std::vector<string>& ids);   // as ticking them in the chart picker does
@@ -204,7 +206,9 @@ private:
     void storeViews();              // the saved views to the preferences, and the menu made again
     string tilesText() const;       // the charts side by side as a saved view keeps them: "tiles;what they show;model:chart;..." ("0" one chart)
     void setTiles(const string& text);   // puts them back ("": a view kept before there were any, the tiles stay as they are)
-    FlowBox boxH2;   // wraps onto more rows when the window is narrowed, so the buttons never set a minimum width
+    FlowBox boxH2;   // the controls of the More menu that are in use; wraps onto more rows when the window is narrowed, so the buttons never set a minimum width
+    MoreMenu * more{nullptr};
+    QWidget * dateHolder{nullptr}, * imageModels{nullptr};   // the date and time to go to, and the menu of the picture models: in the More menu
     ComboBox comboCompare, comboPreload;
     std::vector<std::string> memberValues;   // the members' names in the model's files, as the combo lists them
     ChartSelection picked;                // what is chosen of the chart on view: the ticked lines, the other models, the member ("" the mean) and standard deviations (the model, chart and area stay in objectModel)

@@ -15,11 +15,11 @@
 #include <QSizePolicy>
 #include "settings/UIPreferences.h"
 
-QString UiStandards::fitLabel(const QString& label, bool * cut) {
+QString UiStandards::fitLabel(const QString& label, bool * cut, int chars) {
     if (cut != nullptr) {
         *cut = false;
     }
-    if (label.size() <= buttonChars) {
+    if (label.size() <= chars) {
         return label;
     }
     QString core = label, arrow;
@@ -34,7 +34,7 @@ QString UiStandards::fitLabel(const QString& label, bool * cut) {
         core.chop(1);
     }
     core = core.trimmed();
-    const int room = buttonChars - 3 - static_cast<int>(arrow.size());
+    const int room = chars - 3 - static_cast<int>(arrow.size());
     QString out = core.left(std::max(4, room));
     if (core.size() > out.size() && !core.at(out.size()).isSpace()) {   // in the middle of a word: back to the last space
         const auto space = out.lastIndexOf(' ');

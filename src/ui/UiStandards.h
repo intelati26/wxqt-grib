@@ -33,7 +33,8 @@ namespace UiStandards {
 
     constexpr int buttonChars = 20;   // the most characters a button's label has (the "..." and the menu arrow count)
     // a label cut to buttonChars at a word: the whole words that fit, then "..." (and the menu arrow, if it had one); a label that fits is as it was. `cut` says whether it was cut: the tooltip is then the full label
-    QString fitLabel(const QString& label, bool * cut = nullptr);
+    // (`chars`: more room for the one label that says what is on view, the chart's name)
+    QString fitLabel(const QString& label, bool * cut = nullptr, int chars = buttonChars);
     // a push button as Button makes it: the tooltip (the tip, else the label), its natural size and not stretched
     QPushButton * button(QWidget * parent, const QString& label, const QString& tip = {});
     // a drop-down as ComboBox makes it: as wide as its longest item, as many rows as the person's setting says

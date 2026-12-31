@@ -1875,6 +1875,9 @@ int main(int argc, char * argv[]) {
                 if (qEnvironmentVariableIsSet("WXQT_SIZE_REPORT")) {   // WXQT_SIZE_REPORT=1: 20 s in the size of the chart on view, to stderr
                     QTimer::singleShot(20000, viewer, [viewer] { std::fprintf(stderr, "VIEWSIZE %d x %d\n", viewer->shownPictureSize().width(), viewer->shownPictureSize().height()); });
                 }
+                if (const auto file = qEnvironmentVariable("WXQT_MORE_PNG"); !file.isEmpty()) {   // WXQT_MORE_PNG=<out.png>: 12 s in, a picture of the More menu as it opens
+                    QTimer::singleShot(12000, viewer, [viewer, file] { viewer->saveMoreMenu(file); });
+                }
                 if (qEnvironmentVariableIsSet("WXQT_SUBHOURLY")) {   // WXQT_SUBHOURLY=1: 14 s in the "15 minute fields..." button is pressed (the window opens on what is on view)
                     QTimer::singleShot(14000, viewer, [viewer] { viewer->openSubhourly(); });
                     QTimer::singleShot(40000, viewer, [] {
