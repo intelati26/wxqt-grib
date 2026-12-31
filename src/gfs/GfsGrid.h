@@ -74,6 +74,9 @@ namespace GfsGrid {
     Grid anomaly(const Grid& model, const Grid& reference);
     // a - b
     Grid difference(const Grid& a, const Grid& b);
+    // Is this value a file's way to write "no data" for this field, besides GRIB's own missing value? The GFS family's snow depth is 9999 (meters) over water. By the field and not the model,
+    // since 9999 is a real value of others (the height of 300 mb, in meters). The value is as the file has it, before any scale.
+    bool noData(const std::string& variable, float value);
     // out = in * scale + offset
     Grid scaled(const Grid& in, double scale, double offset = 0.0);
     // The part of a grid that a view shows (with a cell of margin), as a regional grid of the same spacing: what a hover read-out keeps of a field, a few per cent of a global grid

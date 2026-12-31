@@ -678,6 +678,10 @@ Grid difference(const Grid& a, const Grid& b) {
     return out;
 }
 
+bool noData(const std::string& variable, float value) {
+    return variable == "SNOD" && value > 9998.5f;
+}
+
 Grid scaled(const Grid& in, double scale, double offset) {
     Grid out = in;
     for (auto& value : out.values) {

@@ -699,6 +699,9 @@ bool GfsData::one(const Run& run, int hour, const std::string& file, const std::
     if (const double factor = source.valueScale ? source.valueScale(want) : 1.0; factor != 1.0) {   // the values are kept scaled: a field read with another scale (a model file changed) is another entry
         name += "_x" + QString::number(factor, 'g', 8);
     }
+    if (want.variable == "SNOD") {   // (kept before with 9999 m of snow over water, GfsGrid::noData: those entries are not served)
+        name += "_nd";
+    }
     if (!want.stat.empty()) {   // an ensemble member of the same file and record is a field of its own
         name += "_" + QString::fromStdString(want.stat);
     }
@@ -846,11 +849,11 @@ bool GfsData::one(const Run& run, int hour, const std::string& file, const std::
     const double factor = source.valueScale ? source.valueScale(want) : 1.0;
     const double shift = source.valueOffset ? source.valueOffset(want) : 0.0;
     for (auto& value : g.values) {
-        const bool missing = std::abs(value) > 1e19f || value == source.extraMissing || (source.warp.enabled && value < -9998.5f);
+        const bool missing = std::abs(value) > 1e19f || value == source.extraMissing || GfsGrid::noData(want.variable, value) || (source.warp.enabled && value < -9998.5f);
         if (!missing && (factor != 1.0 || shift != 0.0)) {
             value = static_cast<float>(value * factor + shift);
         }
-        if (std::abs(value) > 1e19f || value == source.extraMissing || (source.warp.enabled && value < -9998.5f)) {   // GRIB's missing value, and the warp's where the grid does not reach
+        if (std::abs(value) > 1e19f || value == source.extraMissing || GfsGrid::noData(want.variable, value) || (source.warp.enabled && value < -9998.5f)) {   // GRIB's missing value, and the warp's where the grid does not reach
             value = std::nanf("");
         }
     }
@@ -1078,6 +1081,9 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
     }
     if (const double factor = source.valueScale ? source.valueScale(want) : 1.0; factor != 1.0) {   // (kept scaled: another scale is another entry, as in the indexed path)
         name += "x" + QString::number(factor, 'g', 8) + "_";
+    }
+    if (want.variable == "SNOD") {   // (kept before with 9999 m of snow over water, GfsGrid::noData: those entries are not served)
+        name += "nd_";
     }
     if (!want.region.empty()) {   // a part of the world (GEOS-FP's OPeNDAP) is another entry than the whole of it
         name += "r" + QString::fromStdString(want.region) + "_";
@@ -1582,7 +1588,7 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
         const double factor = source.valueScale ? source.valueScale(want) : 1.0;
         const double offset = source.valueOffset ? source.valueOffset(want) : 0.0;
         for (auto& v : g.values) {
-            if (std::isnan(v) || std::abs(v) > 1e19f || v == source.extraMissing) {
+            if (std::isnan(v) || std::abs(v) > 1e19f || v == source.extraMissing || GfsGrid::noData(want.variable, v)) {
                 v = std::nanf("");
                 continue;
             }
@@ -1716,7 +1722,7 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
         int n = 0;
         for (int b = 0; b < bands; b++) {
             const float v = all[static_cast<size_t>(b) * cells + i];
-            if (std::abs(v) < 1e19f && v == v && v != source.extraMissing && !(source.warp.enabled && v < -9998.5f)) {
+            if (std::abs(v) < 1e19f && v == v && v != source.extraMissing && !GfsGrid::noData(want.variable, v) && !(source.warp.enabled && v < -9998.5f)) {
                 sum += v;
                 square += static_cast<double>(v) * v;
                 n++;
@@ -2210,6 +2216,9 @@ bool GfsData::loadBox(const Run& run, const std::vector<Need>& needs, std::map<s
         if (!need.want.forecast.empty()) {
             name += "_total";
         }
+        if (need.want.variable == "SNOD") {   // (as in one(): the entries kept with 9999 m over water are not served)
+            name += "_nd";
+        }
         if (const double factor = source.valueScale ? source.valueScale(need.want) : 1.0; factor != 1.0) {   // (kept scaled: another scale is another entry)
             name += "_x" + QString::number(factor, 'g', 8);
         }
@@ -2316,7 +2325,7 @@ bool GfsData::loadBox(const Run& run, const std::vector<Need>& needs, std::map<s
             }
             g.values = std::move(values);
             for (auto& v : g.values) {
-                if (std::abs(v) > 1e19f) {
+                if (std::abs(v) > 1e19f || GfsGrid::noData(need->want.variable, v)) {
                     v = std::nanf("");
                 }
             }
