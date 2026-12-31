@@ -72,7 +72,6 @@ public:
     void openAt(const string& model, const QDateTime& validUtc, bool runStart = false);
     void showPicker();
     void showChecks();   // the same charts as checks (ChecksPicker), beside the Charts... picker
-    void saveMoreMenu(const QString& file);   // a picture of the More menu (WXQT_MORE_PNG)
     void openSubhourly();
     QSize shownPictureSize() const { return shownPicture.size(); }   // (a development aid: the size of the chart on view)
     void setOverlays(const std::vector<string>& ids);   // as ticking them in the chart picker does

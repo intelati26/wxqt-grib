@@ -508,7 +508,7 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
             boxH.addWidgetReal(save);
         }
         // everything else is in the More menu; what is in use stands on the second row
-        more = new MoreMenu{this, boxH2, "MODEL_ALL_CONTROLS"};
+        more = new MoreMenu{this, boxH2.getView(), "MODEL_ALL_CONTROLS"};
         boxH.addWidgetReal(more->button());
         more->section("The chart");
         more->add(buttonChecks.getView());
@@ -527,7 +527,7 @@ ModelViewer::ModelViewer(Window * parent, const string& modelType)
         more->add(barbs, "Wind barbs");
         more->add(buttonColors);
         more->section("Other times and models");
-        more->addTick(dateHolder, "Go to a date and time");
+        more->addTick(dateHolder, "Go to a date and time", "MODEL_SHOW_DATE");
         more->add(buttonRange);
         more->add(buttonSubhourly);
         more->add(imageModels);
@@ -4255,12 +4255,6 @@ void ModelViewer::refreshMembers() {
         buttonSigma->blockSignals(false);
     }
     buttonSigma->setVisible(offered);
-}
-
-void ModelViewer::saveMoreMenu(const QString& file) {
-    more->menu()->popup(QPoint{0, 0});
-    more->menu()->grab().save(file);
-    more->menu()->close();
 }
 
 void ModelViewer::syncMenus() {

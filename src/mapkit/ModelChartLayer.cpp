@@ -35,6 +35,7 @@
 #include "models/RefsPointGraph.h"
 #include "spcrefs/SpcRefsLoader.h"
 #include "ui/FlowBox.h"
+#include "ui/MoreMenu.h"
 #include "ui/Window.h"
 #include "radar/MapLegend.h"
 #include "radar/MapView.h"
@@ -1159,7 +1160,9 @@ QWidget * ModelChartLayer::controls(QWidget * parent, const std::function<void()
         changeBox->addItem(QString::fromStdString(label));
     }
     changeBox->setToolTip("How the chart changed since an earlier run: the same valid time from the older run is subtracted (blue = lower now, red = higher now). Charts of lines only have none");
-    layout->addWidget(changeBox);
+    if (!asBar) {
+        layout->addWidget(changeBox);
+    }
     auto * toolsRow = new QHBoxLayout;
     auto * colorsButton = UiStandards::button(widget, "Colors...");
     colorsButton->setToolTip("Edit the color scale this kind of chart is drawn with (stops, banded or smooth, transparency, import and export a file)");
@@ -1167,8 +1170,6 @@ QWidget * ModelChartLayer::controls(QWidget * parent, const std::function<void()
     buildButton->setToolTip("A chart made to order from a template of the model (the chance of rain over a limit in a period, of a temperature under a limit, of gusts over one)");
     if (asBar) {
         delete toolsRow;
-        layout->addWidget(colorsButton);
-        layout->addWidget(buildButton);
     } else {
         toolsRow->addWidget(colorsButton);
         toolsRow->addWidget(buildButton);
@@ -1176,10 +1177,14 @@ QWidget * ModelChartLayer::controls(QWidget * parent, const std::function<void()
     }
     auto * overlayButton = new QPushButton{widget};
     overlayButton->setToolTip("Lines (heights, pressure) of other models drawn over this chart, for the same valid time, each in its own color (at most four); the fill is left out so the lines can be read");
-    layout->addWidget(overlayButton);
+    if (!asBar) {
+        layout->addWidget(overlayButton);
+    }
     auto * crossButton = new QPushButton{widget};
     crossButton->setToolTip("Another model's field (a probability, an ensemble maximum ...) laid over this chart as a translucent fill, for the same valid time");
-    layout->addWidget(crossButton);
+    if (!asBar) {
+        layout->addWidget(crossButton);
+    }
     auto * aheadBox = UiStandards::combo(widget);
     aheadBox->addItem("Draw ahead: automatic", "auto");
     aheadBox->addItem("Draw ahead: 12 hours", "12");
@@ -1197,9 +1202,13 @@ QWidget * ModelChartLayer::controls(QWidget * parent, const std::function<void()
     layout->addWidget(runBox);
     auto * memberBox = UiStandards::combo(widget);
     memberBox->setToolTip("An ensemble's chart for one member instead of the mean");
-    layout->addWidget(memberBox);
+    if (!asBar) {
+        layout->addWidget(memberBox);
+    }
     auto * sigmaBox = new QCheckBox{"In standard deviations from the normal", widget};
-    layout->addWidget(sigmaBox);
+    if (!asBar) {
+        layout->addWidget(sigmaBox);
+    }
     auto * particleBox = new QCheckBox{"Moving wind (particles)", widget};
     particleBox->setToolTip("The chart's wind as moving particles over the map: the wind its barbs show, or the first wind ticked onto it (a chart with no wind has none)");
     particleBox->setChecked(particlesOn);
@@ -1226,10 +1235,26 @@ QWidget * ModelChartLayer::controls(QWidget * parent, const std::function<void()
     if (asBar) {
         sigmaBox->setText("Std deviations");
     }
+    MoreMenu * more = nullptr;
+    if (asBar) {   // the bar has the model, the chart and the run; the rest is in a menu, and what is in use stands after it
+        more = new MoreMenu{widget, layout, "MASTERMAP_CHART_ALL_CONTROLS", "Chart options"};
+        layout->addWidget(more->button());
+        const auto has = [this, here = std::weak_ptr<bool>{alive}] (const std::function<bool()>& what) {   // (the bar can outlive the layer)
+            const auto still = here.lock();
+            return still && *still && what();
+        };
+        more->add(changeBox, "Compare with an earlier run", [changeBox] { return changeBox->currentIndex() > 0; });
+        more->add(memberBox, "Member of the ensemble", [memberBox] { return memberBox->currentIndex() > 0; });
+        more->add(sigmaBox, "In standard deviations", [sigmaBox] { return sigmaBox->isChecked(); });
+        more->add(buildButton);
+        more->add(crossButton, "", [this, has] { return has([this] { return !crossFill.empty(); }); });
+        more->add(overlayButton, "", [this, has] { return has([this] { return !overlayModels.empty(); }); });
+        more->add(colorsButton);
+    }
     ownWidget(slider);
 
     // what the buttons say and which of the extra boxes the chart has
-    const auto refresh = [this, modelButton, chartButton, overlayButton, crossButton, changeBox, runBox, memberBox, sigmaBox] {
+    const auto refresh = [this, modelButton, chartButton, overlayButton, crossButton, changeBox, runBox, memberBox, sigmaBox, more] {
         const auto * product = GfsChart::product(param, model);
         modelButton->setText(QString::fromStdString("Model: " + model + "  \xE2\x96\xBE"));
         chartButton->setText(QString::fromStdString("Chart: " + (product ? product->label : param) + (overlays.empty() ? "" : "  + " + std::to_string(overlays.size()) + " more") + "  \xE2\x96\xBE"));
@@ -1293,6 +1318,9 @@ QWidget * ModelChartLayer::controls(QWidget * parent, const std::function<void()
         sigmaBox->setChecked(sigma);
         sigmaBox->setVisible(offered);
         sigmaBox->blockSignals(false);
+        if (more != nullptr) {
+            more->refresh();
+        }
     };
     refresh();
     refreshers[widget] = refresh;   // (the run list is filled when the newest run is found; a choice made in the bar shows in the panel, and the other way)

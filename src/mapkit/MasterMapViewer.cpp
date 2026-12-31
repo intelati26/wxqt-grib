@@ -88,6 +88,7 @@
 #include "ui/ElidedText.h"
 #include "util/Utility.h"
 #include "util/UtilityUI.h"
+#include "ui/MoreMenu.h"
 #include "ui/UiStandards.h"
 #include "misc/ForecastPointViewer.h"
 #include "views/StarterViewer.h"
@@ -246,9 +247,8 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     , buttonOthers{this, None, "Other models..."}
     , buttonViews{this, None, "Views..."}
     , buttonCompare{this, None, "Compare..."}
-    , buttonArea{this, None, "Area..."}
+    , buttonArea{this, None, "Area  \xE2\x96\xBE"}
     , buttonGlobe{this, None, "Globe..."}
-    , buttonAreas{this, None, "Areas..."}
     , buttonTemps{this, None, "Temp history...", "Temperature history of the place"}
     , buttonSounding{this, None, "Sounding..."}
     , buttonPhase{this, None, "Phase...", "The cyclone phase space (warm or cold core, symmetric or not) of the swirl nearest the place the pointer was last on the map, in the chart's model (else the GFS): any low, a European windstorm, a medicane, a storm with no name. The centre is found from the model's own pressure and vorticity near the place"}
@@ -474,12 +474,20 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     buttonViews.connect([this] { viewsMenu(); });
     buttonCompare.getView()->setToolTip("A second map beside this one at the same place and time, with the model chart on: set its model, chart or run to another to compare them (the time bars move together)");
     buttonCompare.connect([this] { openCompare(); });
-    buttonArea.getView()->setToolTip("Move the map to a named area: a region of the world (the United States and its regions, continents, oceans, the poles) or a square round one of your saved locations");
-    buttonArea.connect([this] { chooseArea(); });
+    {   // one button, two ways to choose
+        buttonArea.getView()->setToolTip("Move the map to a named area");
+        auto * menu = new QMenu{buttonArea.getView()};
+        menu->setToolTipsVisible(true);
+        auto * list = menu->addAction("From a list...");
+        list->setToolTip("A region of the world (the United States and its regions, continents, oceans, the poles), a forecast office or a state, or a square round one of your saved locations");
+        connect(list, &QAction::triggered, this, [this] { chooseArea(); });
+        auto * turning = menu->addAction("On the globe...");
+        turning->setToolTip("The model areas as on MAG: point at a name (or at the globe) to see the area as a rectangle, with the globe turning to it; click to go there");
+        connect(turning, &QAction::triggered, this, [this] { showAreaPicker(); });
+        buttonArea.getView()->setMenu(menu);
+    }
     buttonGlobe.getView()->setToolTip("Every layer on a globe seen from space instead of the flat map, with nothing stretched toward the poles: turn it with the mouse, zoom with the wheel; hover and click work as on the map. The button turns it back into the map");
     buttonGlobe.connect([this] { setGlobe(!globeOn); });
-    buttonAreas.getView()->setToolTip("The model areas as on MAG: point at a name (or at the globe) to see the area as a rectangle, with the globe turning to it; click to go there");
-    buttonAreas.connect([this] { showAreaPicker(); });
     buttonTemps.getView()->setToolTip("How warm the week, month or year up to a date has been against the same stretch of every year since 1940 (ERA5), at the place the pointer was last on the map: bars by year, the rank, the warmest and coldest years");
     buttonTemps.connect([this] {
         double lat = 0.0, lon = 0.0;
@@ -518,19 +526,22 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
         openPlume(lat, lon);
     });
     rowTop.addWidget(comboView);
-    rowTop.addWidget(buttonRefresh);
-    rowTop.addWidget(buttonSave);
-    rowTop.addWidget(buttonPlume);
-    rowTop.addWidget(buttonViews);
-    rowTop.addWidget(buttonOthers);
-    rowTop.addWidget(buttonCompare);
     rowTop.addWidget(buttonArea);
     rowTop.addWidget(buttonGlobe);
-    rowTop.addWidget(buttonAreas);
-    rowTop.addWidget(buttonTemps);
     rowTop.addWidget(buttonSounding);
-    rowTop.addWidget(buttonPhase);
-    rowTop.addWidget(buttonMembers);
+    rowTop.addWidget(buttonSave);
+    auto * more = new MoreMenu{this, rowTop.getView(), "MASTERMAP_ALL_CONTROLS"};   // the rest
+    rowTop.addWidgetReal(more->button());
+    more->section("The map");
+    more->add(buttonRefresh.getView());
+    more->add(buttonViews.getView());
+    more->add(buttonCompare.getView());
+    more->add(buttonOthers.getView());
+    more->section("At the place last pointed at");
+    more->add(buttonPlume.getView());
+    more->add(buttonMembers.getView());
+    more->add(buttonTemps.getView());
+    more->add(buttonPhase.getView());
     rowTop.addStretch();
     // the time bar: shown while a layer with frames is on
     timeRow = new QWidget{this};
@@ -560,7 +571,6 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     timeLayout->addWidget(stepBack);
     timeLayout->addWidget(playButton);
     timeLayout->addWidget(stepForward);
-    timeLayout->addWidget(rangeButton);
     hoursButton = UiStandards::button(timeRow, "Hours \xE2\x96\xBE");
     hoursButton->setToolTip("A grid of every hour of the forecast (or every frame) to jump to");
     timeLayout->addWidget(hoursButton);
@@ -573,7 +583,6 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
                              "model hours too.");
     timeOwnerBox->setCurrentIndex(Utility::readPref("MM_MODELBAR_TIME", "model") == "all" ? 1 : 0);
     timeOwnerBox->setVisible(false);
-    timeLayout->addWidget(timeOwnerBox);
     QObject::connect(timeOwnerBox, &QComboBox::currentIndexChanged, [this] (int) {
         Utility::writePref("MM_MODELBAR_TIME", timeOwnerBox->currentData().toString().toStdString());
         rebuildTicks();
@@ -594,7 +603,6 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
         columnLayout->addWidget(timeSlider);
         timeOuter->addWidget(sliderColumn);
     }
-    timeLayout->addWidget(speedCombo);
     timeLayout->addWidget(liveButton);
     // a calendar and clock to go to any time (UTC) of the past
     timePick = new QDateTimeEdit{QDateTime::currentDateTimeUtc(), timeRow};
@@ -604,8 +612,20 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     timePick->setToolTip("Pick a day and time (UTC) and press Go: the layers with a past (radar, satellite, reports, cones) show it");
     timeGo = UiStandards::button(timeRow, "Go");
     timeGo->setFixedWidth(40);
-    timeLayout->addWidget(timePick);
-    timeLayout->addWidget(timeGo);
+    auto * dateHolder = new QWidget{timeRow};
+    auto * dateLayout = new QHBoxLayout{dateHolder};
+    dateLayout->setContentsMargins(0, 0, 0, 0);
+    dateLayout->addWidget(timePick);
+    dateLayout->addWidget(timeGo);
+    auto * timeExtras = new FlowLayout{4};   // under the buttons: what the Time menu puts on view, wrapped to the width
+    timeOuter->insertLayout(1, timeExtras);
+    timeMore = new MoreMenu{timeRow, timeExtras, "MASTERMAP_TIME_ALL_CONTROLS", "Time"};
+    timeMore->add(rangeButton, "Loop from one time to another...", [this] { return rangeButton->text() != "From-to..."; });
+    timeMore->add(speedCombo, "Loop speed");
+    timeMore->add(timeOwnerBox, "What the bar steps through", [this] { return timeOwnerBox->currentIndex() > 0; });
+    timeMore->addTick(dateHolder, "Go to a date and time", "MASTERMAP_SHOW_DATE");
+    timeLayout->addWidget(timeMore->button());
+    timeLayout->addSpacing(8);
     timeLayout->addWidget(timeLabel);
     timeRow->hide();
     QObject::connect(timeGo, &QPushButton::clicked, [this] { jumpTo(timePick->dateTime().toUTC()); });
@@ -1955,13 +1975,6 @@ void MasterMapViewer::updateModelBar() {
     if (chart != nullptr && modelBar == nullptr) {
         modelBar = chart->bar(modelBarRow, [this, chart] { chart->optionChanged(*this); redraw(); QTimer::singleShot(0, this, [this] { refreshActiveList(); }); });
         modelBarRow->layout()->addWidget(modelBar);
-        // The area is part of what the Model Viewer's bar has; the same chooser as the map's own button.
-        if (auto * flow = modelBar->layout()) {
-            auto * area = new QPushButton{"Area...", modelBar};
-            area->setToolTip("Move the map to a named area (the same as the Area button above)");
-            connect(area, &QPushButton::clicked, this, [this] { chooseArea(); });
-            flow->addWidget(area);
-        }
         chart->setBarOnScreen(true);
         modelBarRow->setVisible(true);
     } else if (chart == nullptr && modelBar != nullptr) {
@@ -2169,6 +2182,7 @@ void MasterMapViewer::rebuildTicks() {
 void MasterMapViewer::jumpTo(const QDateTime& utc) {
     loopFrom = loopTo = 0;
     rangeButton->setText("From-to...");
+    timeMore->refresh();
     following = true;
     live = false;
     playing = false;
@@ -2200,6 +2214,7 @@ void MasterMapViewer::goLive() {
     wantedTime = 0;
     loopFrom = loopTo = 0;
     rangeButton->setText("From-to...");
+    timeMore->refresh();
     live = true;
     playing = false;
     playTimer.stop();
@@ -2298,6 +2313,7 @@ void MasterMapViewer::askRange() {
 void MasterMapViewer::clearRange() {
     loopFrom = loopTo = 0;
     rangeButton->setText("From-to...");
+    timeMore->refresh();
     jumpTo(timePick->dateTime().toUTC());
 }
 
@@ -2316,6 +2332,7 @@ void MasterMapViewer::applyRange(const QDateTime& from, const QDateTime& to) {
     loopFrom = static_cast<long>(from.toSecsSinceEpoch());
     loopTo = static_cast<long>(to.toSecsSinceEpoch());
     rangeButton->setText(from.toString("MM-dd HH") + "Z to " + to.toString("MM-dd HH") + "Z");
+    timeMore->refresh();   // (the loop's times stand under the bar while it is on)
     rebuildTicks();
     int first = 0, last = static_cast<int>(ticks.size()) - 1;
     loopBounds(first, last);
@@ -4791,13 +4808,9 @@ void MasterMapViewer::showHover(const QPointF& pixels) {
 }
 
 void MasterMapViewer::resizeEventCustom() {
-    // (nothing to compute: the map takes the room the layout leaves it; the time bar gives up its calendar when the window is narrow)
-    if (timePick != nullptr) {
-        const bool room = width() >= 1000;
-        timePick->setVisible(room);
-        timeGo->setVisible(room);
-        rangeButton->setVisible(room);
-        timeLabel->setMinimumWidth(room ? 180 : 40);
+    // (nothing to compute: the map takes the room the layout leaves it; the calendar and the range are on a row that wraps)
+    if (timeLabel != nullptr) {
+        timeLabel->setMinimumWidth(width() >= 1000 ? 180 : 40);
     }
 }
 

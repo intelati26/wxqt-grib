@@ -1875,9 +1875,6 @@ int main(int argc, char * argv[]) {
                 if (qEnvironmentVariableIsSet("WXQT_SIZE_REPORT")) {   // WXQT_SIZE_REPORT=1: 20 s in the size of the chart on view, to stderr
                     QTimer::singleShot(20000, viewer, [viewer] { std::fprintf(stderr, "VIEWSIZE %d x %d\n", viewer->shownPictureSize().width(), viewer->shownPictureSize().height()); });
                 }
-                if (const auto file = qEnvironmentVariable("WXQT_MORE_PNG"); !file.isEmpty()) {   // WXQT_MORE_PNG=<out.png>: 12 s in, a picture of the More menu as it opens
-                    QTimer::singleShot(12000, viewer, [viewer, file] { viewer->saveMoreMenu(file); });
-                }
                 if (qEnvironmentVariableIsSet("WXQT_SUBHOURLY")) {   // WXQT_SUBHOURLY=1: 14 s in the "15 minute fields..." button is pressed (the window opens on what is on view)
                     QTimer::singleShot(14000, viewer, [viewer] { viewer->openSubhourly(); });
                     QTimer::singleShot(40000, viewer, [] {
@@ -2076,6 +2073,16 @@ int main(int argc, char * argv[]) {
             for (auto * tabs : opened->findChildren<QTabWidget *>()) {
                 tabs->setCurrentIndex(tab.toInt());   // WXQT_TAB=<n>: show that tab of a tabbed tool (Settings)
             }
+        }
+        if (const auto file = qEnvironmentVariable("WXQT_MORE_PNG"); !file.isEmpty() && opened != nullptr) {   // WXQT_MORE_PNG=<out>: 15 s in, a picture of each More menu of the window as it opens, <out>1.png ...
+            QTimer::singleShot(15000, opened, [opened, file] {
+                int n = 0;
+                for (auto * menu : opened->findChildren<QMenu *>("moreMenu")) {
+                    menu->popup(QPoint{0, 0});
+                    menu->grab().save(file + QString::number(++n) + ".png");
+                    menu->close();
+                }
+            });
         }
         if (const auto press = qEnvironmentVariable("WXQT_PRESS").split(','); press.size() == 2 && opened != nullptr) {   // WXQT_PRESS=<button text>,<seconds>: that button of the opened window is pressed after a while
             QTimer::singleShot(press[1].toInt() * 1000, opened, [opened, text = press[0]] {

@@ -5,7 +5,7 @@ Four ways to get back to a chart you like. All of them are kept in the settings 
 In the model viewer the controls that are not used every time are in the **More** menu at the end of the top row: Checks,
 Build a chart, Saved views, the comparisons, Colors and the others. One that is in use (a comparison, charts side by side)
 also stands on a row under the top one. **Show every control** at the foot of the menu puts all of them on rows, and keeps
-them there.
+them there. The master map has the same: **More** in its top row, **Chart options** beside the chart, **Time** on the time bar.
 
 ## The Checks picker ("Checks...")
 
@@ -40,7 +40,7 @@ Start from what you want to look at instead of from a model. Each card (Now, Qui
 rain, Tropical, Fire weather, Air quality) has a **Map** button for the master map with the layers that suit it, and a button
 for each set of up to four charts, opened side by side at a time that suits it. **Area** opens them round your location
 instead. The map of a starter view does not change the layers your own master map remembers. The same views are in a **Starter
-views** menu under **Views...** on the master map and **Saved views** in the Model Viewer; each opens in a window of its own.
+views** menu under **More > Views...** on the master map and **Saved views** in the Model Viewer; each opens in a window of its own.
 
 To keep a screen as a card of your own: **Views... > Keep as a starter view...** on the master map keeps its layers and the
 part of the world, and **Saved views > Keep as a starter view...** in the Model Viewer keeps its charts (up to four), the area

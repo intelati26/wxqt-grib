@@ -48,6 +48,7 @@ using std::vector;
 // storms and the rest - switched on and off, each with its own options, over the same coastlines. A "view" in the box is a saved set of layers and a
 // region (the old Rivers, Tropical and Surface observation screens as presets). What is on is remembered.
 class ModelChartLayer;
+class MoreMenu;
 class MasterMapViewer : public Window, private MapHost {
 public:
     StarterViews::View starterPart() const;   // what is on the screen, to keep as a starter view (views/StarterViewer.h)
@@ -173,6 +174,7 @@ private:
 
     VBox box;
     ControlRow rowTop;
+    MoreMenu * timeMore{nullptr};   // the time bar's rarer controls
     HBox rowMain;
     ComboBox comboView;
     Button buttonRefresh;
@@ -183,7 +185,6 @@ private:
     Button buttonCompare;
     Button buttonArea;
     Button buttonGlobe;
-    Button buttonAreas;
     GlobeMapView * globeView{};
     bool globeOn{false};
     bool makingSkin{false};   // (the map's view is the globe's picture for the while)
