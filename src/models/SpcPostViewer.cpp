@@ -169,11 +169,10 @@ void SpcPostViewer::takeLink(const PageLink& link) {
         areaChosen = false;
         changed = true;
     }
-    if (changed) {
+    // (with no hours the lists are still being asked for, and it is drawn when they are in: invalidating here would throw that answer away)
+    if (changed && !comboForecastHour.getItems().empty()) {
         invalidateAnimation();
-        if (!comboForecastHour.getItems().empty()) {   // (else the lists are still being asked for: it is drawn when they are in)
-            reload();
-        }
+        reload();
     }
 }
 
