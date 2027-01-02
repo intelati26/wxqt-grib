@@ -17,7 +17,7 @@ int main(int argc, char ** argv) {
     std::vector<std::string> problems;
     // the built-in ones: nothing missing
     auto views = parse(builtInText(), problems);
-    CHECK(problems.empty() && views.size() == 8);
+    CHECK(problems.empty() && views.size() == 11);
     std::vector<std::string> ids;
     for (const auto& layer : MapCatalog::makeLayers()) {
         ids.push_back(layer->id());
@@ -44,7 +44,7 @@ int main(int argc, char ** argv) {
     CHECK(problems.size() == 6);   // stray, hours, bad, odd, [, lost
     // over the built-in ones
     auto all = merged(views, own);
-    CHECK(all.size() == 9 && all[2].id == "winter" && all[2].label == "Mine" && all[8].id == "new");
+    CHECK(all.size() == 12 && all[2].id == "winter" && all[2].label == "Mine" && all[11].id == "new");
     problems.clear();
     dropMissing(all[2], problems);
     CHECK(problems.size() == 1 && all[2].charts[0].panes.size() == 2);
