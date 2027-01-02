@@ -90,6 +90,7 @@ public:
     virtual string credit() const { return {}; }                 // a credit that has to stand on the map itself while the layer is on (a background map's makers)
     // time: a layer with frames in time (radar scans, a forecast's hours) lists them, and shows the one the time bar asks for
     virtual bool forecast() const { return false; }              // its frames are the hours of a forecast: the first is "latest", the later ones are ahead
+    virtual bool stepsRuns() const { return false; }   // its frames are runs of a model, not hours of one: the bar says the layer's own words
     virtual bool timeAware() const { return false; }
     virtual bool followsTime() const { return false; }           // not on the time bar (no frames of its own) but shown at the bar's time: showTime and setAsOf reach it
     virtual vector<long> times() const { return {}; }

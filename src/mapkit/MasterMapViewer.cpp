@@ -1923,7 +1923,7 @@ void MasterMapViewer::updateTimeline() {
     if (ticks.size() < 2) {
         return;
     }
-    const bool forecasts = forecastsOnly() || modelOwnsTime();
+    const bool forecasts = (forecastsOnly() || modelOwnsTime()) && !stepsRuns();   // (runs are marked by their own times)
     // a time is ready when every layer that draws frames (a model chart) and has that time has drawn it: one layer's frames do not make the picture (a chart just changed has none yet)
     std::map<long, std::pair<int, int>> count;   // time -> such layers that have it, those that have drawn it
     std::set<long> ready;
@@ -1974,7 +1974,7 @@ void MasterMapViewer::openHours(QWidget * under) {
     if (ticks.size() < 2) {
         return;
     }
-    const bool forecasts = forecastsOnly() || modelOwnsTime();
+    const bool forecasts = (forecastsOnly() || modelOwnsTime()) && !stepsRuns();   // (runs are marked by their own times)
     auto * popup = new QFrame{this, Qt::Popup};
     popup->setAttribute(Qt::WA_DeleteOnClose);
     popup->setFrameShape(QFrame::StyledPanel);
@@ -2001,6 +2001,10 @@ void MasterMapViewer::openHours(QWidget * under) {
     const auto * anchor = under != nullptr ? under : hoursButton;
     popup->move(anchor->mapToGlobal(QPoint{0, anchor->height()}));
     popup->show();
+}
+
+bool MasterMapViewer::stepsRuns() const {
+    return std::any_of(layers.begin(), layers.end(), [] (const auto& layer) { return layer->enabled() && layer->stepsRuns(); });
 }
 
 // only forecasts on the bar (the model charts): "latest" is the first hour of the run, not the last tick
@@ -2055,6 +2059,11 @@ bool MasterMapViewer::mixedTimes() const {
 }
 
 int MasterMapViewer::liveIndex() const {
+    for (const auto& layer : layers) {
+        if (layer->enabled() && layer->stepsRuns()) {   // latest is the newest run
+            return std::max(0, static_cast<int>(ticks.size()) - 1);
+        }
+    }
     if (ticks.empty() || forecastsOnly()) {
         return 0;
     }
@@ -2114,7 +2123,7 @@ QString MasterMapViewer::timeNoteOf(const MapLayer& layer, bool& behind) const {
         const size_t i = static_cast<size_t>(after - times.begin()) - 1;
         step = i + 1 < times.size() ? times[i + 1] - times[i] : times[i] - times[i - 1];
     }
-    const QString hour = layer.forecast() ? QString{"F%1, "}.arg((shown - times.front()) / 3600, 3, 10, QChar{'0'}) : QString{};
+    const QString hour = layer.forecast() && !layer.stepsRuns() ? QString{"F%1, "}.arg((shown - times.front()) / 3600, 3, 10, QChar{'0'}) : QString{};
     if (bar - shown <= std::max(step, 60L) && !(after == times.end() && bar - shown > 0 && bar - shown >= step && step > 0)) {
         return hour + clock(shown) + (bar == shown ? "" : "  (the frame for the bar's time)");
     }
@@ -2150,6 +2159,14 @@ void MasterMapViewer::setBarLabel() {
         timeLabel->setText(QString::fromStdString(text));
         timeLabel->setToolTip({});
         return;
+    }
+    for (const auto& layer : layers) {
+        if (layer->enabled() && layer->stepsRuns()) {   // runs, not hours: the layer says which
+            timeLabel->setText(QString::fromStdString(layer->timeText()));
+            timeLabel->setToolTip("The bar steps through runs of the model");
+            updateTimeNotes();
+            return;
+        }
     }
     const long present = QDateTime::currentSecsSinceEpoch();
     const bool mixed = mixedTimes(), forecasts = forecastsOnly();

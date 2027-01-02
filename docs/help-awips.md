@@ -24,6 +24,7 @@ data off and leaves the background maps. The same setting, More > "D2D style (as
 | Range rings, distance scale | right click the map: "Range rings here"; the scale bar is at the bottom left |
 | Four panel layout, Load to This Panel | right click the map: "Two panel layout" or "Four panel layout", then "Load into this panel only" (marked L); a name in a panel's stack can be moved to another panel. The panels share one view, and a kept view keeps them |
 | Sample | "Sample" in the menu row: the card by the pointer reads every layer there |
+| Load modes (Latest, previous run, dProg/dt, Analyses) | the "Load" box on the model chart's bar. dProg/dt holds the time that was on view; the bar then steps through runs |
 | Color table editor | the color scale editor of a model chart |
 
 ## Not here

@@ -11,6 +11,7 @@
 #include <memory>
 #include <QImage>
 #include <QTransform>
+#include "mapkit/LoadModes.h"
 #include "gfs/ChartSelection.h"
 #include "gfs/GfsChart.h"
 #include "gfs/GfsRender.h"
@@ -48,6 +49,10 @@ public:
     string notice() const override { return note; }
     bool timeAware() const override { return true; }
     bool forecast() const override { return true; }
+    bool stepsRuns() const override { return !runFrames.empty(); }
+    // how the frames are filled (LoadModes); `valid` is the time dProg/dt holds still
+    LoadModes::Mode loadMode() const { return mode; }
+    void setLoadMode(LoadModes::Mode next, const QDateTime& valid = {}) { mode = next; dprogValid = valid; }
     vector<long> times() const override;
     vector<long> readyTimes() const override;
     bool tracksReady() const override { return true; }
@@ -61,7 +66,7 @@ public:
     const string& chartName() const { return param; }
     const string& chartId() const { return param; }
     // for a layer that is part of another (the combo): the model and chart without touching the settings, and the start a switch-on would make
-    void configure(const string& modelId, const string& chartId, int opacityPercent) { model = modelId; param = chartId; opacity = opacityPercent; overlays.clear(); overlayModels.clear(); member.clear(); sigma = false; changeBack = 0; maxDay = false; pinnedRun.clear(); }
+    void configure(const string& modelId, const string& chartId, int opacityPercent) { model = modelId; param = chartId; opacity = opacityPercent; overlays.clear(); overlayModels.clear(); member.clear(); sigma = false; changeBack = 0; maxDay = false; pinnedRun.clear(); mode = LoadModes::Latest; }
     void start(MapHost& host) { refresh(host); }
     // the model, chart and variants as one line (for a saved view) and back
     string settings() const;
@@ -115,7 +120,15 @@ private:
     int hourShown() const;
     bool visibleBox(MapHost&, double& west, double& south, double& east, double& north) const;
     void render(MapHost&);
-    string keyFor(int hour) const;
+    string keyFor(int hour) const { return keyFor(hour, run); }
+    string keyFor(int hour, const string& ofRun) const;
+    int runStep() const;                       // hours between the runs this chart is drawn from
+    std::vector<int> hoursOfRun(int cycle) const;
+    void selectFrame(long seconds);            // dProg/dt and analyses: the run and hour of the bar's time
+    LoadModes::Mode mode{LoadModes::Latest};
+    QDateTime dprogValid;
+    std::vector<LoadModes::Frame> runFrames;   // of dProg/dt and analyses; empty otherwise
+    int frameHour{0};
     void askHours(MapHost&);                   // the hours the run has the chart for (ChartHours::present, in the background)
     ChartHours::Book book;
     void settle();                             // run and hours from the run chosen and the chart's rules (main runs only, hours it has)
@@ -156,7 +169,7 @@ private:
     string source_{"NOAA/NCEP model data"};
     std::shared_ptr<Rendered> current;
     std::map<string, std::shared_ptr<Rendered>> frames;   // the hours drawn so far for the box on view (key -> picture)
-    std::vector<int> ahead;                    // hours still to draw ahead of the one shown
+    std::vector<std::pair<int, string>> ahead;   // hours (and their runs) still to draw ahead of the one shown
     bool aheadBusy{false};
     int aheadTotal{0};                         // hours asked for in all (for the 'N of M ready' line)
     std::shared_ptr<Rendered> previous;        // the chart before this hour or view, drawn until the new one is in

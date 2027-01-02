@@ -106,8 +106,40 @@ string ModelChartLayer::runOf() const {
     return run;
 }
 
+int ModelChartLayer::runStep() const {
+    const auto * def = GfsModels::find(model);
+    const int step = def == nullptr ? 6 : def->hourlyRuns ? 1 : std::max(1, def->cycleStep);
+    const auto * product = GfsChart::product(param, model);
+    return product == nullptr ? step : std::max(step, product->mainCycleStep);
+}
+
+std::vector<int> ModelChartLayer::hoursOfRun(int cycle) const {
+    return ChartHours::rules(model, param, cycle, ChartHours::modelHours(model, cycle)).hours;
+}
+
+void ModelChartLayer::selectFrame(long seconds) {
+    if (runFrames.empty()) {
+        return;
+    }
+    const auto * best = &runFrames.front();
+    for (const auto& frame : runFrames) {
+        if (frame.run.toSecsSinceEpoch() <= seconds) {
+            best = &frame;
+        }
+    }
+    run = best->run.toString("yyyyMMddHH").toStdString();
+    frameHour = best->hour;
+    hours = hoursOfRun(best->run.time().hour());
+}
+
 vector<long> ModelChartLayer::times() const {
     vector<long> out;
+    if (!runFrames.empty()) {
+        for (const auto& frame : runFrames) {
+            out.push_back(static_cast<long>(frame.run.toSecsSinceEpoch()));
+        }
+        return out;
+    }
     if (run.size() < 10) {
         return out;
     }
@@ -120,6 +152,15 @@ vector<long> ModelChartLayer::times() const {
 
 vector<long> ModelChartLayer::readyTimes() const {
     vector<long> out;
+    if (!runFrames.empty()) {
+        for (const auto& frame : runFrames) {
+            const auto key = keyFor(frame.hour, frame.run.toString("yyyyMMddHH").toStdString());
+            if (frames.count(key) > 0 || (current && current->key == key)) {
+                out.push_back(static_cast<long>(frame.run.toSecsSinceEpoch()));
+            }
+        }
+        return out;
+    }
     if (run.size() < 10) {
         return out;
     }
@@ -134,6 +175,9 @@ vector<long> ModelChartLayer::readyTimes() const {
 }
 
 int ModelChartLayer::hourShown() const {
+    if (!runFrames.empty()) {
+        return frameHour;
+    }
     if (hours.empty() || run.size() < 10) {
         return 0;
     }
@@ -156,7 +200,8 @@ string ModelChartLayer::timeText() const {
         return {};
     }
     const int hour = hourShown();
-    return model + " " + product->label + "  " + runTimeOf(run).toString("yyyy-MM-dd HH").toStdString() + "Z run, F" + std::to_string(hour) + "  valid " +
+    const string how = mode == LoadModes::Dprog ? "dProg/dt: " : mode == LoadModes::Analyses ? "Analyses: " : mode == LoadModes::Previous ? "Previous run: " : "";
+    return how + model + " " + product->label + "  " + runTimeOf(run).toString("yyyy-MM-dd HH").toStdString() + "Z run, F" + std::to_string(hour) + "  valid " +
            runTimeOf(run).addSecs(hour * 3600LL).toString("ddd yyyy-MM-dd HH:mm").toStdString() + "Z";
 }
 
@@ -301,13 +346,17 @@ string ModelChartLayer::summary() const {
         for (const int h : hours) {
             have += frames.count(keyFor(h)) > 0 ? 1 : 0;
         }
-        ready += "  (" + std::to_string(have) + " of " + std::to_string(hours.size()) + " frames ready)";
+        if (!runFrames.empty()) {
+            have = static_cast<int>(readyTimes().size());
+        }
+        ready += "  (" + std::to_string(have) + " of " + std::to_string(runFrames.empty() ? hours.size() : runFrames.size()) + " frames ready)";
     }
     return model + " " + run + (busy ? "  (drawing the chart for this view...)" : "") + ready;
 }
 
 void ModelChartLayer::showTime(long seconds, MapHost& host) {
     shown = seconds;
+    selectFrame(seconds);
     render(host);
 }
 
@@ -405,6 +454,10 @@ void ModelChartLayer::optionChanged(MapHost& host) {
 void ModelChartLayer::settle() {
     run = runChosen;
     note.clear();
+    runFrames.clear();
+    if (mode == LoadModes::Previous && run.size() >= 10) {
+        run = runTimeOf(run).addSecs(-3600LL * runStep()).toString("yyyyMMddHH").toStdString();
+    }
     const auto * product = GfsChart::product(param, model);
     if (product != nullptr && product->mainCycleStep > 0 && run.size() >= 10 && std::stoi(run.substr(8, 2)) % product->mainCycleStep != 0) {
         const int step = product->mainCycleStep;
@@ -413,7 +466,7 @@ void ModelChartLayer::settle() {
             t = t.addSecs(-3600);
         }
         const string moved = t.toString("yyyyMMddHH").toStdString();
-        note = "This chart is drawn from the " + moved + " run, not the " + runChosen + " one: " + product->label + " exists only in the " + (step == 12 ? "00 and 12Z" : "00, 06, 12 and 18Z") + " runs (the others carry 1 hour fields only).";
+        note = "This chart is drawn from the " + moved + " run, not the " + run + " one: " + product->label + " exists only in the " + (step == 12 ? "00 and 12Z" : "00, 06, 12 and 18Z") + " runs (the others carry 1 hour fields only).";
         run = moved;
     }
     // the hours of this run for this chart: the rules (the run's length, a period that ends at the hour) and what the run's data has: the answer of ChartHours, the same as the Model Viewer's
@@ -438,11 +491,23 @@ void ModelChartLayer::settle() {
                     (rules.endHourUtc >= 0 ? " (those that end at " + std::to_string(rules.endHourUtc) + "Z)." : ".");
         }
     }
+    if ((mode == LoadModes::Dprog || mode == LoadModes::Analyses) && run.size() >= 10) {
+        const auto newest = runTimeOf(run);
+        const auto valid = dprogValid.isValid() ? dprogValid : newest.addSecs(24 * 3600);
+        runFrames = LoadModes::frames(mode, newest, runStep(), [this] (const QDateTime& when) { return hoursOfRun(when.time().hour()); }, valid);
+        if (runFrames.empty()) {
+            hours.clear();
+            note = mode == LoadModes::Analyses ? "This chart has no analysis (F000): choose another, or another load." : "No recent run of this chart reaches " + valid.toString("ddd HH").toStdString() + "Z.";
+        } else {
+            note = mode == LoadModes::Analyses ? "Analyses: each frame is the first hour of a run." : "dProg/dt: each frame is a newer run, all for " + valid.toString("ddd yyyy-MM-dd HH").toStdString() + "Z.";
+            selectFrame(shown == 0 ? runFrames.back().run.toSecsSinceEpoch() : shown);
+        }
+    }
 }
 
 // which of the hours the run really has the chart for, asked of the run's data in the background (the same question, and the same code, as the Model Viewer's hour list)
 void ModelChartLayer::askHours(MapHost& host) {
-    if (run.size() < 10 || hours.empty() || !GfsRender::handles(model, param)) {
+    if (run.size() < 10 || hours.empty() || !runFrames.empty() || !GfsRender::handles(model, param)) {
         return;
     }
     const auto key = ChartHours::Book::key(model, run, param);
@@ -497,9 +562,16 @@ void ModelChartLayer::fillAhead(int count) {
     ahead.clear();
     aheadTotal = 0;
     const int now = hourShown();
-    for (const int h : hours) {
-        if (h >= now && static_cast<int>(ahead.size()) < count) {
-            ahead.push_back(h);
+    for (const auto& frame : runFrames) {   // (the other runs: the loop's frames)
+        if (static_cast<int>(ahead.size()) < count) {
+            ahead.emplace_back(frame.hour, frame.run.toString("yyyyMMddHH").toStdString());
+        }
+    }
+    if (runFrames.empty()) {
+        for (const int h : hours) {
+            if (h >= now && static_cast<int>(ahead.size()) < count) {
+                ahead.emplace_back(h, run);
+            }
         }
     }
     aheadTotal = static_cast<int>(ahead.size());
@@ -510,20 +582,20 @@ void ModelChartLayer::prefetch(MapHost& host) {
     if (busy || aheadBusy || !current || run.size() < 10) {
         return;
     }
-    while (!ahead.empty() && frames.count(keyFor(ahead.front())) > 0) {
+    while (!ahead.empty() && frames.count(keyFor(ahead.front().first, ahead.front().second)) > 0) {
         ahead.erase(ahead.begin());
     }
     if (ahead.empty()) {
         return;
     }
-    const int hour = ahead.front();
+    const auto [hour, ofRun] = ahead.front();
     ahead.erase(ahead.begin());
     aheadBusy = true;
-    const string key = keyFor(hour);
+    const string key = keyFor(hour, ofRun);
     const double w = current->west, s = current->south, e = current->east, n = current->north;
     const int width = current->widthPixels;
     auto result = std::make_shared<std::shared_ptr<Rendered>>();
-    const string modelNow = model, paramNow = param, runNow = run;
+    const string modelNow = model, paramNow = param, runNow = ofRun;
     const auto overlaysNow = overlays;
     const auto variantBase = variantNow(hour);
     const auto * session_ = &session;
@@ -568,8 +640,8 @@ void ModelChartLayer::prefetch(MapHost& host) {
         });
 }
 
-string ModelChartLayer::keyFor(int hour) const {
-    return model + "|" + param + "|" + run + "|" + std::to_string(hour) + variantKey();
+string ModelChartLayer::keyFor(int hour, const string& ofRun) const {
+    return model + "|" + param + "|" + ofRun + "|" + std::to_string(hour) + variantKey();
 }
 
 // what the chart is besides model, chart, run and hour: its extra lines, one member, deviations, the change since an older run
@@ -1201,6 +1273,16 @@ QWidget * ModelChartLayer::controls(QWidget * parent, const std::function<void()
     auto * runBox = UiStandards::combo(widget);
     runBox->setToolTip("The run of the chart: the newest (or the one of the time bar's time), or one of the earlier runs of the model. The time bar then steps through that run's hours");
     layout->addWidget(runBox);
+    auto * loadBox = UiStandards::combo(widget);
+    loadBox->addItems({"Load: latest", "Load: previous run", "Load: dProg/dt", "Load: analyses"});
+    loadBox->setToolTip("What the time bar's frames are. Latest: the run's hours. Previous run: the run before it, to set against the latest. dProg/dt: the time on view, from one run after another. Analyses: the first hour of each run");
+    loadBox->setCurrentIndex(mode);
+    layout->addWidget(loadBox);
+    QObject::connect(loadBox, &QComboBox::currentIndexChanged, [this, changed] (int i) {
+        const auto held = validTime();   // dProg/dt holds the time that was on view
+        setLoadMode(static_cast<LoadModes::Mode>(i), held);
+        changed();
+    });
     auto * memberBox = UiStandards::combo(widget);
     memberBox->setToolTip("An ensemble's chart for one member instead of the mean");
     if (!asBar) {
@@ -1256,7 +1338,7 @@ QWidget * ModelChartLayer::controls(QWidget * parent, const std::function<void()
     ownWidget(slider);
 
     // what the buttons say and which of the extra boxes the chart has
-    const auto refresh = [this, modelButton, chartButton, overlayButton, crossButton, changeBox, runBox, memberBox, sigmaBox, more] {
+    const auto refresh = [this, modelButton, chartButton, overlayButton, crossButton, changeBox, runBox, loadBox, memberBox, sigmaBox, more] {
         const auto * product = GfsChart::product(param, model);
         modelButton->setText(QString::fromStdString("Model: " + model + "  \xE2\x96\xBE"));
         chartButton->setText(QString::fromStdString("Chart: " + (product ? product->label : param) + (overlays.empty() ? "" : "  + " + std::to_string(overlays.size()) + " more") + "  \xE2\x96\xBE"));
@@ -1296,6 +1378,9 @@ QWidget * ModelChartLayer::controls(QWidget * parent, const std::function<void()
         }
         runBox->setCurrentIndex(std::max(0, runBox->findData(QString::fromStdString(pinnedRun))));
         runBox->blockSignals(false);
+        loadBox->blockSignals(true);
+        loadBox->setCurrentIndex(mode);
+        loadBox->blockSignals(false);
         std::vector<GfsChart::MemberChoice> choices;
         if (product != nullptr) {
             choices = GfsChart::memberChoices(*product, run);
