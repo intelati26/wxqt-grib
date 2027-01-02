@@ -316,6 +316,16 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
         }
         return false;
     };
+    // (installed after the map view's own filter, so that a press on a point or a baseline's end comes here first)
+    struct Filter : QObject {
+        std::function<bool(QEvent *)> on;
+        using QObject::QObject;
+        bool eventFilter(QObject *, QEvent * event) override { return on(event); }
+    };
+    auto * filter = new Filter{this};
+    filter->on = [this] (QEvent * event) { return markMouse(event); };
+    map->installEventFilter(filter);
+    markFilter = filter;
     map->rightClickHandler = [this] (const QPointF& at) {
         if (const auto id = stackAt(at); !id.empty()) {
             stackMenu(id);
@@ -323,6 +333,7 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
         }
         const auto [lat, lon] = mapView->toLatLon(mapView->inPane(at));
         mapView->pointerPane = mapView->paneAt(at);
+        rightAt = at;
         pointMenu(lat, lon > 180.0 ? lon - 360.0 : lon);
     };
     loadPanes();
@@ -3988,6 +3999,103 @@ void MasterMapViewer::openPlume(double lat, double lon) {
     new CfsPlumeViewer{this, lat, lon > 180.0 ? lon - 360.0 : lon, modelId};
 }
 
+void MasterMapViewer::openSection(MrmsSection::Point start, MrmsSection::Point end) {
+    sectionStart = start;
+    sectionEnd = end;
+    const int mine = ++sectionCount;
+    auto * viewer = new MrmsSectionViewer{this, start, end};
+    // the line goes with its window; an older window's closing leaves a newer line alone
+    QObject::connect(viewer, &QObject::destroyed, &sectionWatch, [this, mine] {
+        if (mine == sectionCount) {
+            sectionStart.reset();
+            sectionEnd.reset();
+            redraw();
+        }
+    });
+    status("cross section: A to B, in its own window");
+    redraw();
+}
+
+std::optional<MapMarks::Handle> MasterMapViewer::markAt(const QPointF& at) const {
+    const auto pixels = mapView->inPane(at);
+    const auto [lat, lon] = mapView->toLatLon(pixels);
+    const auto [lat2, lon2] = mapView->toLatLon(pixels + QPointF{12.0, 0.0});   // 12 screen pixels about there
+    const MapMeasure::Point here{lat, lon, 0};
+    return MapMarks::near(pins, here, MapMeasure::kilometers(here, {lat2, lon2, 0}));
+}
+
+bool MasterMapViewer::markMouse(QEvent * event) {
+    const auto type = event->type();
+    if (type != QEvent::MouseButtonPress && type != QEvent::MouseMove && type != QEvent::MouseButtonRelease) {
+        return false;
+    }
+    const auto * mouse = static_cast<QMouseEvent *>(event);
+    if (type == QEvent::MouseButtonPress) {
+        if (mouse->button() != Qt::LeftButton || pins.empty() || globeOn) {
+            return false;
+        }
+        dragged = markAt(mouse->position());
+        return dragged.has_value();   // the press is the mark's: the map does not pan
+    }
+    if (!dragged) {
+        return false;
+    }
+    if (type == QEvent::MouseMove) {
+        const auto [lat, lon] = mapView->toLatLon(mapView->inPane(mouse->position()));
+        MapMarks::move(pins, *dragged, {lat, lon, 0});
+        redraw();
+        return true;
+    }
+    dragged.reset();
+    storeMarks();
+    return true;
+}
+
+void MasterMapViewer::storeMarks() {
+    Utility::writePref("MASTERMAP_MARKS", MapMarks::toText(pins).toStdString());
+}
+
+// what the right-click menu has for points and baselines: on an end of one, what can be done with it; anywhere else, a new one of each
+void MasterMapViewer::markMenu(QMenu * menu) {
+    if (const auto on = markAt(rightAt); on && on->mark < pins.size()) {
+        const auto mark = pins[on->mark];
+        const auto name = mark.name();
+        if (mark.line) {
+            menu->addAction(name + ": " + MapMeasure::describe(mark.a, mark.b, DisplayUnits::us()))->setEnabled(false);
+            QObject::connect(menu->addAction("Radar cross section along it"), &QAction::triggered, this, [this, mark] { openSection({mark.a.lat, mark.a.lon}, {mark.b.lat, mark.b.lon}); });
+        } else {
+            QObject::connect(menu->addAction("Range rings round " + name), &QAction::triggered, this, [this, mark] {
+                ringCenter = mark.a;
+                redraw();
+            });
+        }
+        QObject::connect(menu->addAction("Delete " + name), &QAction::triggered, this, [this, mark] {
+            pins.erase(std::remove_if(pins.begin(), pins.end(), [&mark] (const MapMarks::Mark& m) { return m.line == mark.line && m.letter == mark.letter; }), pins.end());
+            storeMarks();
+            redraw();
+        });
+    } else {
+        const auto pixels = mapView->inPane(rightAt);
+        QObject::connect(menu->addAction("New point here"), &QAction::triggered, this, [this, pixels] { newMark(false, pixels); });
+        QObject::connect(menu->addAction("New baseline here (drag its ends)"), &QAction::triggered, this, [this, pixels] { newMark(true, pixels); });
+    }
+    menu->addSeparator();
+}
+
+// a point at the place, or a baseline across a quarter of the view with its middle there
+void MasterMapViewer::newMark(bool line, const QPointF& panePixels) {
+    const QPointF half{line ? mapView->pixelWidth() / 8.0 : 0.0, 0.0};
+    const auto [lat, lon] = mapView->toLatLon(panePixels - half);
+    const auto [lat2, lon2] = mapView->toLatLon(panePixels + half);
+    if (!MapMarks::add(pins, line, {lat, lon, 0}, {lat2, lon2, 0})) {
+        status("all ten are in use: delete one first");
+        return;
+    }
+    storeMarks();
+    status("drag it with the mouse; right click an end for what to do with it");
+    redraw();
+}
+
 // a right click on the map: what there is for that place
 void MasterMapViewer::pointMenu(double lat, double lon) {
     auto * menu = new QMenu{this};
@@ -3998,6 +4106,7 @@ void MasterMapViewer::pointMenu(double lat, double lon) {
     });
     QObject::connect(menu->addAction("Plume for this point"), &QAction::triggered, this, [this, lat, lon] { openPlume(lat, lon); });
     menu->addSeparator();
+    markMenu(menu);
     // a radar cross section (MrmsSection): one end, then, with another right click, the other
     const double east = lon > 180.0 ? lon - 360.0 : lon;
     QObject::connect(menu->addAction("Radar cross section: start here"), &QAction::triggered, this, [this, lat, east] {
@@ -4011,19 +4120,7 @@ void MasterMapViewer::pointMenu(double lat, double lon) {
         const auto start = *sectionStart;
         QObject::connect(menu->addAction(QString{"Radar cross section: end here (from %1, %2)"}.arg(start.lat, 0, 'f', 2).arg(start.lon, 0, 'f', 2)), &QAction::triggered, this,
                          [this, start, lat, east] {
-            sectionEnd = MrmsSection::Point{lat, east};
-            const int mine = ++sectionCount;
-            auto * viewer = new MrmsSectionViewer{this, start, *sectionEnd};
-            // the line goes with its window; an older window's closing leaves a newer line alone
-            QObject::connect(viewer, &QObject::destroyed, &sectionWatch, [this, mine] {
-                if (mine == sectionCount) {
-                    sectionStart.reset();
-                    sectionEnd.reset();
-                    redraw();
-                }
-            });
-            status("cross section: A to B, in its own window");
-            redraw();
+            openSection(start, {lat, east});
         });
         QObject::connect(menu->addAction("Radar cross section: remove the line"), &QAction::triggered, this, [this] {
             sectionStart.reset();
@@ -4154,6 +4251,11 @@ void MasterMapViewer::makeDataMenus() {
     tools->addAction("Export view...", this, [this] { exportView(); });
     tools->addSeparator();
     tools->addAction("Measure and cross section: right click the map")->setEnabled(false);
+    tools->addAction("Remove all points and baselines", this, [this] {
+        pins.clear();
+        storeMarks();
+        redraw();
+    });
     tools->addAction("Remove the range rings", this, [this] {
         ringCenter.reset();
         redraw();
@@ -4450,6 +4552,7 @@ void MasterMapViewer::savePanes() {
 }
 
 void MasterMapViewer::loadPanes() {
+    pins = MapMarks::fromText(QString::fromStdString(Utility::readPref("MASTERMAP_MARKS", "")));
     paneOf = D2dMenus::panesFrom(Utility::readPref("MASTERMAP_PANES", ""));
     mapView->setPanes(Utility::readPrefInt("MASTERMAP_PANELS", 1));
 }
@@ -5140,6 +5243,7 @@ void MasterMapViewer::paintMapCopy(QPainter& painter) {
     if (ringCenter) {
         MapMeasure::drawRings(painter, [&t] (double lat, double lon) { return QPointF{t(lat, lon)}; }, *ringCenter, DisplayUnits::us(), px);
     }
+    MapMarks::draw(painter, [&t] (double lat, double lon) { return QPointF{t(lat, lon)}; }, pins, px);
     if (measureStart) {
         MapMeasure::drawOnMap(painter, [&t] (double lat, double lon) { return QPointF{t(lat, lon)}; }, *measureStart, measureEnd, measurePlace, DisplayUnits::us(), px);
     }

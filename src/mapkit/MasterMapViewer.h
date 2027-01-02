@@ -7,6 +7,7 @@
 #define MASTERMAPVIEWER_H
 
 #include <optional>
+#include "mapkit/MapMarks.h"
 #include "mapkit/MapMeasure.h"
 #include "mrms/MrmsSection.h"
 #include <cmath>
@@ -233,6 +234,17 @@ private:
     void openCompare();                              // a second map beside this one: same place and time, to set to another chart, model or run
     void chooseArea();                               // the map to a named area (a region of the world, or round a saved location)
     void openPlume(double lat, double lon);
+    void openSection(MrmsSection::Point start, MrmsSection::Point end);   // a radar cross section in its own window, its line on the map
+    // named points and baselines (MapMarks): kept in the settings, dragged with the mouse (markFilter, which takes the press before the map does)
+    std::vector<MapMarks::Mark> pins;
+    std::optional<MapMarks::Handle> dragged;
+    std::optional<MapMarks::Handle> markAt(const QPointF& widgetPixels) const;
+    bool markMouse(QEvent * event);
+    void storeMarks();
+    void newMark(bool line, const QPointF& panePixels);
+    QObject * markFilter{nullptr};
+    void markMenu(QMenu * menu);                     // of the right-click menu, for the place in rightAt
+    QPointF rightAt;                                 // where the map was last right clicked (widget pixels)
     std::optional<MrmsSection::Point> sectionStart;   // the ends of a radar cross section, picked with right clicks, and drawn on the map
     std::optional<MrmsSection::Point> sectionEnd;
     int sectionCount{0};                              // the section window that the line belongs to: the newest
