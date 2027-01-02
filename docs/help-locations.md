@@ -22,3 +22,7 @@ forecast office, and Open-Meteo for some graphs.
 
 A right click on the master map opens a menu for that place: **Forecast for this point** (the National Weather Service forecast,
 so the United States and its territories only) **Plume for this point** and **Radar cross section** (right click one end, then the other: the MRMS 3D mosaic sliced along that line, reflectivity, correlation coefficient or ZDR against height; lower 48 states, about 45 MB a slice). The line is drawn on the map, A to B, until the slice is closed. Nothing is saved. The globe view does not have it.
+
+## Measuring on the map
+Right click the Master Map: "Measure: start here", then "Measure: end here" for the distance and direction. For a storm's speed, set the start on it, step the time bar, and set the end where it is then;
+"Measure: when does it get here?" on a third place gives the time it is abreast of it, and how far off the track the place is. It takes the motion as straight and steady.

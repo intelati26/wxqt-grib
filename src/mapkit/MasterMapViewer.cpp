@@ -4,6 +4,7 @@
 // *****************************************************************************
 
 #include "mapkit/MasterMapViewer.h"
+#include "util/DisplayUnits.h"
 #include "mrms/MrmsSectionViewer.h"
 #include "models/ModelBar.h"
 #include <tuple>
@@ -3971,6 +3972,41 @@ void MasterMapViewer::pointMenu(double lat, double lon) {
             redraw();
         });
     }
+    // a measuring line (MapMeasure): its ends keep the map's time, so two ends picked at two times give a speed
+    menu->addSeparator();
+    const MapMeasure::Point here{lat, east, barTime()};
+    QObject::connect(menu->addAction("Measure: start here"), &QAction::triggered, this, [this, here] {
+        measureStart = here;
+        measureEnd.reset();
+        measurePlace.reset();
+        status("measure: right click the other end (step the time first to get a speed)");
+        redraw();
+    });
+    if (measureStart) {
+        QObject::connect(menu->addAction("Measure: end here"), &QAction::triggered, this, [this, here] {
+            if (!measureStart) {
+                return;
+            }
+            measureEnd = here;
+            measurePlace.reset();
+            status(MapMeasure::describe(*measureStart, here, DisplayUnits::us()).replace('\n', "; ").toStdString());
+            redraw();
+        });
+        const auto moving = measureEnd ? MapMeasure::motion(*measureStart, *measureEnd) : std::nullopt;
+        if (moving) {
+            QObject::connect(menu->addAction("Measure: when does it get here?"), &QAction::triggered, this, [this, here, moving] {
+                measurePlace = here;
+                status(MapMeasure::describeArrival(*moving, here, DisplayUnits::us()).toStdString());
+                redraw();
+            });
+        }
+        QObject::connect(menu->addAction("Measure: remove"), &QAction::triggered, this, [this] {
+            measureStart.reset();
+            measureEnd.reset();
+            measurePlace.reset();
+            redraw();
+        });
+    }
     menu->popup(QCursor::pos());
 }
 
@@ -4658,6 +4694,9 @@ void MasterMapViewer::paintMapCopy(QPainter& painter) {
     }
     if (sectionStart) {
         MrmsSection::drawOnMap(painter, [&t] (double lat, double lon) { return QPointF{t(lat, lon)}; }, *sectionStart, sectionEnd, px);
+    }
+    if (measureStart) {
+        MapMeasure::drawOnMap(painter, [&t] (double lat, double lon) { return QPointF{t(lat, lon)}; }, *measureStart, measureEnd, measurePlace, DisplayUnits::us(), px);
     }
     if (!officeOutline.empty() && exportMask.empty()) {   // the forecast office chosen in the area list: its outline only, so the map can still be browsed
         QPainterPath outline;

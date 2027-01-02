@@ -7,6 +7,7 @@
 #define MASTERMAPVIEWER_H
 
 #include <optional>
+#include "mapkit/MapMeasure.h"
 #include "mrms/MrmsSection.h"
 #include <cmath>
 #include <ctime>
@@ -232,6 +233,9 @@ private:
     std::optional<MrmsSection::Point> sectionStart;   // the ends of a radar cross section, picked with right clicks, and drawn on the map
     std::optional<MrmsSection::Point> sectionEnd;
     int sectionCount{0};                              // the section window that the line belongs to: the newest
+    std::optional<MapMeasure::Point> measureStart;   // the measuring line of the right-click menu (MapMeasure)
+    std::optional<MapMeasure::Point> measureEnd;
+    std::optional<MapMeasure::Point> measurePlace;   // where the arrival was asked for
     QObject sectionWatch;                             // hears of that window closing; a member, so that it is gone before the map's child windows are when the map itself closes
     bool pointFor(double& lat, double& lon) const;   // the pointer's last place on the map, or the middle
     ModelChartLayer * modelLayer() const;            // the model chart layer when it is on
