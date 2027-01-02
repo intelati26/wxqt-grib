@@ -238,6 +238,10 @@ private:
     std::optional<MapMeasure::Point> measurePlace;   // where the arrival was asked for
     QObject sectionWatch;                             // hears of that window closing; a member, so that it is gone before the map's child windows are when the map itself closes
     bool pointFor(double& lat, double& lon) const;   // the pointer's last place on the map, or the middle
+    class QMenuBar * dataMenus{};                     // the layers under the headings of the AWIPS D2D screen (D2dMenus), across the top
+    void makeDataMenus();
+    void clearData();                                 // every layer off but the background maps
+    void makeD2dKeys();
     ModelChartLayer * modelLayer() const;            // the model chart layer when it is on
     double pointerLat{0.0}, pointerLon{0.0};   // where the pointer last was on the map: the plume button opens at it
     bool havePointer{false};

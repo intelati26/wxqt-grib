@@ -45,6 +45,32 @@ layers = radar/mrms, severe/spc-outlook, severe/warnings, severe/mcd, severe/sto
 charts = Ensemble chances (REFS) | REFS:refc_paintball, REFS:prob_uphl_75, REFS:max_uphl, REFS:prob_refc_40
 charts = Ingredients (RRFS) | RRFS:sim_radar_comp, RRFS:sbcape_wind, RRFS:helicity_3km, RRFS:stp
 
+[tornado]
+label = Tornado
+note = Tornado chances from the ensemble, then the ingredients of one model
+area = CONUS
+hours = 12
+layers = radar/mrms, radar/mrms-rotation, severe/spc-outlook, severe/warnings, severe/mcd, severe/storm-reports
+charts = Rotating storms (REFS) | REFS:refc_paintball, REFS:prob_uphl_75, REFS:max_uphl, REFS:prob_refc_40
+charts = Ingredients (RRFS) | RRFS:stp, RRFS:helicity_1km, RRFS:helicity_3km, RRFS:sbcape_wind
+
+[wind]
+label = Damaging wind
+note = One model's storms, its gusts and its strongest downdrafts
+area = CONUS
+hours = 12
+layers = radar/mrms, severe/probsevere, severe/spc-outlook, severe/warnings, severe/mcd, severe/storm-reports
+charts = Gusts and downdrafts (RRFS) | RRFS:sim_radar_comp, RRFS:10m_wnd_sfc_gust, RRFS:max_downdraft, RRFS:sbcape_wind
+
+[hail]
+label = Hail
+note = The significant hail parameter and one model's instability, then the ensemble's rotating updrafts
+area = CONUS
+hours = 12
+layers = radar/mrms, radar/mrms-hail, severe/probsevere, severe/spc-outlook, severe/warnings, severe/storm-reports
+charts = Ingredients (RRFS) | RRFS:ship, RRFS:sbcape_wind, RRFS:helicity_3km, RRFS:sim_radar_comp
+charts = Rotating updrafts (REFS) | REFS:max_uphl, REFS:prob_uphl_75
+
 [rain]
 label = Heavy rain
 note = The charts by model are the 24 hours ending at the same time

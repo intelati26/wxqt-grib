@@ -4,6 +4,11 @@
 // *****************************************************************************
 
 #include "mapkit/MasterMapViewer.h"
+#include <QCheckBox>
+#include <QShortcut>
+#include <QMenuBar>
+#include "ui/AppMode.h"
+#include "mapkit/D2dMenus.h"
 #include "util/DisplayUnits.h"
 #include "mrms/MrmsSectionViewer.h"
 #include "models/ModelBar.h"
@@ -552,6 +557,18 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     for (auto * control : std::initializer_list<QWidget *>{buttonRefresh.getView(), buttonViews.getView(), buttonPlume.getView()}) {
         more->everyday(control);
     }
+    {
+        auto * check = new QCheckBox{"Data menus across the top", this};
+        check->setToolTip("Models, Surface, Satellite, Radar, MRMS ... as on the AWIPS D2D screen. The keys (arrows step the frames) work either way.");
+        check->setChecked(Utility::readPref("MASTERMAP_D2D_MENUS", AppMode::simple() ? "false" : "true") == "true");
+        QObject::connect(check, &QCheckBox::toggled, this, [this] (bool on) {
+            Utility::writePref("MASTERMAP_D2D_MENUS", on ? "true" : "false");
+            if (dataMenus != nullptr) {
+                dataMenus->setVisible(on);
+            }
+        });
+        more->add(check);
+    }
     rowTop.addStretch();
     // the time bar: shown while a layer with frames is on
     timeRow = new QWidget{this};
@@ -707,6 +724,9 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     rowMain.addWidgetReal(panel, 0, Qt::AlignLeft);   // (the whole height: the manager scrolls)
     gripLayout->addWidget(new PanelGrip{grip, panel});
     ElidedText::install(sidePanel);
+    makeDataMenus();
+    makeD2dKeys();
+    box.addWidgetReal(dataMenus, 0, Qt::Alignment{});
     box.addLayout(rowTop);
     box.addWidget(textStatus);
     modelBarRow = new QWidget{this};
@@ -4008,6 +4028,71 @@ void MasterMapViewer::pointMenu(double lat, double lon) {
         });
     }
     menu->popup(QCursor::pos());
+}
+
+void MasterMapViewer::makeDataMenus() {
+    dataMenus = new QMenuBar{this};
+    dataMenus->setNativeMenuBar(false);
+    for (const auto& name : D2dMenus::names()) {
+        auto * menu = dataMenus->addMenu(QString::fromStdString(name));
+        // made again each time it opens, so that the ticks are the layers' own
+        QObject::connect(menu, &QMenu::aboutToShow, this, [this, menu, name] {
+            menu->clear();
+            for (const auto& layer : layers) {
+                if (D2dMenus::menuOf(layer->id()) != name) {
+                    continue;
+                }
+                const auto path = layer->path();
+                auto * action = menu->addAction(QString::fromStdString(path.substr(path.find('/') + 1)));
+                action->setCheckable(true);
+                action->setChecked(layer->enabled());
+                const auto id = layer->id();
+                QObject::connect(action, &QAction::triggered, this, [this, id] (bool on) { setLayerOn(id, on); comboView.setIndex(0); });
+            }
+        });
+    }
+    auto * tools = dataMenus->addMenu("Tools");
+    tools->addAction("Sounding at the pointer...", this, [this] { openPointSounding(); });
+    tools->addAction("Globe / flat map", this, [this] { setGlobe(!globeOn); });
+    tools->addAction("Export view...", this, [this] { exportView(); });
+    tools->addSeparator();
+    tools->addAction("Measure and cross section: right click the map")->setEnabled(false);
+    tools->addAction("Remove the measure line", this, [this] {
+        measureStart.reset();
+        measureEnd.reset();
+        measurePlace.reset();
+        redraw();
+    });
+    auto * clear = dataMenus->addAction("Clear");
+    clear->setToolTip("Every layer off but the background maps (Ctrl+Shift+C)");
+    QObject::connect(clear, &QAction::triggered, this, [this] { clearData(); });
+    dataMenus->setVisible(Utility::readPref("MASTERMAP_D2D_MENUS", AppMode::simple() ? "false" : "true") == "true");
+}
+
+void MasterMapViewer::clearData() {
+    std::vector<string> off;
+    for (const auto& layer : layers) {
+        if (layer->enabled() && D2dMenus::menuOf(layer->id()) != "Maps") {
+            off.push_back(layer->id());
+        }
+    }
+    for (const auto& id : off) {
+        setLayerOn(id, false);
+    }
+    comboView.setIndex(0);
+    redraw();
+}
+
+// the frame keys of the AWIPS D2D screen
+void MasterMapViewer::makeD2dKeys() {
+    const auto key = [this] (const QKeySequence& sequence, const std::function<void()>& act) { QObject::connect(new QShortcut{sequence, this}, &QShortcut::activated, this, act); };
+    key(Qt::Key_Left, [this] { stepBack->click(); });
+    key(Qt::Key_Right, [this] { stepForward->click(); });
+    key(Qt::CTRL | Qt::Key_Left, [this] { timeSlider->setValue(timeSlider->minimum()); });
+    key(Qt::CTRL | Qt::Key_Right, [this] { timeSlider->setValue(timeSlider->maximum()); });
+    key(Qt::Key_PageUp, [this] { speedCombo->setCurrentIndex(std::min(speedCombo->count() - 1, speedCombo->currentIndex() + 1)); });
+    key(Qt::Key_PageDown, [this] { speedCombo->setCurrentIndex(std::max(0, speedCombo->currentIndex() - 1)); });
+    key(Qt::CTRL | Qt::SHIFT | Qt::Key_C, [this] { clearData(); });
 }
 
 void MasterMapViewer::viewsMenu() {

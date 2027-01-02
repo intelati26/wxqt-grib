@@ -171,7 +171,7 @@ HelpViewer::HelpViewer(QWidget * parent, const std::string& topic)
     auto * customizing = new QTreeWidgetItem{tree, {"Settings and customizing"}};   // the other things a person can change, one page each (docs/help-*.md)
     for (const auto& [title, id] : std::vector<std::pair<const char *, const char *>>{{"Colors (map colors and chart color scales)", "guide:help-colors"}, {"Checks, presets, favorites, saved views", "guide:help-presets-views"},
                                                                                      {"Home screen order and the toolbar", "guide:help-home-toolbar"}, {"Saved locations", "guide:help-locations"},
-                                                                                     {"Local model runs", "guide:help-local-runs"}, {"GDAL and NetCDF files", "guide:help-gdal"}, {"Accounts and keys", "guide:help-accounts"}}) {
+                                                                                     {"Local model runs", "guide:help-local-runs"}, {"GDAL and NetCDF files", "guide:help-gdal"}, {"Accounts and keys", "guide:help-accounts"}, {"Coming from AWIPS (menus, keys, names)", "guide:help-awips"}}) {
         auto * item = new QTreeWidgetItem{customizing, {title}};
         item->setData(0, Qt::UserRole, id);
     }
