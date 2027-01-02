@@ -11,6 +11,7 @@
 #include <QPainter>
 #include <QPointF>
 #include <QString>
+#include <vector>
 
 // A measuring line on the map: how far and which way, and, when its two ends were picked at two different map times (a storm where it was, then where it is), how fast that is and when it gets to a
 // third place. Distances are great circle; the line is drawn straight on the map.
@@ -45,6 +46,19 @@ namespace MapMeasure {
     QString describe(const Point& from, const Point& to, bool us);
     // "arrives 14:35Z, 3 mi off the track" or "behind it: already past"
     QString describeArrival(const Motion& motion, const Point& place, bool us);
+
+    // the place `km` from `from` at the bearing `degrees`
+    Point destination(const Point& from, double degrees, double km);
+    // the radii of the range rings, in miles (`us`) or kilometers
+    const std::vector<int>& ringRadii(bool us);
+    // circles round a place, each with its radius written at its north side
+    void drawRings(QPainter& painter, const std::function<QPointF(double, double)>& toMap, const Point& center, bool us, double unit);
+    struct ScaleBar {
+        double pixels{0.0};
+        QString label;
+    };
+    // the longest 1, 2 or 5 times a power of ten (miles or kilometers) that fits in `room` pixels, where one pixel is `kmPerPixel`
+    ScaleBar scaleBar(double kmPerPixel, double room, bool us);
 
     // the start alone while the other end is not picked, else the line with its words by the end; with `place`, a third mark with its own words. `to_map` is the map's own, latitude and
     // longitude to the painter's coordinates; `unit` is one screen pixel in them.

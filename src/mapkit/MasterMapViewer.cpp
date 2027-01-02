@@ -4,6 +4,8 @@
 // *****************************************************************************
 
 #include "mapkit/MasterMapViewer.h"
+#include <array>
+#include <QFontMetricsF>
 #include <QCheckBox>
 #include <QShortcut>
 #include <QMenuBar>
@@ -286,7 +288,7 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     mapView->useLayoutSpace();   // (the layout gives the map its size, after the controls)
     auto * map = mapView->map();
     map->dataLayer = [] (QPainter& painter) { painter.fillRect(QRectF{-1.0e6, -1.0e6, 2.0e6, 2.0e6}, QColor{16, 26, 42}); };
-    map->topLayer = [this] (QPainter& painter) { paintMap(painter); paintLegend(painter); paintStamp(painter); paintCredit(painter); };
+    map->topLayer = [this] (QPainter& painter) { paintMap(painter); paintLegend(painter); paintStamp(painter); paintStack(painter); paintScale(painter); paintCredit(painter); };
     // shown through the GPU (Settings): a pan or zoom moves the picture there; where OpenGL cannot be started, drawn as before
     if (Utility::readPref("MM_GPU", "false") == "true" && !map->useOpenGL(true)) {
         std::fprintf(stderr, "master map: OpenGL could not be started, drawn without it\n");
@@ -301,6 +303,10 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     mapView->onLeave = [this] { hoverLabel->hide(); };
     // a click on a mark opens what it has (and does not also zoom the map out)
     map->clickHandler = [this] (const QPointF& at) {
+        if (const auto id = stackAt(at); !id.empty()) {   // a click on a name of the resource stack hides it, or draws it again
+            toggleHiddenLayer(id);
+            return true;
+        }
         const auto hit = bestHit(at);
         if (hit.valid() && hit.open) {
             hit.open(this);
@@ -309,6 +315,10 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
         return false;
     };
     map->rightClickHandler = [this] (const QPointF& at) {
+        if (const auto id = stackAt(at); !id.empty()) {
+            stackMenu(id);
+            return;
+        }
         const auto [lat, lon] = mapView->toLatLon(at);
         pointMenu(lat, lon > 180.0 ? lon - 360.0 : lon);
     };
@@ -558,14 +568,15 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
         more->everyday(control);
     }
     {
-        auto * check = new QCheckBox{"Data menus across the top", this};
-        check->setToolTip("Models, Surface, Satellite, Radar, MRMS ... as on the AWIPS D2D screen. The keys (arrows step the frames) work either way.");
+        auto * check = new QCheckBox{"D2D style (as AWIPS)", this};
+        check->setToolTip("As on the AWIPS D2D screen: Models, Surface, Satellite ... menus across the top, the layers listed on the map (click to hide, right click for more) and a scale bar. The keys (arrows step the frames) work either way.");
         check->setChecked(Utility::readPref("MASTERMAP_D2D_MENUS", AppMode::simple() ? "false" : "true") == "true");
         QObject::connect(check, &QCheckBox::toggled, this, [this] (bool on) {
             Utility::writePref("MASTERMAP_D2D_MENUS", on ? "true" : "false");
             if (dataMenus != nullptr) {
                 dataMenus->setVisible(on);
             }
+            redraw();
         });
         more->add(check);
     }
@@ -1138,14 +1149,7 @@ void MasterMapViewer::refreshActiveList() {
         };
         const bool unseen = hidden.count(id) > 0;
         auto * eye = small(unseen ? "show" : "hide", unseen ? "Hidden: still on and still updating. Draw it again" : "Take it out of the picture, still on and still updating");
-        QObject::connect(eye, &QToolButton::clicked, this, [this, id] {
-            if (!hidden.erase(id)) {
-                hidden.insert(id);
-            }
-            saveOrder();
-            redraw();
-            QTimer::singleShot(0, this, [this] { refreshActiveList(); });
-        });
+        QObject::connect(eye, &QToolButton::clicked, this, [this, id] { toggleHiddenLayer(id); });
         if (nested.isEmpty()) {
             const auto at = static_cast<size_t>(std::find_if(blocks.begin(), blocks.end(), [&id] (const auto& b) { return b.front() == id; }) - blocks.begin());
             for (const int step : {1, -1}) {   // up the list is later in the painting
@@ -3992,6 +3996,16 @@ void MasterMapViewer::pointMenu(double lat, double lon) {
             redraw();
         });
     }
+    QObject::connect(menu->addAction("Range rings here"), &QAction::triggered, this, [this, lat, east] {
+        ringCenter = MapMeasure::Point{lat, east};
+        redraw();
+    });
+    if (ringCenter) {
+        QObject::connect(menu->addAction("Range rings: remove"), &QAction::triggered, this, [this] {
+            ringCenter.reset();
+            redraw();
+        });
+    }
     // a measuring line (MapMeasure): its ends keep the map's time, so two ends picked at two times give a speed
     menu->addSeparator();
     const MapMeasure::Point here{lat, east, barTime()};
@@ -4057,6 +4071,10 @@ void MasterMapViewer::makeDataMenus() {
     tools->addAction("Export view...", this, [this] { exportView(); });
     tools->addSeparator();
     tools->addAction("Measure and cross section: right click the map")->setEnabled(false);
+    tools->addAction("Remove the range rings", this, [this] {
+        ringCenter.reset();
+        redraw();
+    });
     tools->addAction("Remove the measure line", this, [this] {
         measureStart.reset();
         measureEnd.reset();
@@ -4093,6 +4111,159 @@ void MasterMapViewer::makeD2dKeys() {
     key(Qt::Key_PageUp, [this] { speedCombo->setCurrentIndex(std::min(speedCombo->count() - 1, speedCombo->currentIndex() + 1)); });
     key(Qt::Key_PageDown, [this] { speedCombo->setCurrentIndex(std::max(0, speedCombo->currentIndex() - 1)); });
     key(Qt::CTRL | Qt::SHIFT | Qt::Key_C, [this] { clearData(); });
+}
+
+bool MasterMapViewer::d2dStyle() const {
+    return dataMenus != nullptr && !dataMenus->isHidden();
+}
+
+void MasterMapViewer::toggleHiddenLayer(const string& id) {
+    if (!hidden.erase(id)) {
+        hidden.insert(id);
+    }
+    saveOrder();
+    redraw();
+    QTimer::singleShot(0, this, [this] { refreshActiveList(); });
+}
+
+void MasterMapViewer::paintStack(QPainter& painter) {
+    stackRows.clear();
+    if (exporting || !d2dStyle()) {
+        return;
+    }
+    // top of the list: drawn on top, as in the layer panel
+    std::vector<std::pair<string, QString>> rows;
+    for (auto it = layers.rbegin(); it != layers.rend(); ++it) {
+        const auto& layer = **it;
+        if (!layer.enabled()) {
+            continue;
+        }
+        const auto path = layer.path();
+        auto name = QString::fromStdString(path.substr(path.find('/') + 1)).section(" (", 0, 0).section(':', 0, 0);
+        if (const auto when = QString::fromStdString(layer.timeText()); !when.isEmpty()) {
+            name += "   " + when;
+        }
+        rows.emplace_back(layer.id(), name);
+    }
+    if (rows.empty()) {
+        return;
+    }
+    static const std::array<QColor, 6> colors{QColor{120, 255, 120}, QColor{255, 255, 110}, QColor{110, 220, 255}, QColor{255, 160, 255}, QColor{255, 180, 90}, QColor{240, 240, 240}};
+    const double px = mapView->unitsPerPixel();
+    const auto * map = mapView->map();
+    painter.save();
+    painter.scale(px, px);   // screen pixels from here
+    QFont font = painter.font();
+    font.setPixelSize(12);
+    painter.setFont(font);
+    const QFontMetricsF metrics{font};
+    const double row = metrics.height() + 3.0;
+    double width = 0.0;
+    for (const auto& [id, text] : rows) {
+        width = std::max(width, metrics.horizontalAdvance(text));
+    }
+    width = std::min(width, map->width() * 0.6);
+    const double bottomUnits = std::min({-250.0 + 1000.0 * map->height() / std::max(1, map->width()), legendTop - 2.0 * px, stampTop - 2.0 * px});
+    const QRectF box{500.0 / px - width - 18.0, bottomUnits / px - row * rows.size() - 10.0, width + 12.0, row * rows.size() + 4.0};
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor{0, 0, 0, 190});
+    painter.drawRoundedRect(box, 3, 3);
+    for (size_t i = 0; i < rows.size(); i++) {
+        const QRectF at{box.left() + 6.0, box.top() + 2.0 + row * i, width, row};
+        painter.setPen(hidden.count(rows[i].first) > 0 ? QColor{110, 110, 110} : colors[i % colors.size()]);
+        painter.drawText(at, Qt::AlignRight | Qt::AlignVCenter, metrics.elidedText(rows[i].second, Qt::ElideRight, width));
+        stackRows.emplace_back(at.translated(500.0 / px, 250.0 / px), rows[i].first);
+    }
+    painter.restore();
+}
+
+string MasterMapViewer::stackAt(const QPointF& pixels) const {
+    for (const auto& [box, id] : stackRows) {
+        if (box.contains(pixels)) {
+            return id;
+        }
+    }
+    return {};
+}
+
+bool MasterMapViewer::canMoveInStack(const string& id, int step) const {
+    std::vector<const MapLayer *> on;
+    for (const auto& layer : layers) {
+        if (layer->enabled()) {
+            on.push_back(layer.get());
+        }
+    }
+    for (size_t i = 0; i < on.size(); i++) {
+        if (on[i]->id() == id) {
+            const long other = static_cast<long>(i) + step;
+            // a base picture is painted under the coastlines: it moves among its own kind only
+            return other >= 0 && other < static_cast<long>(on.size()) && on[static_cast<size_t>(other)]->underCoast() == on[i]->underCoast();
+        }
+    }
+    return false;
+}
+
+void MasterMapViewer::moveInStack(const string& id, int step) {
+    if (!canMoveInStack(id, step)) {
+        return;
+    }
+    vector<string> order;
+    for (const auto& layer : layers) {
+        if (layer->enabled()) {
+            order.push_back(layer->id());
+        }
+    }
+    const auto at = std::find(order.begin(), order.end(), id);
+    std::iter_swap(at, at + step);
+    applyOrder(order);
+    saveOrder();
+    redraw();
+    QTimer::singleShot(0, this, [this] { refreshActiveList(); });
+}
+
+void MasterMapViewer::stackMenu(const string& id) {
+    auto * menu = new QMenu{this};
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->addAction(hidden.count(id) > 0 ? "Show" : "Hide", this, [this, id] { toggleHiddenLayer(id); });
+    menu->addAction("Move up", this, [this, id] { moveInStack(id, 1); })->setEnabled(canMoveInStack(id, 1));
+    menu->addAction("Move down", this, [this, id] { moveInStack(id, -1); })->setEnabled(canMoveInStack(id, -1));
+    menu->addSeparator();
+    menu->addAction("Unload", this, [this, id] {
+        setLayerOn(id, false);
+        comboView.setIndex(0);
+        redraw();
+    });
+    menu->popup(QCursor::pos());
+}
+
+void MasterMapViewer::paintScale(QPainter& painter) {
+    if (exporting || !d2dStyle()) {
+        return;
+    }
+    const auto * map = mapView->map();
+    const QPointF middle{map->width() / 2.0, map->height() / 2.0};
+    const auto a = mapView->toLatLon(middle), b = mapView->toLatLon(middle + QPointF{100.0, 0.0});
+    const auto bar = MapMeasure::scaleBar(MapMeasure::kilometers({a.first, a.second}, {b.first, b.second}) / 100.0, 140.0, DisplayUnits::us());
+    if (bar.pixels <= 0.0) {
+        return;
+    }
+    const double px = mapView->unitsPerPixel();
+    painter.save();
+    painter.scale(px, px);
+    QFont font = painter.font();
+    font.setPixelSize(11);
+    painter.setFont(font);
+    const double bottomUnits = std::min(-250.0 + 1000.0 * map->height() / std::max(1, map->width()), legendTop - 2.0 * px);
+    const double left = -500.0 / px + 10.0, y = bottomUnits / px - 8.0;
+    for (const auto& [color, wide] : {std::pair{QColor{0, 0, 0}, 4.0}, std::pair{QColor{235, 235, 235}, 2.0}}) {
+        painter.setPen(QPen{color, wide});
+        painter.drawLine(QPointF{left, y}, QPointF{left + bar.pixels, y});
+        painter.drawLine(QPointF{left, y - 4.0}, QPointF{left, y + 4.0});
+        painter.drawLine(QPointF{left + bar.pixels, y - 4.0}, QPointF{left + bar.pixels, y + 4.0});
+    }
+    painter.setPen(QColor{235, 235, 235});
+    painter.drawText(QPointF{left + 2.0, y - 7.0}, bar.label);
+    painter.restore();
 }
 
 void MasterMapViewer::viewsMenu() {
@@ -4780,6 +4951,9 @@ void MasterMapViewer::paintMapCopy(QPainter& painter) {
     if (sectionStart) {
         MrmsSection::drawOnMap(painter, [&t] (double lat, double lon) { return QPointF{t(lat, lon)}; }, *sectionStart, sectionEnd, px);
     }
+    if (ringCenter) {
+        MapMeasure::drawRings(painter, [&t] (double lat, double lon) { return QPointF{t(lat, lon)}; }, *ringCenter, DisplayUnits::us(), px);
+    }
     if (measureStart) {
         MapMeasure::drawOnMap(painter, [&t] (double lat, double lon) { return QPointF{t(lat, lon)}; }, *measureStart, measureEnd, measurePlace, DisplayUnits::us(), px);
     }
@@ -4861,7 +5035,8 @@ void MasterMapViewer::paintStamp(QPainter& painter) {
             lines << QString::fromStdString(layer->timeText());
         }
     }
-    if (lines.isEmpty()) {
+    stampTop = 1e9;
+    if (lines.isEmpty() || d2dStyle()) {   // (the resource stack says the times)
         stampBottom = 0;
         return;
     }
@@ -4882,6 +5057,7 @@ void MasterMapViewer::paintStamp(QPainter& painter) {
     const double bottomUnits = std::min(-250.0 + 1000.0 * map->height() / std::max(1, map->width()), legendTop - 2.0 * px);   // (above the legend when there is one)
     const double boxHeight = rowHeight * lines.size() + 4.0;
     const QRectF box{500.0 / px - width - 16.0, bottomUnits / px - boxHeight - 6.0, width + 10.0, boxHeight};
+    stampTop = box.top() * px;
     if (stampBottom != 0) {   // (nothing at the top left now: the Working box and the pointer's card take the corner)
         stampBottom = 0;
         QTimer::singleShot(0, this, [this] { placeWorking(); });

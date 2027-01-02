@@ -242,6 +242,17 @@ private:
     void makeDataMenus();
     void clearData();                                 // every layer off but the background maps
     void makeD2dKeys();
+    bool d2dStyle() const;                           // the D2D look: data menus, the resource stack on the map and the scale bar
+    void paintStack(QPainter& painter);              // the layers that are on, listed on the map at the bottom right, as D2D's resource stack
+    void paintScale(QPainter& painter);
+    std::vector<std::pair<QRectF, string>> stackRows;   // where each name of the stack was last painted (widget pixels)
+    string stackAt(const QPointF& pixels) const;     // "": not on a name
+    void stackMenu(const string& id);
+    void toggleHiddenLayer(const string& id);
+    bool canMoveInStack(const string& id, int step) const;
+    void moveInStack(const string& id, int step);    // 1: over the one above it, -1: under the one below
+    std::optional<MapMeasure::Point> ringCenter;     // range rings (MapMeasure)
+    double stampTop{1e9};                            // where the time stamp begins (window units)
     ModelChartLayer * modelLayer() const;            // the model chart layer when it is on
     double pointerLat{0.0}, pointerLon{0.0};   // where the pointer last was on the map: the plume button opens at it
     bool havePointer{false};

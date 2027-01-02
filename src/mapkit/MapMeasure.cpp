@@ -115,6 +115,61 @@ QString MapMeasure::describeArrival(const Motion& m, const Point& place, bool us
     return "arrives " + QDateTime::fromSecsSinceEpoch(when->time, QTimeZone::utc()).toString("ddd HH:mm'Z'") + ", " + distance(when->offTrackKm, us) + " off the track";
 }
 
+MapMeasure::Point MapMeasure::destination(const Point& from, double d, double km) {
+    const double angle = km / earthKm, way = d * radians, lat = from.lat * radians;
+    const double toLat = std::asin(std::sin(lat) * std::cos(angle) + std::cos(lat) * std::sin(angle) * std::cos(way));
+    const double east = std::atan2(std::sin(way) * std::sin(angle) * std::cos(lat), std::cos(angle) - std::sin(lat) * std::sin(toLat));
+    return {toLat / radians, from.lon + east / radians};
+}
+
+const std::vector<int>& MapMeasure::ringRadii(bool us) {
+    static const std::vector<int> miles{25, 50, 100, 150}, metric{50, 100, 150, 250};
+    return us ? miles : metric;
+}
+
+void MapMeasure::drawRings(QPainter& painter, const std::function<QPointF(double, double)>& toMap, const Point& center, bool us, double unit) {
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    dot(painter, toMap(center.lat, center.lon), unit * 0.6);
+    double written = 1.0e12;   // where the last radius was written: one too near it is left out
+    for (const int radius : ringRadii(us)) {
+        const double km = us ? radius * kmPerMile : radius;
+        QPolygonF ring;
+        for (int d = 0; d <= 360; d += 5) {
+            const auto p = destination(center, d, km);
+            ring << toMap(p.lat, p.lon);
+        }
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen{QColor{255, 214, 0, 200}, 1.4 * unit});
+        painter.drawPolyline(ring);
+        if (std::abs(written - ring.front().y()) < 12.0 * unit) {
+            continue;
+        }
+        written = ring.front().y();
+        painter.save();
+        painter.translate(ring.front());   // the north side
+        painter.scale(unit, unit);
+        QFont font = painter.font();
+        font.setPixelSize(11);
+        painter.setFont(font);
+        painter.setPen(QColor{255, 232, 120});
+        painter.drawText(QPointF{3.0, -3.0}, QString::number(radius) + (us ? " mi" : " km"));
+        painter.restore();
+    }
+    painter.restore();
+}
+
+MapMeasure::ScaleBar MapMeasure::scaleBar(double kmPerPixel, double room, bool us) {
+    const double per = us ? kmPerPixel / kmPerMile : kmPerPixel;
+    const double longest = per * room;
+    if (!(longest > 0.0)) {
+        return {};
+    }
+    const double decade = std::pow(10.0, std::floor(std::log10(longest)));
+    const double length = (longest >= 5.0 * decade ? 5.0 : longest >= 2.0 * decade ? 2.0 : 1.0) * decade;
+    return {length / per, QString::number(length, 'g', 6) + (us ? " mi" : " km")};
+}
+
 void MapMeasure::drawOnMap(QPainter& painter, const std::function<QPointF(double, double)>& toMap, const Point& from, const std::optional<Point>& to, const std::optional<Point>& place, bool us,
                            double unit) {
     painter.save();

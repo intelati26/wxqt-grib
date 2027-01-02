@@ -1,7 +1,7 @@
 # Coming from AWIPS
 
 The Master Map (on the toolbar) is the nearest thing to the D2D screen: one map, layers over it, a time bar. The menus across its top are D2D's headings; tick a layer to load it, **Clear** takes the
-data off and leaves the background maps. More > "Data menus across the top" hides them. wxqt is not AWIPS and is not made by its authors.
+data off and leaves the background maps. The same setting, More > "D2D style (as AWIPS)", lists the loaded layers on the map and draws a scale bar; unticking it takes all three away. wxqt is not AWIPS and is not made by its authors.
 
 ## Keys on the Master Map
 | Keys | What they do |
@@ -14,15 +14,16 @@ data off and leaves the background maps. More > "Data menus across the top" hide
 ## Your word, ours
 | D2D | Here |
 |---|---|
-| Resource stack | the Layers panel at the right: tick, hide, move up and down, options |
+| Resource stack | the list on the map at the bottom right: click a name to hide it, right click to move or unload it. Options are in the Layers panel at the right |
 | Displays and procedures | Views: "Keep this view", and the starter views (the star on the toolbar) |
 | Families (Tornado, Wind, Hail, Winter, Heavy rain) | starter views of the same names: Tornado, Damaging wind, Hail, Winter storm, Heavy rain |
 | Volume Browser, plan view | Model Viewer: pick a model and a chart; 1 to 4 panes, zoom and read-out linked |
 | NSHARP | Sounding (the button on the map, or a sounding station) |
 | Cross section on a baseline | right click the map: "Radar cross section" (MRMS radar only) |
 | Distance bearing, distance speed, time of arrival | right click the map: "Measure" |
+| Range rings, distance scale | right click the map: "Range rings here"; the scale bar is at the bottom left |
 | Color table editor | the color scale editor of a model chart |
 
 ## Not here
-Model cross sections and time-height charts, most load modes (dProg/dt as a loop), range rings, KML export, shapefile import, single radar tilts (the radar here is the MRMS mosaic), WarnGen and the text
+Model cross sections and time-height charts, most load modes (dProg/dt as a loop), KML export, shapefile import, single radar tilts (the radar here is the MRMS mosaic), WarnGen and the text
 workstation.

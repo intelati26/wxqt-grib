@@ -26,3 +26,4 @@ so the United States and its territories only) **Plume for this point** and **Ra
 ## Measuring on the map
 Right click the Master Map: "Measure: start here", then "Measure: end here" for the distance and direction. For a storm's speed, set the start on it, step the time bar, and set the end where it is then;
 "Measure: when does it get here?" on a third place gives the time it is abreast of it, and how far off the track the place is. It takes the motion as straight and steady.
+"Range rings here" draws circles of 25, 50, 100 and 150 miles (or 50 to 250 km) round the place.
