@@ -26,6 +26,7 @@ data off and leaves the background maps. The same setting, More > "D2D style (as
 | Sample | "Sample" in the menu row: the card by the pointer reads every layer there |
 | Load modes (Latest, previous run, dProg/dt, Analyses) | the "Load" box on the model chart's bar. dProg/dt holds the time that was on view; the bar then steps through runs |
 | Interactive points and baselines | right click the map: "New point here" (A to J) or "New baseline here"; drag them, right click an end for rings, a radar cross section or delete |
+| Model cross section along a baseline | switch a model chart on, make a baseline, right click an end: "Model cross section along it" (temperature, humidity, wind, potential temperature) |
 | Color table editor | the color scale editor of a model chart |
 
 ## Not here

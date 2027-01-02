@@ -3,6 +3,7 @@
 // * See the COPYING file for the full license text.
 // *****************************************************************************
 
+#include "mapkit/ModelSectionViewer.h"
 #include "mapkit/MarkText.h"
 #include "mapkit/ModelChartLayer.h"
 #include <cstdio>
@@ -293,6 +294,20 @@ bool ModelChartLayer::openSounding(Window * parent, double lat, double lon, stri
             parent->setTitle("Master map");
             new SoundingViewer{parent, *profile, modelNow + " " + runNow + "Z F" + std::to_string(hour) + "  at " + std::to_string(lat).substr(0, 5) + ", " + std::to_string(lon).substr(0, 7)};
         }};
+    return true;
+}
+
+bool ModelChartLayer::openSection(Window * parent, double lat, double lon, double lat2, double lon2, string& why) const {
+    if (run.size() < 10 || hours.empty()) {
+        why = "no run is on the map yet";
+        return false;
+    }
+    if (!GfsRender::drawsModel(model) || model == "CFS" || model == "CFS-ANL" || model == "ERA5") {   // (as for a sounding)
+        why = model + " has no pressure level columns to slice";
+        return false;
+    }
+    const auto all = runFrames.empty() ? hours : std::vector<int>{hourShown()};
+    new ModelSectionViewer{parent, model, run, all, hourShown(), {lat, lon}, {lat2, lon2}};
     return true;
 }
 

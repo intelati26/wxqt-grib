@@ -78,6 +78,8 @@ public:
     QDateTime validTime() const;
     // the members graph of a REFS chart at a point (a window); false with the reason when the chart has none
     // the sounding of the chart's own model over a point (a window; the column is read in the background): false with the reason when this model has none
+    // a cross section of the chart's model, run and hour along a line (ModelSectionViewer): false with the reason
+    bool openSection(Window * parent, double lat, double lon, double lat2, double lon2, string& why) const;
     bool openSounding(Window * parent, double lat, double lon, string& why) const;
     bool openMembers(Window * parent, double lat, double lon, string& why) const;
 

@@ -760,18 +760,25 @@ std::map<int, double> GfsRender::pointSeries(Session& session, const std::string
     return out;
 }
 
-bool GfsRender::columnProfile(Session& session, const std::string& model, const std::string& runId, int hour, double lat, double lon, SoundingProfile& out, std::string& error) {
+bool GfsRender::columns(Session& session, const std::string& model, const std::string& runId, int hour, const std::vector<std::pair<double, double>>& places, std::vector<SoundingProfile>& out, std::string& error) {
     auto gfs = data(session.folder(), model);
-    if (runId.size() < 10) {
+    if (runId.size() < 10 || places.empty()) {
         error = "no run";
         return false;
     }
     GfsData::Run run{runId.substr(0, 8), runId.substr(8, 2)};
+    double south = places.front().first, north = south, west = places.front().second, east = west;
+    for (const auto& [lat, lon] : places) {
+        south = std::min(south, lat);
+        north = std::max(north, lat);
+        west = std::min(west, lon);
+        east = std::max(east, lon);
+    }
     GfsData::Box box;
-    box.west = std::max(-180.0, std::floor(lon) - 2.0);
-    box.east = std::min(180.0, std::floor(lon) + 3.0);
-    box.south = std::max(-90.0, std::floor(lat) - 2.0);
-    box.north = std::min(90.0, std::floor(lat) + 3.0);
+    box.west = std::max(-180.0, std::floor(west) - 2.0);
+    box.east = std::min(180.0, std::floor(east) + 3.0);
+    box.south = std::max(-90.0, std::floor(south) - 2.0);
+    box.north = std::min(90.0, std::floor(north) + 3.0);
     gfs.setBox(box);
     static const int levels[] = {1000, 975, 950, 925, 900, 850, 800, 750, 700, 650, 600, 550, 500, 450, 400, 350, 300, 250, 200, 150, 100};
     std::vector<GfsData::Need> needs;
@@ -833,6 +840,8 @@ bool GfsRender::columnProfile(Session& session, const std::string& model, const 
         gfs.load(run, needs, more, ignored);
         got.insert(more.begin(), more.end());
     }
+    out.clear();
+    for (const auto& [lat, lon] : places) {
     const auto at = [&] (const std::string& key) {
         const auto found = got.find(key);
         return found == got.end() ? static_cast<double>(std::nanf("")) : static_cast<double>(found->second.sample(lon, lat));
@@ -896,12 +905,23 @@ bool GfsRender::columnProfile(Session& session, const std::string& model, const 
         }
         addLevel(level, at("H" + tag), tc, td, at("U" + tag), at("V" + tag));
     }
-    if (p.size() < 5) {
-        error = "only " + std::to_string(p.size()) + " levels of " + model + " could be read" + (message.empty() ? std::string{} : ": " + message);
+    p.latitude = lat;
+    out.push_back(std::move(p));
+    }
+    if (std::all_of(out.begin(), out.end(), [] (const SoundingProfile& c) { return c.size() < 5; })) {
+        error = "only " + std::to_string(out.front().size()) + " levels of " + model + " could be read" + (message.empty() ? std::string{} : ": " + message);
         return false;
     }
+    return true;
+}
+
+bool GfsRender::columnProfile(Session& session, const std::string& model, const std::string& runId, int hour, double lat, double lon, SoundingProfile& out, std::string& error) {
+    std::vector<SoundingProfile> one;
+    if (!columns(session, model, runId, hour, {{lat, lon}}, one, error)) {
+        return false;
+    }
+    auto p = std::move(one.front());
     p.station = model + " " + runId + " F" + std::to_string(hour);
-    p.latitude = lat;
     const auto valid = QDateTime::fromString(QString::fromStdString(runId), "yyyyMMddHH").addSecs(hour * 3600LL);
     p.validTime = valid.toString("yyMMdd/HHmm").toStdString();
     p.finalize();

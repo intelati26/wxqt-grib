@@ -4062,6 +4062,17 @@ void MasterMapViewer::markMenu(QMenu * menu) {
         const auto name = mark.name();
         if (mark.line) {
             menu->addAction(name + ": " + MapMeasure::describe(mark.a, mark.b, DisplayUnits::us()))->setEnabled(false);
+            QObject::connect(menu->addAction("Model cross section along it"), &QAction::triggered, this, [this, mark] {
+                auto * chart = modelLayer();
+                if (chart == nullptr || !chart->enabled()) {
+                    status("switch a model chart on first: the cross section uses its model, run and hour");
+                    return;
+                }
+                string why;
+                if (!chart->openSection(this, mark.a.lat, mark.a.lon, mark.b.lat, mark.b.lon, why)) {
+                    status(why);
+                }
+            });
             QObject::connect(menu->addAction("Radar cross section along it"), &QAction::triggered, this, [this, mark] { openSection({mark.a.lat, mark.a.lon}, {mark.b.lat, mark.b.lon}); });
         } else {
             QObject::connect(menu->addAction("Range rings round " + name), &QAction::triggered, this, [this, mark] {
