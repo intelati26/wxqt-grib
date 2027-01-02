@@ -229,7 +229,10 @@ private:
     void openCompare();                              // a second map beside this one: same place and time, to set to another chart, model or run
     void chooseArea();                               // the map to a named area (a region of the world, or round a saved location)
     void openPlume(double lat, double lon);
-    std::optional<MrmsSection::Point> sectionStart;   // the first end of a radar cross section, picked with a right click
+    std::optional<MrmsSection::Point> sectionStart;   // the ends of a radar cross section, picked with right clicks, and drawn on the map
+    std::optional<MrmsSection::Point> sectionEnd;
+    int sectionCount{0};                              // the section window that the line belongs to: the newest
+    QObject sectionWatch;                             // hears of that window closing; a member, so that it is gone before the map's child windows are when the map itself closes
     bool pointFor(double& lat, double& lon) const;   // the pointer's last place on the map, or the middle
     ModelChartLayer * modelLayer() const;            // the model chart layer when it is on
     double pointerLat{0.0}, pointerLon{0.0};   // where the pointer last was on the map: the plume button opens at it

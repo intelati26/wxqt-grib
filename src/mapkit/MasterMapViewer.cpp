@@ -3941,12 +3941,35 @@ void MasterMapViewer::pointMenu(double lat, double lon) {
     const double east = lon > 180.0 ? lon - 360.0 : lon;
     QObject::connect(menu->addAction("Radar cross section: start here"), &QAction::triggered, this, [this, lat, east] {
         sectionStart = {lat, east};
+        sectionEnd.reset();
+        sectionCount++;
         status("cross section: right click the other end");
+        redraw();
     });
     if (sectionStart) {
         const auto start = *sectionStart;
         QObject::connect(menu->addAction(QString{"Radar cross section: end here (from %1, %2)"}.arg(start.lat, 0, 'f', 2).arg(start.lon, 0, 'f', 2)), &QAction::triggered, this,
-                         [this, start, lat, east] { new MrmsSectionViewer{this, start, {lat, east}}; });
+                         [this, start, lat, east] {
+            sectionEnd = MrmsSection::Point{lat, east};
+            const int mine = ++sectionCount;
+            auto * viewer = new MrmsSectionViewer{this, start, *sectionEnd};
+            // the line goes with its window; an older window's closing leaves a newer line alone
+            QObject::connect(viewer, &QObject::destroyed, &sectionWatch, [this, mine] {
+                if (mine == sectionCount) {
+                    sectionStart.reset();
+                    sectionEnd.reset();
+                    redraw();
+                }
+            });
+            status("cross section: A to B, in its own window");
+            redraw();
+        });
+        QObject::connect(menu->addAction("Radar cross section: remove the line"), &QAction::triggered, this, [this] {
+            sectionStart.reset();
+            sectionEnd.reset();
+            sectionCount++;
+            redraw();
+        });
     }
     menu->popup(QCursor::pos());
 }
@@ -4632,6 +4655,9 @@ void MasterMapViewer::paintMapCopy(QPainter& painter) {
             }
             painter.restore();
         }
+    }
+    if (sectionStart) {
+        MrmsSection::drawOnMap(painter, [&t] (double lat, double lon) { return QPointF{t(lat, lon)}; }, *sectionStart, sectionEnd, px);
     }
     if (!officeOutline.empty() && exportMask.empty()) {   // the forecast office chosen in the area list: its outline only, so the map can still be browsed
         QPainterPath outline;

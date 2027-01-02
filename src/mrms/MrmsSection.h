@@ -8,9 +8,12 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 #include <QDateTime>
+#include <QPainter>
+#include <QPointF>
 #include <QString>
 
 // A vertical slice through the MRMS 3D mosaic along a line: reflectivity, correlation coefficient and differential reflectivity at its 33 heights (0.5 to 19 km above sea level), from NOAA's open data
@@ -41,6 +44,9 @@ namespace MrmsSection {
     Section read(const Point& from, const Point& to, const std::function<QString(int, int)>& file);
     // the newest mosaic (or, with `when`, the one near it) downloaded and read
     bool fetch(const Point& from, const Point& to, const QDateTime& when, Section& out, std::string& error);
+    // the line on the map: "A" at the start alone while the other end is not picked, then the line (along the places read) and "B". `place` is the map's own, latitude and longitude to the
+    // painter's coordinates; `unit` is one screen pixel in them.
+    void drawOnMap(QPainter& painter, const std::function<QPointF(double, double)>& place, const Point& from, const std::optional<Point>& to, double unit);
 }
 
 #endif  // MRMSSECTION_H

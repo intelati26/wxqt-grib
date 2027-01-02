@@ -9,6 +9,7 @@
 #include <future>
 #include <limits>
 #include <QFile>
+#include <QPainterPath>
 #include <QProcess>
 #include <QTemporaryDir>
 #include "gfs/Servers.h"
@@ -114,6 +115,41 @@ MrmsSection::Section MrmsSection::read(const Point& from, const Point& to, const
         }
     }
     return out;
+}
+
+void MrmsSection::drawOnMap(QPainter& painter, const std::function<QPointF(double, double)>& place, const Point& from, const std::optional<Point>& to, double unit) {
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QColor ink{30, 20, 40}, light{255, 255, 255};
+    if (to) {
+        QPainterPath line;
+        const auto points = path(from, *to);
+        line.moveTo(place(points.front().lat, points.front().lon));
+        for (const auto& p : points) {
+            line.lineTo(place(p.lat, p.lon));
+        }
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen{light, 6.0 * unit, Qt::SolidLine, Qt::RoundCap});
+        painter.drawPath(line);
+        painter.setPen(QPen{ink, 3.0 * unit, Qt::SolidLine, Qt::RoundCap});
+        painter.drawPath(line);
+    }
+    const auto end = [&] (const Point& p, const QString& letter) {
+        const auto at = place(p.lat, p.lon);
+        painter.setPen(QPen{light, 2.0 * unit});
+        painter.setBrush(ink);
+        painter.drawEllipse(at, 11.0 * unit, 11.0 * unit);
+        QFont font = painter.font();
+        font.setPixelSize(std::max(1, static_cast<int>(std::lround(14.0 * unit))));
+        font.setBold(true);
+        painter.setFont(font);
+        painter.drawText(QRectF{at.x() - 11.0 * unit, at.y() - 11.0 * unit, 22.0 * unit, 22.0 * unit}, Qt::AlignCenter, letter);
+    };
+    end(from, "A");
+    if (to) {
+        end(*to, "B");
+    }
+    painter.restore();
 }
 
 bool MrmsSection::fetch(const Point& from, const Point& to, const QDateTime& when, Section& out, std::string& error) {

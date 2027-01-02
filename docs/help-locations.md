@@ -21,4 +21,4 @@ forecast office, and Open-Meteo for some graphs.
 ## A place you have not saved
 
 A right click on the master map opens a menu for that place: **Forecast for this point** (the National Weather Service forecast,
-so the United States and its territories only) **Plume for this point** and **Radar cross section** (right click one end, then the other: the MRMS 3D mosaic sliced along that line, reflectivity, correlation coefficient or ZDR against height; lower 48 states, about 45 MB a slice). Nothing is saved. The globe view does not have it.
+so the United States and its territories only) **Plume for this point** and **Radar cross section** (right click one end, then the other: the MRMS 3D mosaic sliced along that line, reflectivity, correlation coefficient or ZDR against height; lower 48 states, about 45 MB a slice). The line is drawn on the map, A to B, until the slice is closed. Nothing is saved. The globe view does not have it.
