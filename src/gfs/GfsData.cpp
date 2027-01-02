@@ -1112,6 +1112,9 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
                 if (g.columns > 0 && g.rows > 0 && floats.size() == static_cast<qsizetype>(g.columns) * g.rows * 4) {
                     g.values.resize(static_cast<size_t>(g.columns) * static_cast<size_t>(g.rows));
                     std::memcpy(g.values.data(), floats.constData(), static_cast<size_t>(floats.size()));
+                    if (QFile named{cachePath + ".run"}; named.open(QIODevice::ReadOnly)) {   // the runs a loader made it from (Grid::run)
+                        g.run = named.readAll().toStdString();
+                    }
                     out = std::move(g);
                     return true;
                 }
@@ -1482,6 +1485,12 @@ bool GfsData::oneWhole(const Run& run, int hour, const std::string& file, const 
         std::memcpy(store.data() + 16, &g.lat0, 8);
         std::memcpy(store.data() + 24, &g.step, 8);
         store += packValues(g.values);
+        if (g.run.empty()) {
+            QFile::remove(cachePath + ".run");
+        } else if (QSaveFile named{cachePath + ".run"}; named.open(QIODevice::WriteOnly)) {   // before the field: a field that is there has its runs
+            named.write(QByteArray::fromStdString(g.run));
+            named.commit();
+        }
         QSaveFile keep{cachePath};
         if (keep.open(QIODevice::WriteOnly)) {
             keep.write(store);
