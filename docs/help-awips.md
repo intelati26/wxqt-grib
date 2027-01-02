@@ -22,8 +22,9 @@ data off and leaves the background maps. The same setting, More > "D2D style (as
 | Cross section on a baseline | right click the map: "Radar cross section" (MRMS radar only) |
 | Distance bearing, distance speed, time of arrival | right click the map: "Measure" |
 | Range rings, distance scale | right click the map: "Range rings here"; the scale bar is at the bottom left |
+| Four panel layout, Load to This Panel | right click the map: "Four panel layout", then "Load into this panel only" (marked L); a name in a panel's stack can be moved to another panel. The panels share one view |
 | Color table editor | the color scale editor of a model chart |
 
 ## Not here
-Model cross sections and time-height charts, most load modes (dProg/dt as a loop), KML export, shapefile import, single radar tilts (the radar here is the MRMS mosaic), WarnGen and the text
+Two panel layout, model cross sections and time-height charts, most load modes (dProg/dt as a loop), KML export, shapefile import, single radar tilts (the radar here is the MRMS mosaic), WarnGen and the text
 workstation.

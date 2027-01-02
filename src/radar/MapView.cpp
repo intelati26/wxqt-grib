@@ -34,11 +34,36 @@ double MapView::mercator(double lat) {
 
 // the size the map is being drawn at: the widget's, or the picture's while one is drawn for something else (the globe's texture)
 int MapView::pixelWidth() const {
-    return renderWidth > 0 ? renderWidth : widget->width();
+    return renderWidth > 0 ? renderWidth : splitOn ? std::max(1, widget->width() / 2) : widget->width();
 }
 
 int MapView::pixelHeight() const {
-    return renderHeight > 0 ? renderHeight : widget->height();
+    return renderHeight > 0 ? renderHeight : splitOn ? std::max(1, widget->height() / 2) : widget->height();
+}
+
+void MapView::setSplit(bool on) {
+    splitOn = on;
+    pointerPane = 0;
+    widget->mapTextObject.add();
+    widget->update();
+}
+
+int MapView::paneAt(const QPointF& at) const {
+    if (!splitOn) {
+        return 0;
+    }
+    return 1 + (at.x() >= widget->width() / 2 ? 1 : 0) + (at.y() >= widget->height() / 2 ? 2 : 0);
+}
+
+QPointF MapView::paneOrigin(int pane) const {
+    if (pane < 1 || pane > 4) {
+        return {};
+    }
+    return {(pane - 1) % 2 * static_cast<double>(widget->width() / 2), (pane - 1) / 2 * static_cast<double>(widget->height() / 2)};
+}
+
+QPointF MapView::inPane(const QPointF& at) const {
+    return at - paneOrigin(paneAt(at));
 }
 
 MapView::SavedState MapView::saveState() const {
@@ -212,14 +237,16 @@ bool MapView::eventFilter(QObject * object, QEvent * event) {
     }
     switch (event->type()) {
         case QEvent::MouseMove:
-            pointer = static_cast<QMouseEvent *>(event)->position();
+            pointerPane = paneAt(static_cast<QMouseEvent *>(event)->position());
+            pointer = inPane(static_cast<QMouseEvent *>(event)->position());
             pointerInside = true;
             if (onPointer) {
                 onPointer(pointer);
             }
             break;
         case QEvent::Wheel:
-            pointer = static_cast<QWheelEvent *>(event)->position();
+            pointerPane = paneAt(static_cast<QWheelEvent *>(event)->position());
+            pointer = inPane(static_cast<QWheelEvent *>(event)->position());
             pointerInside = true;
             break;
         case QEvent::Resize:

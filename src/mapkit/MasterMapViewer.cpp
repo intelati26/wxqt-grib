@@ -288,7 +288,7 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
     mapView->useLayoutSpace();   // (the layout gives the map its size, after the controls)
     auto * map = mapView->map();
     map->dataLayer = [] (QPainter& painter) { painter.fillRect(QRectF{-1.0e6, -1.0e6, 2.0e6, 2.0e6}, QColor{16, 26, 42}); };
-    map->topLayer = [this] (QPainter& painter) { paintMap(painter); paintLegend(painter); paintStamp(painter); paintStack(painter); paintScale(painter); paintCredit(painter); };
+    map->topLayer = [this] (QPainter& painter) { paintPanels(painter); };
     // shown through the GPU (Settings): a pan or zoom moves the picture there; where OpenGL cannot be started, drawn as before
     if (Utility::readPref("MM_GPU", "false") == "true" && !map->useOpenGL(true)) {
         std::fprintf(stderr, "master map: OpenGL could not be started, drawn without it\n");
@@ -307,7 +307,9 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
             toggleHiddenLayer(id);
             return true;
         }
-        const auto hit = bestHit(at);
+        paintPane = mapView->paneAt(at);
+        const auto hit = bestHit(mapView->inPane(at));
+        paintPane = 0;
         if (hit.valid() && hit.open) {
             hit.open(this);
             return true;
@@ -319,9 +321,11 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
             stackMenu(id);
             return;
         }
-        const auto [lat, lon] = mapView->toLatLon(at);
+        const auto [lat, lon] = mapView->toLatLon(mapView->inPane(at));
+        mapView->pointerPane = mapView->paneAt(at);
         pointMenu(lat, lon > 180.0 ? lon - 360.0 : lon);
     };
+    loadPanes();
     mapView->showRegion(20.0, 55.0, -127.0, -65.0);
     hoverLabel = new QLabel{map};
     hoverLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -469,8 +473,8 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
             if (chosen->data().toString() == "@viewer" && chart != nullptr) {
                 // the part in view as a square round its middle, in kilometers (the Model Viewer's own kind of area); the run and hour follow the valid time
                 const auto * widget = mapView->map();
-                const auto middle = mapView->toLatLon(QPointF{widget->width() / 2.0, widget->height() / 2.0});
-                const auto west = mapView->toLatLon(QPointF{0.0, widget->height() / 2.0}), east = mapView->toLatLon(QPointF{static_cast<double>(widget->width()), widget->height() / 2.0});
+                const auto middle = mapView->toLatLon(QPointF{mapView->pixelWidth() / 2.0, mapView->pixelHeight() / 2.0});
+                const auto west = mapView->toLatLon(QPointF{0.0, mapView->pixelHeight() / 2.0}), east = mapView->toLatLon(QPointF{static_cast<double>(mapView->pixelWidth()), mapView->pixelHeight() / 2.0});
                 double degrees = std::fabs(east.second - west.second);
                 degrees = degrees > 180.0 ? 360.0 - degrees : degrees;
                 const double km = std::clamp(degrees * 111.0 * std::cos(middle.first * 3.14159265358979 / 180.0), 300.0, 5000.0);
@@ -880,6 +884,11 @@ void MasterMapViewer::saveOrder() {
 }
 
 bool MasterMapViewer::drawn(const MapLayer& layer) const {
+    if (paintPane != 0) {
+        if (const auto found = paneOf.find(layer.id()); found != paneOf.end() && found->second != paintPane) {
+            return false;
+        }
+    }
     return layer.enabled() && hidden.count(layer.id()) == 0;
 }
 
@@ -980,6 +989,14 @@ void MasterMapViewer::setLayerOn(const string& id, bool on) {
         return;
     }
     if (on) {
+        if (!restoring) {   // into the panel being loaded, or all of them
+            if (mapView->split() && loadPane != 0) {
+                paneOf[id] = loadPane;
+            } else {
+                paneOf.erase(id);
+            }
+            savePanes();
+        }
         if (!restoring) {   // (at the start the layers come back where they were left)
             placeByDefault(id);
             layer = layerOf(id);
@@ -3935,7 +3952,7 @@ StarterViews::View MasterMapViewer::starterPart() const {
     }
     const auto * widget = mapView->map();
     const auto topLeft = mapView->toLatLon(QPointF{0.0, 0.0});
-    const auto bottomRight = mapView->toLatLon(QPointF{static_cast<double>(widget->width()), static_cast<double>(widget->height())});
+    const auto bottomRight = mapView->toLatLon(QPointF{static_cast<double>(mapView->pixelWidth()), static_cast<double>(mapView->pixelHeight())});
     part.mapArea = GfsChart::boxId(std::max(-180.0, topLeft.second), std::max(-85.0, bottomRight.first), std::min(180.0, bottomRight.second), std::min(85.0, topLeft.first));
     return part;
 }
@@ -4006,6 +4023,23 @@ void MasterMapViewer::pointMenu(double lat, double lon) {
             redraw();
         });
     }
+    menu->addSeparator();
+    if (mapView->split()) {
+        if (const int pane = mapView->pointerPane; pane != 0 && pane != loadPane) {
+            QObject::connect(menu->addAction("Load into this panel only"), &QAction::triggered, this, [this, pane] {
+                loadPane = pane;
+                status("layers switched on now go to this panel (marked L)");
+                redraw();
+            });
+        }
+        if (loadPane != 0) {
+            QObject::connect(menu->addAction("Load into all panels"), &QAction::triggered, this, [this] {
+                loadPane = 0;
+                redraw();
+            });
+        }
+    }
+    QObject::connect(menu->addAction(mapView->split() ? "Single panel layout" : "Four panel layout"), &QAction::triggered, this, [this] { setFourPanels(!mapView->split()); });
     // a measuring line (MapMeasure): its ends keep the map's time, so two ends picked at two times give a speed
     menu->addSeparator();
     const MapMeasure::Point here{lat, east, barTime()};
@@ -4066,6 +4100,7 @@ void MasterMapViewer::makeDataMenus() {
         });
     }
     auto * tools = dataMenus->addMenu("Tools");
+    tools->addAction("Four panels / one", this, [this] { setFourPanels(!mapView->split()); });
     tools->addAction("Sounding at the pointer...", this, [this] { openPointSounding(); });
     tools->addAction("Globe / flat map", this, [this] { setGlobe(!globeOn); });
     tools->addAction("Export view...", this, [this] { exportView(); });
@@ -4127,7 +4162,6 @@ void MasterMapViewer::toggleHiddenLayer(const string& id) {
 }
 
 void MasterMapViewer::paintStack(QPainter& painter) {
-    stackRows.clear();
     if (exporting || !d2dStyle()) {
         return;
     }
@@ -4136,6 +4170,9 @@ void MasterMapViewer::paintStack(QPainter& painter) {
     for (auto it = layers.rbegin(); it != layers.rend(); ++it) {
         const auto& layer = **it;
         if (!layer.enabled()) {
+            continue;
+        }
+        if (const auto found = paneOf.find(layer.id()); paintPane != 0 && found != paneOf.end() && found->second != paintPane) {
             continue;
         }
         const auto path = layer.path();
@@ -4162,7 +4199,7 @@ void MasterMapViewer::paintStack(QPainter& painter) {
     for (const auto& [id, text] : rows) {
         width = std::max(width, metrics.horizontalAdvance(text));
     }
-    width = std::min(width, map->width() * 0.6);
+    width = std::min(width, mapView->pixelWidth() * 0.6);
     const double bottomUnits = std::min({-250.0 + 1000.0 * map->height() / std::max(1, map->width()), legendTop - 2.0 * px, stampTop - 2.0 * px});
     const QRectF box{500.0 / px - width - 18.0, bottomUnits / px - row * rows.size() - 10.0, width + 12.0, row * rows.size() + 4.0};
     painter.setPen(Qt::NoPen);
@@ -4172,7 +4209,7 @@ void MasterMapViewer::paintStack(QPainter& painter) {
         const QRectF at{box.left() + 6.0, box.top() + 2.0 + row * i, width, row};
         painter.setPen(hidden.count(rows[i].first) > 0 ? QColor{110, 110, 110} : colors[i % colors.size()]);
         painter.drawText(at, Qt::AlignRight | Qt::AlignVCenter, metrics.elidedText(rows[i].second, Qt::ElideRight, width));
-        stackRows.emplace_back(at.translated(500.0 / px, 250.0 / px), rows[i].first);
+        stackRows.emplace_back(at.translated(500.0 / px, 250.0 / px).translated(mapView->paneOrigin(paintPane)), rows[i].first);
     }
     painter.restore();
 }
@@ -4227,6 +4264,16 @@ void MasterMapViewer::stackMenu(const string& id) {
     menu->addAction(hidden.count(id) > 0 ? "Show" : "Hide", this, [this, id] { toggleHiddenLayer(id); });
     menu->addAction("Move up", this, [this, id] { moveInStack(id, 1); })->setEnabled(canMoveInStack(id, 1));
     menu->addAction("Move down", this, [this, id] { moveInStack(id, -1); })->setEnabled(canMoveInStack(id, -1));
+    if (mapView->split()) {
+        auto * panels = menu->addMenu("Panel");
+        const auto found = paneOf.find(id);
+        for (int pane = 0; pane <= 4; pane++) {
+            static const char * const words[] = {"All", "Top left", "Top right", "Bottom left", "Bottom right"};
+            auto * action = panels->addAction(words[pane], this, [this, id, pane] { setLayerPane(id, pane); });
+            action->setCheckable(true);
+            action->setChecked((found == paneOf.end() ? 0 : found->second) == pane);
+        }
+    }
     menu->addSeparator();
     menu->addAction("Unload", this, [this, id] {
         setLayerOn(id, false);
@@ -4241,7 +4288,7 @@ void MasterMapViewer::paintScale(QPainter& painter) {
         return;
     }
     const auto * map = mapView->map();
-    const QPointF middle{map->width() / 2.0, map->height() / 2.0};
+    const QPointF middle{mapView->pixelWidth() / 2.0, mapView->pixelHeight() / 2.0};
     const auto a = mapView->toLatLon(middle), b = mapView->toLatLon(middle + QPointF{100.0, 0.0});
     const auto bar = MapMeasure::scaleBar(MapMeasure::kilometers({a.first, a.second}, {b.first, b.second}) / 100.0, 140.0, DisplayUnits::us());
     if (bar.pixels <= 0.0) {
@@ -4264,6 +4311,95 @@ void MasterMapViewer::paintScale(QPainter& painter) {
     painter.setPen(QColor{235, 235, 235});
     painter.drawText(QPointF{left + 2.0, y - 7.0}, bar.label);
     painter.restore();
+}
+
+void MasterMapViewer::paintPanels(QPainter& painter) {
+    stackRows.clear();
+    const auto one = [this, &painter] {
+        paintMap(painter);
+        paintLegend(painter);
+        paintStamp(painter);
+        paintStack(painter);
+        paintScale(painter);
+        paintCredit(painter);
+    };
+    if (!mapView->split()) {
+        paintPane = 0;
+        one();
+        return;
+    }
+    // each panel is the whole view at half the size: the window's units are halved into its quarter, and what is sized in screen pixels (unitsPerPixel) keeps its size
+    const double high = 1000.0 * mapView->pixelHeight() / std::max(1, mapView->pixelWidth());
+    // what the map widget has drawn of its own is of the one map, not of a panel
+    painter.fillRect(QRectF{-501.0, -251.0, 1002.0, high + 4.0}, QColor{16, 26, 42});
+    for (int pane = 1; pane <= 4; pane++) {
+        painter.save();
+        const QRectF quarter{-500.0 + (pane - 1) % 2 * 500.0, -250.0 + (pane - 1) / 2 * high / 2.0, 500.0, high / 2.0};
+        painter.setClipRect(quarter);
+        painter.translate(quarter.topLeft());
+        painter.scale(0.5, 0.5);
+        painter.translate(500.0, 250.0);
+        paintPane = pane;
+        one();
+        paintPane = 0;
+        painter.restore();
+    }
+    const double px = mapView->unitsPerPixel() / 2.0;   // a screen pixel, in the whole widget's units
+    painter.save();
+    painter.setPen(QPen{QColor{200, 210, 225}, 2.0 * px});
+    painter.drawLine(QPointF{0.0, -250.0}, QPointF{0.0, -250.0 + high});
+    painter.drawLine(QPointF{-500.0, -250.0 + high / 2.0}, QPointF{500.0, -250.0 + high / 2.0});
+    if (loadPane != 0 && !exporting) {   // the panel that gets what is loaded
+        painter.translate(-500.0 + (loadPane - 1) % 2 * 500.0, -250.0 + (loadPane - 1) / 2 * high / 2.0);
+        painter.scale(px, px);
+        QFont font = painter.font();
+        font.setPixelSize(22);
+        font.setBold(true);
+        painter.setFont(font);
+        painter.setPen(QColor{255, 230, 0});
+        painter.drawText(QPointF{8.0, 26.0}, "L");
+    }
+    painter.restore();
+}
+
+void MasterMapViewer::setFourPanels(bool on) {
+    if (mapView->split() == on) {
+        return;
+    }
+    mapView->setSplit(on);
+    loadPane = 0;
+    Utility::writePref("MASTERMAP_FOUR", on ? "true" : "false");
+    status(on ? "four panels: right click one to load into it alone" : "one panel");
+    redraw();
+}
+
+void MasterMapViewer::setLayerPane(const string& id, int pane) {
+    if (pane == 0) {
+        paneOf.erase(id);
+    } else {
+        paneOf[id] = pane;
+    }
+    savePanes();
+    redraw();
+}
+
+void MasterMapViewer::savePanes() {
+    string text;
+    for (const auto& [id, pane] : paneOf) {
+        text += id + "=" + std::to_string(pane) + ";";
+    }
+    Utility::writePref("MASTERMAP_PANES", text);
+}
+
+void MasterMapViewer::loadPanes() {
+    paneOf.clear();
+    for (const auto& part : QString::fromStdString(Utility::readPref("MASTERMAP_PANES", "")).split(';', Qt::SkipEmptyParts)) {
+        const int pane = part.section('=', 1, 1).toInt();
+        if (pane >= 1 && pane <= 4) {
+            paneOf[part.section('=', 0, 0).toStdString()] = pane;
+        }
+    }
+    mapView->setSplit(Utility::readPref("MASTERMAP_FOUR", "false") == "true");
 }
 
 void MasterMapViewer::viewsMenu() {
@@ -4301,7 +4437,7 @@ void MasterMapViewer::viewsMenu() {
         }
         const auto * widget = mapView->map();
         const auto topLeft = mapView->toLatLon(QPointF{0.0, 0.0});
-        const auto bottomRight = mapView->toLatLon(QPointF{static_cast<double>(widget->width()), static_cast<double>(widget->height())});
+        const auto bottomRight = mapView->toLatLon(QPointF{static_cast<double>(mapView->pixelWidth()), static_cast<double>(mapView->pixelHeight())});
         v.maxLat = topLeft.first;
         v.minLat = bottomRight.first;
         v.minLon = topLeft.second;
@@ -4483,7 +4619,7 @@ void MasterMapViewer::setGlobe(bool on) {
         return;
     }
     const auto * widget = mapView->map();
-    const auto middle = mapView->toLatLon(QPointF{widget->width() / 2.0, widget->height() / 2.0});
+    const auto middle = mapView->toLatLon(QPointF{mapView->pixelWidth() / 2.0, mapView->pixelHeight() / 2.0});
     globeView->makeSkin = [this] (double a, double b, double c, double d, int w, double reference) { ensurePoleCaps(); return makeSkin(a, b, c, d, w, reference); };
     globeView->pick = [this] (const GlobeMapView::Skin& skin, double lat, double lon) {
         const auto saved = mapView->saveState();
@@ -4531,9 +4667,9 @@ void MasterMapViewer::setGlobe(bool on) {
 
 void MasterMapViewer::openCompare() {
     const auto * widget = mapView->map();
-    const auto top = mapView->toLatLon(QPointF{widget->width() / 2.0, 0.0});
-    const auto bottom = mapView->toLatLon(QPointF{widget->width() / 2.0, static_cast<double>(widget->height())});
-    const auto middle = mapView->toLatLon(QPointF{widget->width() / 2.0, widget->height() / 2.0});
+    const auto top = mapView->toLatLon(QPointF{mapView->pixelWidth() / 2.0, 0.0});
+    const auto bottom = mapView->toLatLon(QPointF{mapView->pixelWidth() / 2.0, static_cast<double>(mapView->pixelHeight())});
+    const auto middle = mapView->toLatLon(QPointF{mapView->pixelWidth() / 2.0, mapView->pixelHeight() / 2.0});
     // the view's height in kilometers, as openAt's radius takes it (it shows 2.4 radii tall)
     const double km = std::max(100.0, std::abs(top.first - bottom.first) * 111.0 / 2.4);
     const auto * chart = modelLayer();
@@ -4609,7 +4745,7 @@ bool MasterMapViewer::pointFor(double& lat, double& lon) const {
     lon = pointerLon;
     if (!havePointer) {   // no pointer yet: the middle of the map
         const auto * widget = mapView->map();
-        const auto middle = mapView->toLatLon(QPointF{widget->width() / 2.0, widget->height() / 2.0});
+        const auto middle = mapView->toLatLon(QPointF{mapView->pixelWidth() / 2.0, mapView->pixelHeight() / 2.0});
         lat = middle.first;
         lon = middle.second;
     }
@@ -4623,8 +4759,8 @@ ChartSelection MasterMapViewer::modelSelection() const {
     }
     auto selection = chart->selection();
     const auto * widget = mapView->map();
-    const auto middle = mapView->toLatLon(QPointF{widget->width() / 2.0, widget->height() / 2.0});
-    const auto west = mapView->toLatLon(QPointF{0.0, widget->height() / 2.0}), east = mapView->toLatLon(QPointF{static_cast<double>(widget->width()), widget->height() / 2.0});
+    const auto middle = mapView->toLatLon(QPointF{mapView->pixelWidth() / 2.0, mapView->pixelHeight() / 2.0});
+    const auto west = mapView->toLatLon(QPointF{0.0, mapView->pixelHeight() / 2.0}), east = mapView->toLatLon(QPointF{static_cast<double>(mapView->pixelWidth()), mapView->pixelHeight() / 2.0});
     double degrees = std::fabs(east.second - west.second);
     degrees = degrees > 180.0 ? 360.0 - degrees : degrees;
     const double km = std::clamp(degrees * 111.0 * std::cos(middle.first * 3.14159265358979 / 180.0), 300.0, 5000.0);
@@ -5137,7 +5273,9 @@ MapHit MasterMapViewer::bestHit(const QPointF& at) const {
 }
 
 void MasterMapViewer::showHover(const QPointF& pixels) {
+    paintPane = mapView->pointerPane;
     const auto hit = bestHit(pixels);
+    paintPane = 0;
     if (!hit.valid()) {
         hoverLabel->hide();
         mapView->map()->setCursor(Qt::ArrowCursor);

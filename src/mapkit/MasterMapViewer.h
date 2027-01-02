@@ -251,6 +251,14 @@ private:
     void toggleHiddenLayer(const string& id);
     bool canMoveInStack(const string& id, int step) const;
     void moveInStack(const string& id, int step);    // 1: over the one above it, -1: under the one below
+    int paintPane{0};                                // the panel being painted or asked about (0: the one map, or no panel in particular)
+    int loadPane{0};                                 // layers switched on go to this panel only (0: to all), as D2D's "Load to This Panel"
+    std::map<string, int> paneOf;                    // the layers that are in one panel only
+    void paintPanels(QPainter& painter);             // the whole map: once, or a painting to each of four panels
+    void setFourPanels(bool on);
+    void setLayerPane(const string& id, int pane);   // 0: all panels
+    void savePanes();
+    void loadPanes();
     std::optional<MapMeasure::Point> ringCenter;     // range rings (MapMeasure)
     double stampTop{1e9};                            // where the time stamp begins (window units)
     ModelChartLayer * modelLayer() const;            // the model chart layer when it is on

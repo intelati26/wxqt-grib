@@ -101,8 +101,10 @@ void WindParticles::paint(QPainter& painter) const {
         return;
     }
     painter.save();
+    // the corner of the map being painted, in the device's pixels: (0, 0), or a panel's corner when the map is in four
+    const QPointF corner = painter.combinedTransform().map(QPointF{-500.0, -250.0}) / painter.device()->devicePixelRatioF();
     painter.resetTransform();
     painter.setOpacity(1.0);
-    painter.drawImage(QPointF{0.0, 0.0}, trails);
+    painter.drawImage(corner, trails);
     painter.restore();
 }
