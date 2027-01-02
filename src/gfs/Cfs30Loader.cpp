@@ -109,7 +109,7 @@ namespace {
             return true;   // already worked out today
         }
         UtilityCfs::Run run;
-        if (!UtilityCfs::latestRun(run)) {
+        if (!UtilityCfs::latestRun(run, UtilityCfs::Reads::daily, variable)) {
             error = "no CFSv2 run found";
             return false;
         }

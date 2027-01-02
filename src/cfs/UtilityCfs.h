@@ -7,6 +7,7 @@
 #define UTILITYCFS_H
 
 #include <atomic>
+#include <functional>
 #include <string>
 #include <QDateTime>
 #include <vector>
@@ -31,8 +32,15 @@ namespace UtilityCfs {
     const Variable * find(const std::string& key);
 
     using Run = GfsData::Run;
-    // the newest run published (tries the last few cycles)
-    bool latestRun(Run& run);
+    // What is read of a run decides which run is the newest that will do. Everything on screen reads member 01: its monthly means are posted some 7 hours 40 after the run's time, its nine months of 6 hourly
+    // files some 11 hours 15. (Members 02 to 04 of the 06, 12 and 18Z runs go 45 days and have no monthly means at all: waiting for one of theirs would leave only the 00Z runs.)
+    enum class Reads { monthly, daily };
+    // the index that shows a run has what is read of `variable` (monthly: its first whole month)
+    std::string readyIndex(const Run& run, Reads reads, const Variable& variable);
+    // the newest of `from` and the five cycles before it whose index is there
+    bool newestWith(const Run& from, Reads reads, const Variable& variable, const std::function<bool(const std::string&)>& there, Run& out);
+    // the newest run published that has it (`variable` null: the 2 m temperature)
+    bool latestRun(Run& run, Reads reads = Reads::monthly, const Variable * variable = nullptr);
     // The runs of the last `count` cycles ending at `newest`, newest first. Member 01 of every cycle is a nine month run (the other members are 110 days at 00Z and 45 days at 06, 12 and 18Z),
     // so the newest four cycles' member 1 are four whole forecasts started six hours apart: a lagged ensemble of the whole length.
     std::vector<Run> recentRuns(const Run& newest, int count, int stepHours = 6);

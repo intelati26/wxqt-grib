@@ -158,7 +158,7 @@ void CfsOutlookLayer::refresh(MapHost& host) {
     auto found = std::make_shared<Found>();
     const QDateTime when = asOf;
     host.background(
-        [found, when] {
+        [found, when, wanted = variableKey] {
             if (when.isValid()) {   // the run of that day at 00 UTC (the bucket begins 2018-10-31)
                 if (when < QDateTime{QDate{2018, 10, 31}, QTime{0, 0}, QTimeZone::utc()}) {
                     found->error = "the open CFSv2 bucket begins on 31 October 2018";
@@ -168,7 +168,7 @@ void CfsOutlookLayer::refresh(MapHost& host) {
                 found->ok = true;
                 return;
             }
-            found->ok = UtilityCfs::latestRun(found->run);
+            found->ok = UtilityCfs::latestRun(found->run, UtilityCfs::Reads::monthly, UtilityCfs::find(wanted));
             if (!found->ok) {
                 found->error = "no CFSv2 run found";
             }

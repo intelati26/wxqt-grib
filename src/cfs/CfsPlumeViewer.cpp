@@ -517,7 +517,7 @@ void CfsPlumePanel::load() {
             UtilityCfs::Run run;
             if (followRun) {
                 run = pageRun;
-            } else if (!(gefs ? UtilityCfs::gefsLatestRun(run) : gfs ? UtilityCfs::gfsLatestRun(run) : UtilityCfs::latestRun(run))) {
+            } else if (!(gefs ? UtilityCfs::gefsLatestRun(run) : gfs ? UtilityCfs::gfsLatestRun(run) : UtilityCfs::latestRun(run, UtilityCfs::Reads::daily, &variable))) {
                 *error = gefs ? "no GEFS run found" : gfs ? "no GFS run found" : "no CFSv2 run found";
                 return;
             }

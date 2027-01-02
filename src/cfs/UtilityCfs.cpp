@@ -94,22 +94,28 @@ const UtilityCfs::Variable * UtilityCfs::find(const std::string& key) {
     return nullptr;
 }
 
-bool UtilityCfs::latestRun(Run& run) {
-    if (!GfsData{config(), source(4, false)}.latestRun(run)) {   // (the fourth member is the last to be posted: a run with it is a whole one)
-        return false;
-    }
-    // the monthly means come after the 6 hourly files: a run whose first whole month is not there yet is the one before (the later months may still be arriving)
-    for (int back = 0; back < 4; back++) {
-        const auto t = runTime(run).addSecs(-static_cast<qint64>(back) * 6 * 3600);
-        const Run candidate{t.toString("yyyyMMdd").toStdString(), t.toString("HH").toStdString()};
-        const auto months = UtilityCfs::months(candidate);
-        const auto url = source(4, true).fileUrl(candidate, 0, "flxf." + months[1]) + ".idx";
-        if (URL::getBytesRangeManaged(url, 0, 200).startsWith("1:0:d=")) {
-            run = candidate;
+std::string UtilityCfs::readyIndex(const Run& run, Reads reads, const Variable& variable) {
+    const bool monthly = reads == Reads::monthly;
+    return source(1, monthly).fileUrl(run, 0, monthly ? variable.family + "." + months(run)[1] : variable.dailyFile) + ".idx";
+}
+
+bool UtilityCfs::newestWith(const Run& from, Reads reads, const Variable& variable, const std::function<bool(const std::string&)>& there, Run& out) {
+    for (const auto& candidate : recentRuns(from, 6)) {
+        if (there(readyIndex(candidate, reads, variable))) {
+            out = candidate;
             return true;
         }
     }
     return false;
+}
+
+bool UtilityCfs::latestRun(Run& run, Reads reads, const Variable * variable) {
+    Run started;
+    if (!GfsData{config(), source(4, false)}.latestRun(started)) {   // a run that has begun to be posted (and the server that answers)
+        return false;
+    }
+    const auto there = [] (const std::string& url) { return URL::getBytesRangeManaged(url, 0, 200).startsWith("1:0:d="); };
+    return newestWith(started, reads, variable != nullptr ? *variable : *find("t2m"), there, run);
 }
 
 bool UtilityCfs::daily(const Run& run, int member, const Variable& variable, int forecastHour, GfsGrid::Grid& out, std::string& error) {
