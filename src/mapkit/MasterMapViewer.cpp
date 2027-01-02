@@ -4,6 +4,7 @@
 // *****************************************************************************
 
 #include "mapkit/MasterMapViewer.h"
+#include "mrms/MrmsSectionViewer.h"
 #include "models/ModelBar.h"
 #include <tuple>
 #include <QSlider>
@@ -3935,6 +3936,18 @@ void MasterMapViewer::pointMenu(double lat, double lon) {
         ForecastPointViewer::openAt(this, lat, lon, [this] (const QString& words) { status(words.toStdString()); });
     });
     QObject::connect(menu->addAction("Plume for this point"), &QAction::triggered, this, [this, lat, lon] { openPlume(lat, lon); });
+    menu->addSeparator();
+    // a radar cross section (MrmsSection): one end, then, with another right click, the other
+    const double east = lon > 180.0 ? lon - 360.0 : lon;
+    QObject::connect(menu->addAction("Radar cross section: start here"), &QAction::triggered, this, [this, lat, east] {
+        sectionStart = {lat, east};
+        status("cross section: right click the other end");
+    });
+    if (sectionStart) {
+        const auto start = *sectionStart;
+        QObject::connect(menu->addAction(QString{"Radar cross section: end here (from %1, %2)"}.arg(start.lat, 0, 'f', 2).arg(start.lon, 0, 'f', 2)), &QAction::triggered, this,
+                         [this, start, lat, east] { new MrmsSectionViewer{this, start, {lat, east}}; });
+    }
     menu->popup(QCursor::pos());
 }
 

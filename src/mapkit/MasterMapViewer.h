@@ -6,6 +6,8 @@
 #ifndef MASTERMAPVIEWER_H
 #define MASTERMAPVIEWER_H
 
+#include <optional>
+#include "mrms/MrmsSection.h"
 #include <cmath>
 #include <ctime>
 #include <memory>
@@ -227,6 +229,7 @@ private:
     void openCompare();                              // a second map beside this one: same place and time, to set to another chart, model or run
     void chooseArea();                               // the map to a named area (a region of the world, or round a saved location)
     void openPlume(double lat, double lon);
+    std::optional<MrmsSection::Point> sectionStart;   // the first end of a radar cross section, picked with a right click
     bool pointFor(double& lat, double& lon) const;   // the pointer's last place on the map, or the middle
     ModelChartLayer * modelLayer() const;            // the model chart layer when it is on
     double pointerLat{0.0}, pointerLon{0.0};   // where the pointer last was on the map: the plume button opens at it

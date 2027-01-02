@@ -126,6 +126,7 @@
 #include "dashboard/Dashboards.h"
 #include "models/CamsViewer.h"
 #include "settings/SettingsMain.h"
+#include "mrms/MrmsSectionViewer.h"
 #include "models/ModelScreen.h"
 #include "models/ChartPickers.h"
 #include "tropical/CiraStorm.h"
@@ -1582,6 +1583,9 @@ int main(int argc, char * argv[]) {
                     }
                 }
                 QTimer::singleShot(100, [] { QApplication::quit(); });
+            } else if (route.startsWith("mrmssection:")) {   // WXQT_OPEN=mrmssection:<lat A>:<lon A>:<lat B>:<lon B>[:<field 0-2>]: the radar cross section along that line
+                const auto parts = route.split(':');
+                (new MrmsSectionViewer{&w, {parts.value(1).toDouble(), parts.value(2).toDouble()}, {parts.value(3).toDouble(), parts.value(4).toDouble()}})->showField(parts.value(5).toInt());
             } else if (route.startsWith("cfsplume")) {   // WXQT_OPEN=cfsplume[:<cfs|gfs>:<runs>:<hours between>]: the plume window
                 const auto parts = route.split(':');
                 auto * plume = new CfsPlumeViewer{&w, 39.1, -94.6, parts.value(1, "gefs")};
