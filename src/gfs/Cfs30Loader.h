@@ -7,6 +7,8 @@
 #define CFS30LOADER_H
 
 #include <string>
+#include <QDate>
+#include <QString>
 #include "gfs/GfsGrid.h"
 
 namespace Cfs30Loader {
@@ -21,6 +23,10 @@ namespace Cfs30Loader {
     // synoptic times of every third day from tomorrow (160 fields), their mean minus the mean of the CFS normals (NOAA's reforecast climatology) of the same days. A field of the CFS's grid in the shown unit
     // (degrees C, mm/day); the want's variable is the CFS key ("t2m", "precip"). The fields are those of NOAA's open bucket (byte ranges, kept), no web service with a quota.
     void registerLoader();
+
+    // The line at the top right of a CFS30 chart, in place of "Run ... F168 Valid ...": the days it covers (from the day after `today`, `hour` / 24 of them) and the newest of the runs in its mean
+    // (`runs` as the loader names them: "4 runs, 12-21 06z to 12-22 00z"), which need not be the run the chart was asked for. "" when `runs` does not name them.
+    QString times(const std::string& runs, int hour, const QDate& today);
 }
 
 #endif  // CFS30LOADER_H

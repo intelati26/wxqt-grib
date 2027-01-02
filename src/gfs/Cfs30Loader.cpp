@@ -242,6 +242,15 @@ bool Cfs30Loader::cached(int days, const std::string& key, GfsGrid::Grid& out, i
     return false;
 }
 
+QString Cfs30Loader::times(const std::string& runs, int hour, const QDate& today) {
+    const auto at = runs.rfind(" to ");
+    if (at == std::string::npos) {
+        return {};
+    }
+    const auto first = today.addDays(1), last = first.addDays(std::max(1, hour / 24) - 1);
+    return first.toString("ddd yyyy-MM-dd") + " to " + last.toString("ddd yyyy-MM-dd") + "   Newest run " + QString::fromStdString(runs.substr(at + 4));
+}
+
 void Cfs30Loader::registerLoader() {
     GfsData::setLoader("CFS30", load);
 }

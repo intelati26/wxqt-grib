@@ -3,6 +3,7 @@
 // * See the COPYING file for the full license text.
 // *****************************************************************************
 
+#include "gfs/Cfs30Loader.h"
 #include "gfs/GfsChart.h"
 #include "gfs/ChartHours.h"
 #include "gfs/GfsMembers.h"
@@ -2260,6 +2261,7 @@ struct HeaderState {
     int margin;
     QFont& font;
     bool us;
+    QString times;   // in place of the run and valid time ("" for those)
 };
 
 template <class Label>
@@ -2367,7 +2369,7 @@ void drawHeader(HeaderState& state, const Label& drawLabel) {
         p.setFont(font);
         p.setPen(ink);
     }
-    const QString times = product.analysisMinutes >= 0
+    const QString times = !state.times.isEmpty() ? state.times : product.analysisMinutes >= 0
         ? "Analysis   Valid " + initUtc.addSecs(60LL * product.analysisMinutes).toString("ddd yyyy-MM-dd HH:mm") + "Z"
         : "Run " + initUtc.toString("ddd yyyy-MM-dd HH") + "Z   F" + QString::number(forecastHour).rightJustified(3, '0') + "   Valid " + (product.validOf ? product.validOf(initUtc, forecastHour).toString("ddd yyyy-MM-dd") + " (daytime)" : valid.toString("ddd yyyy-MM-dd HH") + "Z");
     drawLabel(QRectF{0, 8, image.width() / S - static_cast<double>(margin), 20}, Qt::AlignRight, times);
@@ -3847,7 +3849,15 @@ QImage render(const Product& drawn, const Sector& sector, const Grids& fetched, 
     }
     drawTracksMarkerAndTicks(frame, drawLabel, halo, contourText.boxes);
     {   // header
-        HeaderState header{product, run, forecastHour, p, image, S, margin, font, us};
+        HeaderState header{product, run, forecastHour, p, image, S, margin, font, us, {}};
+        if (product.source == "CFS30") {
+            for (const auto& [key, grid] : grids) {
+                if (!grid.run.empty()) {
+                    header.times = Cfs30Loader::times(grid.run, forecastHour, QDateTime::currentDateTimeUtc().date());
+                    break;
+                }
+            }
+        }
         drawHeader(header, drawLabel);
     }
 
