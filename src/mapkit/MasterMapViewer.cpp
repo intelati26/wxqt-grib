@@ -472,7 +472,6 @@ MasterMapViewer::MasterMapViewer(Window * parent, const string& startView)
         if (const auto * chosen = menu.exec(QCursor::pos())) {
             if (chosen->data().toString() == "@viewer" && chart != nullptr) {
                 // the part in view as a square round its middle, in kilometers (the Model Viewer's own kind of area); the run and hour follow the valid time
-                const auto * widget = mapView->map();
                 const auto middle = mapView->toLatLon(QPointF{mapView->pixelWidth() / 2.0, mapView->pixelHeight() / 2.0});
                 const auto west = mapView->toLatLon(QPointF{0.0, mapView->pixelHeight() / 2.0}), east = mapView->toLatLon(QPointF{static_cast<double>(mapView->pixelWidth()), mapView->pixelHeight() / 2.0});
                 double degrees = std::fabs(east.second - west.second);
@@ -885,7 +884,7 @@ void MasterMapViewer::saveOrder() {
 
 bool MasterMapViewer::drawn(const MapLayer& layer) const {
     if (paintPane != 0) {
-        if (const auto found = paneOf.find(layer.id()); found != paneOf.end() && found->second != paintPane) {
+        if (const auto found = paneOf.find(layer.id()); found != paneOf.end() && D2dMenus::paneShown(found->second, mapView->panes()) != paintPane) {
             return false;
         }
     }
@@ -3910,6 +3909,10 @@ vector<MasterMapViewer::SavedView> MasterMapViewer::savedViews() const {
         v.minLon = r[2].toDouble();
         v.maxLon = r[3].toDouble();
         v.model = f[3].toStdString();
+        if (f.size() >= 6) {   // (views kept before there were panels have four fields)
+            v.panels = f[4].toInt();
+            v.panes = f[5].toStdString();
+        }
         out.push_back(std::move(v));
     }
     return out;
@@ -3922,7 +3925,7 @@ void MasterMapViewer::storeViews(const vector<SavedView>& list) {
         for (const auto& id : v.layers) {
             ids << QString::fromStdString(id);
         }
-        lines << QString::fromStdString(v.name) + '\t' + ids.join(',') + '\t' + QString{"%1,%2,%3,%4"}.arg(v.minLat).arg(v.maxLat).arg(v.minLon).arg(v.maxLon) + '\t' + QString::fromStdString(v.model);
+        lines << QString::fromStdString(v.name) + '\t' + ids.join(',') + '\t' + QString{"%1,%2,%3,%4"}.arg(v.minLat).arg(v.maxLat).arg(v.minLon).arg(v.maxLon) + '\t' + QString::fromStdString(v.model) + '\t' + QString::number(v.panels) + '\t' + QString::fromStdString(v.panes);
     }
     Utility::writePref("MASTERMAP_SAVED_VIEWS", lines.join('\n').toStdString());
     refreshViewList();
@@ -3950,7 +3953,6 @@ StarterViews::View MasterMapViewer::starterPart() const {
             part.layers.push_back(layer->id());
         }
     }
-    const auto * widget = mapView->map();
     const auto topLeft = mapView->toLatLon(QPointF{0.0, 0.0});
     const auto bottomRight = mapView->toLatLon(QPointF{static_cast<double>(mapView->pixelWidth()), static_cast<double>(mapView->pixelHeight())});
     part.mapArea = GfsChart::boxId(std::max(-180.0, topLeft.second), std::max(-85.0, bottomRight.first), std::min(180.0, bottomRight.second), std::min(85.0, topLeft.first));
@@ -4039,7 +4041,11 @@ void MasterMapViewer::pointMenu(double lat, double lon) {
             });
         }
     }
-    QObject::connect(menu->addAction(mapView->split() ? "Single panel layout" : "Four panel layout"), &QAction::triggered, this, [this] { setFourPanels(!mapView->split()); });
+    for (const auto& [words, count] : {std::pair{"Single panel layout", 1}, std::pair{"Two panel layout", 2}, std::pair{"Four panel layout", 4}}) {
+        if (count != mapView->panes()) {
+            QObject::connect(menu->addAction(words), &QAction::triggered, this, [this, count = count] { setPanels(count); });
+        }
+    }
     // a measuring line (MapMeasure): its ends keep the map's time, so two ends picked at two times give a speed
     menu->addSeparator();
     const MapMeasure::Point here{lat, east, barTime()};
@@ -4086,9 +4092,32 @@ void MasterMapViewer::makeDataMenus() {
         // made again each time it opens, so that the ticks are the layers' own
         QObject::connect(menu, &QMenu::aboutToShow, this, [this, menu, name] {
             menu->clear();
+            std::vector<MapLayer *> mine;
+            std::vector<std::string> titles;   // the titles in the order their layers come
             for (const auto& layer : layers) {
                 if (D2dMenus::menuOf(layer->id()) != name) {
                     continue;
+                }
+                mine.push_back(layer.get());
+                if (const auto title = D2dMenus::sectionOf(layer->id()); std::find(titles.begin(), titles.end(), title) == titles.end()) {
+                    titles.push_back(title);
+                }
+            }
+            std::stable_sort(mine.begin(), mine.end(), [&titles] (const MapLayer * a, const MapLayer * b) {
+                return std::find(titles.begin(), titles.end(), D2dMenus::sectionOf(a->id())) < std::find(titles.begin(), titles.end(), D2dMenus::sectionOf(b->id()));
+            });
+            std::string under = "\n";
+            for (const auto * layer : mine) {
+                if (const auto title = D2dMenus::sectionOf(layer->id()); title != under && !title.empty()) {
+                    if (under != "\n") {
+                        menu->addSeparator();
+                    }
+                    under = title;
+                    auto * head = menu->addAction(QString::fromStdString(title));   // a title, not a choice (the style draws no words on a separator)
+                    head->setEnabled(false);
+                    auto font = head->font();
+                    font.setBold(true);
+                    head->setFont(font);
                 }
                 const auto path = layer->path();
                 auto * action = menu->addAction(QString::fromStdString(path.substr(path.find('/') + 1)));
@@ -4100,7 +4129,9 @@ void MasterMapViewer::makeDataMenus() {
         });
     }
     auto * tools = dataMenus->addMenu("Tools");
-    tools->addAction("Four panels / one", this, [this] { setFourPanels(!mapView->split()); });
+    for (const auto& [words, count] : {std::pair{"One panel", 1}, std::pair{"Two panels", 2}, std::pair{"Four panels", 4}}) {
+        tools->addAction(words, this, [this, count = count] { setPanels(count); });
+    }
     tools->addAction("Sounding at the pointer...", this, [this] { openPointSounding(); });
     tools->addAction("Globe / flat map", this, [this] { setGlobe(!globeOn); });
     tools->addAction("Export view...", this, [this] { exportView(); });
@@ -4115,6 +4146,13 @@ void MasterMapViewer::makeDataMenus() {
         measureEnd.reset();
         measurePlace.reset();
         redraw();
+    });
+    auto * sample = dataMenus->addAction("Sample");
+    sample->setCheckable(true);
+    sample->setToolTip("The pointer's card reads every layer at the place, as D2D's Sample");
+    QObject::connect(sample, &QAction::toggled, this, [this] (bool on) {
+        sampling = on;
+        hoverLabel->hide();
     });
     auto * clear = dataMenus->addAction("Clear");
     clear->setToolTip("Every layer off but the background maps (Ctrl+Shift+C)");
@@ -4172,7 +4210,7 @@ void MasterMapViewer::paintStack(QPainter& painter) {
         if (!layer.enabled()) {
             continue;
         }
-        if (const auto found = paneOf.find(layer.id()); paintPane != 0 && found != paneOf.end() && found->second != paintPane) {
+        if (const auto found = paneOf.find(layer.id()); paintPane != 0 && found != paneOf.end() && D2dMenus::paneShown(found->second, mapView->panes()) != paintPane) {
             continue;
         }
         const auto path = layer.path();
@@ -4187,7 +4225,6 @@ void MasterMapViewer::paintStack(QPainter& painter) {
     }
     static const std::array<QColor, 6> colors{QColor{120, 255, 120}, QColor{255, 255, 110}, QColor{110, 220, 255}, QColor{255, 160, 255}, QColor{255, 180, 90}, QColor{240, 240, 240}};
     const double px = mapView->unitsPerPixel();
-    const auto * map = mapView->map();
     painter.save();
     painter.scale(px, px);   // screen pixels from here
     QFont font = painter.font();
@@ -4200,7 +4237,7 @@ void MasterMapViewer::paintStack(QPainter& painter) {
         width = std::max(width, metrics.horizontalAdvance(text));
     }
     width = std::min(width, mapView->pixelWidth() * 0.6);
-    const double bottomUnits = std::min({-250.0 + 1000.0 * map->height() / std::max(1, map->width()), legendTop - 2.0 * px, stampTop - 2.0 * px});
+    const double bottomUnits = std::min({-250.0 + 1000.0 * mapView->pixelHeight() / std::max(1, mapView->pixelWidth()), legendTop - 2.0 * px, stampTop - 2.0 * px});
     const QRectF box{500.0 / px - width - 18.0, bottomUnits / px - row * rows.size() - 10.0, width + 12.0, row * rows.size() + 4.0};
     painter.setPen(Qt::NoPen);
     painter.setBrush(QColor{0, 0, 0, 190});
@@ -4267,11 +4304,13 @@ void MasterMapViewer::stackMenu(const string& id) {
     if (mapView->split()) {
         auto * panels = menu->addMenu("Panel");
         const auto found = paneOf.find(id);
-        for (int pane = 0; pane <= 4; pane++) {
-            static const char * const words[] = {"All", "Top left", "Top right", "Bottom left", "Bottom right"};
-            auto * action = panels->addAction(words[pane], this, [this, id, pane] { setLayerPane(id, pane); });
+        const int count = mapView->panes();
+        for (int pane = 0; pane <= count; pane++) {
+            static const char * const four[] = {"All", "Top left", "Top right", "Bottom left", "Bottom right"};
+            static const char * const two[] = {"All", "Left", "Right"};
+            auto * action = panels->addAction(count == 2 ? two[pane] : four[pane], this, [this, id, pane] { setLayerPane(id, pane); });
             action->setCheckable(true);
-            action->setChecked((found == paneOf.end() ? 0 : found->second) == pane);
+            action->setChecked((found == paneOf.end() ? 0 : D2dMenus::paneShown(found->second, count)) == pane);
         }
     }
     menu->addSeparator();
@@ -4287,7 +4326,6 @@ void MasterMapViewer::paintScale(QPainter& painter) {
     if (exporting || !d2dStyle()) {
         return;
     }
-    const auto * map = mapView->map();
     const QPointF middle{mapView->pixelWidth() / 2.0, mapView->pixelHeight() / 2.0};
     const auto a = mapView->toLatLon(middle), b = mapView->toLatLon(middle + QPointF{100.0, 0.0});
     const auto bar = MapMeasure::scaleBar(MapMeasure::kilometers({a.first, a.second}, {b.first, b.second}) / 100.0, 140.0, DisplayUnits::us());
@@ -4300,7 +4338,7 @@ void MasterMapViewer::paintScale(QPainter& painter) {
     QFont font = painter.font();
     font.setPixelSize(11);
     painter.setFont(font);
-    const double bottomUnits = std::min(-250.0 + 1000.0 * map->height() / std::max(1, map->width()), legendTop - 2.0 * px);
+    const double bottomUnits = std::min(-250.0 + 1000.0 * mapView->pixelHeight() / std::max(1, mapView->pixelWidth()), legendTop - 2.0 * px);
     const double left = -500.0 / px + 10.0, y = bottomUnits / px - 8.0;
     for (const auto& [color, wide] : {std::pair{QColor{0, 0, 0}, 4.0}, std::pair{QColor{235, 235, 235}, 2.0}}) {
         painter.setPen(QPen{color, wide});
@@ -4328,15 +4366,19 @@ void MasterMapViewer::paintPanels(QPainter& painter) {
         one();
         return;
     }
-    // each panel is the whole view at half the size: the window's units are halved into its quarter, and what is sized in screen pixels (unitsPerPixel) keeps its size
-    const double high = 1000.0 * mapView->pixelHeight() / std::max(1, mapView->pixelWidth());
+    // each panel is the whole view at half the size: the window's units are halved into its part, and what is sized in screen pixels (unitsPerPixel) keeps its size
+    const int count = mapView->panes();
+    const double high = 1000.0 * mapView->map()->height() / std::max(1, mapView->map()->width());   // the whole widget, in window units
+    const double paneHigh = count == 4 ? high / 2.0 : high;
+    const auto part = [count, paneHigh] (int pane) {
+        return QRectF{-500.0 + (pane - 1) % 2 * 500.0, -250.0 + (count == 4 ? (pane - 1) / 2 * paneHigh : 0.0), 500.0, paneHigh};
+    };
     // what the map widget has drawn of its own is of the one map, not of a panel
     painter.fillRect(QRectF{-501.0, -251.0, 1002.0, high + 4.0}, QColor{16, 26, 42});
-    for (int pane = 1; pane <= 4; pane++) {
+    for (int pane = 1; pane <= count; pane++) {
         painter.save();
-        const QRectF quarter{-500.0 + (pane - 1) % 2 * 500.0, -250.0 + (pane - 1) / 2 * high / 2.0, 500.0, high / 2.0};
-        painter.setClipRect(quarter);
-        painter.translate(quarter.topLeft());
+        painter.setClipRect(part(pane));
+        painter.translate(part(pane).topLeft());
         painter.scale(0.5, 0.5);
         painter.translate(500.0, 250.0);
         paintPane = pane;
@@ -4348,9 +4390,11 @@ void MasterMapViewer::paintPanels(QPainter& painter) {
     painter.save();
     painter.setPen(QPen{QColor{200, 210, 225}, 2.0 * px});
     painter.drawLine(QPointF{0.0, -250.0}, QPointF{0.0, -250.0 + high});
-    painter.drawLine(QPointF{-500.0, -250.0 + high / 2.0}, QPointF{500.0, -250.0 + high / 2.0});
+    if (count == 4) {
+        painter.drawLine(QPointF{-500.0, -250.0 + high / 2.0}, QPointF{500.0, -250.0 + high / 2.0});
+    }
     if (loadPane != 0 && !exporting) {   // the panel that gets what is loaded
-        painter.translate(-500.0 + (loadPane - 1) % 2 * 500.0, -250.0 + (loadPane - 1) / 2 * high / 2.0);
+        painter.translate(part(loadPane).topLeft());
         painter.scale(px, px);
         QFont font = painter.font();
         font.setPixelSize(22);
@@ -4362,14 +4406,15 @@ void MasterMapViewer::paintPanels(QPainter& painter) {
     painter.restore();
 }
 
-void MasterMapViewer::setFourPanels(bool on) {
-    if (mapView->split() == on) {
+void MasterMapViewer::setPanels(int count) {
+    count = count == 2 || count == 4 ? count : 1;
+    if (mapView->panes() == count) {
         return;
     }
-    mapView->setSplit(on);
+    mapView->setPanes(count);
     loadPane = 0;
-    Utility::writePref("MASTERMAP_FOUR", on ? "true" : "false");
-    status(on ? "four panels: right click one to load into it alone" : "one panel");
+    Utility::writePrefInt("MASTERMAP_PANELS", count);
+    status(count > 1 ? "panels: right click one to load into it alone" : "one panel");
     redraw();
 }
 
@@ -4384,22 +4429,12 @@ void MasterMapViewer::setLayerPane(const string& id, int pane) {
 }
 
 void MasterMapViewer::savePanes() {
-    string text;
-    for (const auto& [id, pane] : paneOf) {
-        text += id + "=" + std::to_string(pane) + ";";
-    }
-    Utility::writePref("MASTERMAP_PANES", text);
+    Utility::writePref("MASTERMAP_PANES", D2dMenus::panesText(paneOf));
 }
 
 void MasterMapViewer::loadPanes() {
-    paneOf.clear();
-    for (const auto& part : QString::fromStdString(Utility::readPref("MASTERMAP_PANES", "")).split(';', Qt::SkipEmptyParts)) {
-        const int pane = part.section('=', 1, 1).toInt();
-        if (pane >= 1 && pane <= 4) {
-            paneOf[part.section('=', 0, 0).toStdString()] = pane;
-        }
-    }
-    mapView->setSplit(Utility::readPref("MASTERMAP_FOUR", "false") == "true");
+    paneOf = D2dMenus::panesFrom(Utility::readPref("MASTERMAP_PANES", ""));
+    mapView->setPanes(Utility::readPrefInt("MASTERMAP_PANELS", 1));
 }
 
 void MasterMapViewer::viewsMenu() {
@@ -4435,7 +4470,6 @@ void MasterMapViewer::viewsMenu() {
                 v.layers.push_back(layer->id());
             }
         }
-        const auto * widget = mapView->map();
         const auto topLeft = mapView->toLatLon(QPointF{0.0, 0.0});
         const auto bottomRight = mapView->toLatLon(QPointF{static_cast<double>(mapView->pixelWidth()), static_cast<double>(mapView->pixelHeight())});
         v.maxLat = topLeft.first;
@@ -4474,6 +4508,9 @@ void MasterMapViewer::applySaved(const SavedView& v) {
         setLayerOn(layer->id(), want);
     }
     building = false;
+    setPanels(v.panels);
+    paneOf = D2dMenus::panesFrom(v.panes);
+    savePanes();
     applyOrder(v.layers);   // (kept bottom first)
     hidden.clear();
     saveOrder();
@@ -4618,7 +4655,6 @@ void MasterMapViewer::setGlobe(bool on) {
         redraw();
         return;
     }
-    const auto * widget = mapView->map();
     const auto middle = mapView->toLatLon(QPointF{mapView->pixelWidth() / 2.0, mapView->pixelHeight() / 2.0});
     globeView->makeSkin = [this] (double a, double b, double c, double d, int w, double reference) { ensurePoleCaps(); return makeSkin(a, b, c, d, w, reference); };
     globeView->pick = [this] (const GlobeMapView::Skin& skin, double lat, double lon) {
@@ -4666,7 +4702,6 @@ void MasterMapViewer::setGlobe(bool on) {
 }
 
 void MasterMapViewer::openCompare() {
-    const auto * widget = mapView->map();
     const auto top = mapView->toLatLon(QPointF{mapView->pixelWidth() / 2.0, 0.0});
     const auto bottom = mapView->toLatLon(QPointF{mapView->pixelWidth() / 2.0, static_cast<double>(mapView->pixelHeight())});
     const auto middle = mapView->toLatLon(QPointF{mapView->pixelWidth() / 2.0, mapView->pixelHeight() / 2.0});
@@ -4744,7 +4779,6 @@ bool MasterMapViewer::pointFor(double& lat, double& lon) const {
     lat = pointerLat;
     lon = pointerLon;
     if (!havePointer) {   // no pointer yet: the middle of the map
-        const auto * widget = mapView->map();
         const auto middle = mapView->toLatLon(QPointF{mapView->pixelWidth() / 2.0, mapView->pixelHeight() / 2.0});
         lat = middle.first;
         lon = middle.second;
@@ -4758,7 +4792,6 @@ ChartSelection MasterMapViewer::modelSelection() const {
         return ChartSelection{"", ""};
     }
     auto selection = chart->selection();
-    const auto * widget = mapView->map();
     const auto middle = mapView->toLatLon(QPointF{mapView->pixelWidth() / 2.0, mapView->pixelHeight() / 2.0});
     const auto west = mapView->toLatLon(QPointF{0.0, mapView->pixelHeight() / 2.0}), east = mapView->toLatLon(QPointF{static_cast<double>(mapView->pixelWidth()), mapView->pixelHeight() / 2.0});
     double degrees = std::fabs(east.second - west.second);
@@ -5153,8 +5186,7 @@ void MasterMapViewer::paintLegend(QPainter& painter) {
             rows.push_back(std::move(row));
         }
     }
-    const auto * map = mapView->map();
-    const double top = MapLegend::draw(painter, rows, mapView->unitsPerPixel(), -250.0 + 1000.0 * map->height() / std::max(1, map->width()) - 2.0);
+    const double top = MapLegend::draw(painter, rows, mapView->unitsPerPixel(), -250.0 + 1000.0 * mapView->pixelHeight() / std::max(1, mapView->pixelWidth()) - 2.0);
     if (!rows.empty()) {
         legendTop = top;
     }
@@ -5189,8 +5221,7 @@ void MasterMapViewer::paintStamp(QPainter& painter) {
     }
     const int rowHeight = metrics.height() + 1;
     // the bottom right corner (the legend has the bottom left, the credits the top right): where the eye goes to the time line and the chart's valid time
-    const auto * map = mapView->map();
-    const double bottomUnits = std::min(-250.0 + 1000.0 * map->height() / std::max(1, map->width()), legendTop - 2.0 * px);   // (above the legend when there is one)
+    const double bottomUnits = std::min(-250.0 + 1000.0 * mapView->pixelHeight() / std::max(1, mapView->pixelWidth()), legendTop - 2.0 * px);   // (above the legend when there is one)
     const double boxHeight = rowHeight * lines.size() + 4.0;
     const QRectF box{500.0 / px - width - 16.0, bottomUnits / px - boxHeight - 6.0, width + 10.0, boxHeight};
     stampTop = box.top() * px;
@@ -5237,8 +5268,7 @@ void MasterMapViewer::paintCredit(QPainter& painter) {
     painter.restore();
 }
 
-MapHit MasterMapViewer::bestHit(const QPointF& at) const {
-    // the pointer may be over any copy of the world: the layers are asked about the same place in the middle one
+QPointF MasterMapViewer::middleCopy(const QPointF& at) const {
     QPointF pixels = at;
     {
         const double lonRaw = mapView->toLatLonRaw(at).second;
@@ -5249,6 +5279,12 @@ MapHit MasterMapViewer::bestHit(const QPointF& at) const {
             pixels.setX(at.x() - copy * signedWorld / 1000.0 * std::max(1, mapView->pixelWidth()));
         }
     }
+    return pixels;
+}
+
+MapHit MasterMapViewer::bestHit(const QPointF& at) const {
+    // the pointer may be over any copy of the world: the layers are asked about the same place in the middle one
+    const QPointF pixels = middleCopy(at);
     MapHit best;
     QStringList under;   // what the pictures under the marks (priority below 0: radar, a model chart ...) read at the point: shown with whatever mark wins
     for (const auto& layer : layers) {
@@ -5272,10 +5308,38 @@ MapHit MasterMapViewer::bestHit(const QPointF& at) const {
     return best;
 }
 
+QString MasterMapViewer::sampleText(const QPointF& at) const {
+    const auto [lat, lon] = mapView->toLatLon(at);
+    const auto pixels = middleCopy(at);
+    QStringList lines{QString::number(lat, 'f', 2) + ", " + QString::number(lon, 'f', 2)};
+    for (auto it = layers.rbegin(); it != layers.rend(); ++it) {   // in the order of the stack: the top one first
+        const auto& layer = **it;
+        if (!drawn(layer) || D2dMenus::menuOf(layer.id()) == "Maps") {
+            continue;
+        }
+        const auto path = layer.path();
+        const auto name = QString::fromStdString(path.substr(path.find('/') + 1)).section(" (", 0, 0).section(':', 0, 0).section(',', 0, 0);
+        const auto hit = layer.pick(pixels, const_cast<MasterMapViewer&>(*this));
+        lines << name + ": " + (hit.valid() ? hit.text.section('\n', 0, 2).replace('\n', "; ") : QString{"-"});
+    }
+    return lines.join('\n');
+}
+
 void MasterMapViewer::showHover(const QPointF& pixels) {
     paintPane = mapView->pointerPane;
-    const auto hit = bestHit(pixels);
+    auto hit = bestHit(pixels);
+    const auto sampled = sampling ? sampleText(pixels) : QString{};
     paintPane = 0;
+    if (sampling) {
+        mapView->map()->setCursor(Qt::CrossCursor);
+        hoverLabel->setWordWrap(false);
+        hoverLabel->setText(sampled);
+        hoverLabel->adjustSize();
+        placeHover();
+        hoverLabel->show();
+        hoverLabel->raise();
+        return;
+    }
     if (!hit.valid()) {
         hoverLabel->hide();
         mapView->map()->setCursor(Qt::ArrowCursor);

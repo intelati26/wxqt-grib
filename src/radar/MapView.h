@@ -47,9 +47,11 @@ public:
     int pixelWidth() const;
     // Four panels, two by two, of the one map: each shows the same view, so a pan or a zoom in one is all of them. While on, pixelWidth() and pixelHeight() are a panel's, and the
     // pointer's place (onPointer, and what zooming holds still) is counted from its panel's corner. The owner paints the panels.
-    void setSplit(bool on);
-    bool split() const { return splitOn; }
-    int paneAt(const QPointF& widgetPixels) const;        // 1 to 4 (top left, top right, bottom left, bottom right); 0 when not split
+    void setSplit(bool on) { setPanes(on ? 4 : 1); }
+    void setPanes(int count);                             // 1, 2 (side by side) or 4
+    int panes() const { return paneCount; }
+    bool split() const { return paneCount > 1; }
+    int paneAt(const QPointF& widgetPixels) const;        // 1 to 4 (top left, top right, bottom left, bottom right; two: left, right); 0 when not split
     QPointF paneOrigin(int pane) const;                   // its corner in widget pixels; (0, 0) for 0
     QPointF inPane(const QPointF& widgetPixels) const;    // counted from the corner of the panel it is in
     int pointerPane{0};                                   // the panel the pointer was last in
@@ -80,7 +82,7 @@ public:
 
 private:
     int renderWidth{0}, renderHeight{0};
-    bool splitOn{false};
+    int paneCount{1};
     struct Coefficients {
         double ax;
         double bx;

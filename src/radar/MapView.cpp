@@ -34,29 +34,33 @@ double MapView::mercator(double lat) {
 
 // the size the map is being drawn at: the widget's, or the picture's while one is drawn for something else (the globe's texture)
 int MapView::pixelWidth() const {
-    return renderWidth > 0 ? renderWidth : splitOn ? std::max(1, widget->width() / 2) : widget->width();
+    return renderWidth > 0 ? renderWidth : paneCount > 1 ? std::max(1, widget->width() / 2) : widget->width();
 }
 
 int MapView::pixelHeight() const {
-    return renderHeight > 0 ? renderHeight : splitOn ? std::max(1, widget->height() / 2) : widget->height();
+    return renderHeight > 0 ? renderHeight : paneCount == 4 ? std::max(1, widget->height() / 2) : widget->height();
 }
 
-void MapView::setSplit(bool on) {
-    splitOn = on;
+void MapView::setPanes(int count) {
+    count = count == 2 || count == 4 ? count : 1;
+    // two panels side by side are taller in units than the one map: moved by half the difference, so that the middle stays the middle
+    const double high = 500.0 * widget->height() / std::max(1, widget->width());
+    widget->mapState.yPos += (count == 2 ? high : 0.0) - (paneCount == 2 ? high : 0.0);
+    paneCount = count;
     pointerPane = 0;
     widget->mapTextObject.add();
     widget->update();
 }
 
 int MapView::paneAt(const QPointF& at) const {
-    if (!splitOn) {
+    if (paneCount == 1) {
         return 0;
     }
-    return 1 + (at.x() >= widget->width() / 2 ? 1 : 0) + (at.y() >= widget->height() / 2 ? 2 : 0);
+    return 1 + (at.x() >= widget->width() / 2 ? 1 : 0) + (paneCount == 4 && at.y() >= widget->height() / 2 ? 2 : 0);
 }
 
 QPointF MapView::paneOrigin(int pane) const {
-    if (pane < 1 || pane > 4) {
+    if (pane < 1 || pane > paneCount || paneCount == 1) {
         return {};
     }
     return {(pane - 1) % 2 * static_cast<double>(widget->width() / 2), (pane - 1) / 2 * static_cast<double>(widget->height() / 2)};

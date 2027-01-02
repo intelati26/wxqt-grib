@@ -221,6 +221,8 @@ private:
         vector<string> layers;
         double minLat{0}, maxLat{0}, minLon{0}, maxLon{0};
         string model;
+        int panels{1};
+        string panes;        // which layers are in one panel only (D2dMenus::panesText)
     };
     vector<SavedView> savedViews() const;
     void storeViews(const vector<SavedView>&);
@@ -255,7 +257,10 @@ private:
     int loadPane{0};                                 // layers switched on go to this panel only (0: to all), as D2D's "Load to This Panel"
     std::map<string, int> paneOf;                    // the layers that are in one panel only
     void paintPanels(QPainter& painter);             // the whole map: once, or a painting to each of four panels
-    void setFourPanels(bool on);
+    void setPanels(int count);                       // 1, 2 or 4
+    bool sampling{false};                            // D2D's Sample: the pointer's card reads every layer
+    QString sampleText(const QPointF& pixels) const;
+    QPointF middleCopy(const QPointF& pixels) const;   // the same place in the middle copy of the world
     void setLayerPane(const string& id, int pane);   // 0: all panels
     void savePanes();
     void loadPanes();
